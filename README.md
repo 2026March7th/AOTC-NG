@@ -16,7 +16,7 @@ AOTC-NG 通过标准 `NativeBridgeItf` 由 ART/zygote 透明加载 `libaotc.so`�
 
 ```
 prebuilt/
-├── libaotc.so          # NativeBridge 核心库（md5 51e7c158a79d7107555449e8418cef26）
+├── libaotc.so          # NativeBridge 核心库（md5 21ae18d5d0b9ed586d77e4dc77f66aa0）
 ├── guest/              # Google 官方 ARM64 库（翻译素材）
 └── scripts/            # 设备安装 / 恢复 / 验证脚本
 ```

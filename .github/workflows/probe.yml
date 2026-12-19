@@ -1,66 +1,61 @@
-name: ARM64 applications in an isolated Android VM
+name: Rebuild and test Android ARM64 bridge
 on:
   push:
     branches: [verify/arm64-apk]
 permissions:
   contents: read
-  actions: read
 jobs:
-  apps:
+  android:
     if: github.repository == '2026March7th/AOTC-NG'
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 26
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v5
+      - name: Prepare pinned sources and check scripts
+        run: |
+          set -euxo pipefail
+          python3 scripts/verify_logic.py
+          git init -q ScarletNX
+          git -C ScarletNX fetch -q --depth=1 https://github.com/scarletnx/ScarletNX.git 0f247545850ba123ba0e30045d08fa2c74bbc99e
+          git -C ScarletNX checkout -q FETCH_HEAD
+          for f in scripts/*.sh engine/src/android/tests/apk/*.sh; do bash -n "$f"; done
+          echo "AOTC_WORK=$PWD" >> "$GITHUB_ENV"
+          echo "NDK=$ANDROID_HOME/ndk/26.3.11579264" >> "$GITHUB_ENV"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;26.3.11579264' >sdk.log 2>&1 || { tail -c 900 sdk.log; exit 1; }
+      - name: Build graphics inputs and all engine objects
+        run: |
+          set -eu
+          clang --version
+          cmake --version
+          bash -x scripts/prepare_gfx.sh
+          sed -i '/fprintf(stderr, "scarletnx-android: %s (no HLE yet)/i\        __android_log_print(5,"aotc-debug","unhandled %s LR=%llx",name,(unsigned long long)c->x[30]);' engine/src/android/bridge/hle.c
+          sed -i '1i#include <android/log.h>' engine/src/android/bridge/hle.c
+          sed -i '/bool vm_callback =/i\    idiag("DEBUG", "symbol %s, shorty %s", name, shorty ? shorty : "(null)");' engine/src/android/nativebridge/aotc.c
+          sed -i 's/-lm -ldl -lz || die/-lm -ldl -lz -llog || die/' scripts/rebuild_official_engine.sh
+          if ! bash scripts/build.sh; then
+            tail -90 scripts/build.log
+            for err in official/nb/full_objs/*.o.err official/nb/out/*.o.err; do
+              if [ -s "$err" ]; then echo "$err"; head -10 "$err"; fi
+            done
+            exit 1
+          fi
+          tail -36 scripts/build.log
+          cd out
+          sha256sum libaotc.so | tee SHA256SUMS
+          readelf -d libaotc.so | grep NEEDED
+          nm -D --defined-only libaotc.so | grep -E ' (NativeBridgeItf|linker_load_app|snx_zip_stored_at)$'
+      - uses: actions/upload-artifact@v4
         with:
           name: aotc-x86_64
-          run-id: 50519005734
-          github-token: ${{ github.token }}
-          path: smoke
-      - name: Check the release APKs and the new full build
+          path: out/
+          if-no-files-found: error
+      - name: Save full build objects for incremental device testing
         run: |
-          set -eu
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-34" "build-tools;34.0.0" >build-tools.log 2>&1 || { tail -c 500 build-tools.log; exit 1; }
-          bash .github/make-pure.sh
-          cd smoke
-          sha256sum -c SHA256SUMS
-          curl -fsSL --retry 2 https://github.com/koreader/koreader/releases/download/v2026.07.1/koreader-android-arm64-v2026.07.1.apk -o reader.apk
-          curl -fsSL --retry 2 https://github.com/mpv-android/mpv-android/releases/download/2026-09-17/app-default-arm64-v8a-release.apk -o mpv.apk
-          echo "89cecbe06eacd2ff7d91e37152d6beeb52809f2ca38060b6515ed8b00d152412  reader.apk" | sha256sum -c -
-          echo "0b0e0a534dd6b8d2b117f06952e0600064ad97702e48bff02543e3e32107803d  mpv.apk" | sha256sum -c -
-          mkdir -p evidence
-          for apk in *.apk; do
-            echo "$apk"; unzip -Z1 "$apk" | awk -F/ '$1=="lib"{print $2}' | sort -u | tee "$apk.abi"
-            test "$(cat "$apk.abi")" = arm64-v8a
-          done
-          cp ../.github/check-arm64.* .
-      - name: Create a clean x86-64 AVD
-        run: |
-          set -eu
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-          image='system-images;android-30;google_apis;x86_64'
-          sdkmanager --install "emulator" "$image" >sdk.log 2>&1 || { tail -c 1200 sdk.log; exit 1; }
-          export ANDROID_AVD_HOME="$PWD/smoke/avd"
-          mkdir -p "$ANDROID_AVD_HOME"
-          echo no | avdmanager create avd -f -n aotc -k "$image" -d pixel_2 -p "$ANDROID_AVD_HOME/aotc.avd"
-          printf 'avd.ini.encoding=UTF-8\npath=%s/aotc.avd\ntarget=android-30\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/aotc.ini"
-          docker build -t bridge-ci - <<'DOCKER'
-          FROM ubuntu:24.04
-          RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 libpulse0 libnss3 libgl1 libx11-6 libxcb1 libxcomposite1 libxkbcommon0 libxdamage1 libxfixes3 libxrandr2 libasound2t64 libdbus-1-3 libfontconfig1 libxext6 libxrender1 libxshmfence1 libxkbcommon-x11-0 libx11-xcb1 libxtst6 libxi6 libsm6 libusb-1.0-0 libvulkan1
-          DOCKER
-      - name: Compare the stock bridge and AOTC without external networking
-        run: |
-          docker run --rm --network none --device=/dev/kvm --shm-size=1g \
-            -v "$ANDROID_HOME:$ANDROID_HOME:ro" -e ANDROID_HOME \
-            -v "$PWD/smoke:$PWD/smoke" -w "$PWD/smoke" -e ANDROID_AVD_HOME="$PWD/smoke/avd" \
-            bridge-ci bash check-arm64.sh
+          tar czf objects.tar.gz official/nb/full_objs official/nb/out/*.o official/nb/libdeflate_objs official/nb/*.a ScarletNX/build/tools/recompiler/libsnx_recompiler_jit.a
       - uses: actions/upload-artifact@v4
-        if: always()
         with:
-          name: android-test-evidence
-          path: smoke/evidence/
-          if-no-files-found: warn
-          retention-days: 7
+          name: native-objects
+          path: objects.tar.gz
+          retention-days: 2
