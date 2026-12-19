@@ -7,7 +7,7 @@
 #include <stdlib.h>
 
 #define CHECK(test) do { if (!(test)) { \
-    __android_log_print(ANDROID_LOG_ERROR, "AotcProbe", "FAIL %s: %s", #test, nb ? nb->getError() : dlerror()); \
+    __android_log_print(ANDROID_LOG_ERROR, "AotcProbe", "FAIL %s (%s)", #test, entry); \
     goto done; \
 } } while (0)
 
@@ -15,9 +15,10 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     const char* path = (*env)->GetStringUTFChars(env, apk, NULL);
     const char* dir = (*env)->GetStringUTFChars(env, cache, NULL);
     int result = -1;
-    char entry[4096];
+    char entry[4096] = "libaotc.so";
     void* bridge = dlopen("libaotc.so", RTLD_NOW);
     const NativeBridgeCallbacks* nb = bridge ? dlsym(bridge, "NativeBridgeItf") : NULL;
+    if (!nb) __android_log_print(ANDROID_LOG_ERROR, "AotcProbe", "%s", dlerror());
     CHECK(nb);
     setenv("AOTC_CACHE", dir, 1);
     CHECK(nb->initialize(NULL, dir, "x86_64"));
@@ -34,6 +35,7 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     snprintf(entry, sizeof entry, "%s!/lib/arm64-v8a/libanswer.so", path);
     CHECK(nb->isSupported(entry));
     void* lib = nb->loadLibraryExt(entry, RTLD_NOW, NULL);
+    if (!lib) __android_log_print(ANDROID_LOG_ERROR, "AotcProbe", "%s", nb->getError());
     CHECK(lib);
     CHECK(nb->loadLibrary(entry, RTLD_NOW) == lib);
     typedef jint (*Answer)(JNIEnv*, jclass, jint);

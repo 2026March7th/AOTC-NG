@@ -42,10 +42,9 @@ AOTC_ENGINE="$E" bash "$ROOT/scripts/rebuild_official_engine.sh" "$WORK" > "$ROO
 
 echo "[AOTC-NG] 回收产物"
 mkdir -p "$ROOT/out"
-# rebuild_official_engine.sh 的成品路径是 $BASE/official/nb/out/libaotc.so
-# （NB=$OFF/nb, OUT=$NB/out），不是 $WORK/libaotc.so。用旧路径会复制到
-# 上一次的遗留文件，导致改动没进交付 SO。
-BUILT="$WORK/official/nb/out/libaotc.so"
+# Both direct builds and builds staged under /tmp for non-ASCII workspaces
+# publish the verified library here. Never pick up an older object directory.
+BUILT="$WORK/ScarletNX/prebuilt/libaotc.so"
 [ -f "$BUILT" ] || { echo "[AOTC-NG] 找不到构建产物 $BUILT" >&2; exit 1; }
 cp -f "$BUILT" "$ROOT/out/libaotc.so"
 cp -f "$BUILT" "$WORK/libaotc.so"
