@@ -14,8 +14,6 @@ host=lib/x86_64
 arm=lib/arm64-v8a
 mkdir -p "$tmp/$arm" "$tmp/$host" "$tmp/assets"
 cp "${1:?path to libaotc.so}" "$tmp/$host/libaotc.so"
-shift
-for dep in "$@"; do cp "$dep" "$tmp/$host/"; done
 cd "$tmp"
 "$tc/x86_64-linux-android26-clang" -shared -fPIC -I"$here/../../nativebridge" \
     "$here/probe.c" -ldl -llog -o "$host/libprobe.so"
@@ -28,6 +26,11 @@ C
 "${cc[@]}" -Wl,-soname,libanswer.so -x c - -L"$arm" -lsibling -o "$arm/libanswer.so" <<'C'
 #include <jni.h>
 extern int twice(int);
+JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
+    JNIEnv* env = NULL;
+    if ((*vm)->GetEnv(vm, (void**)&env, JNI_VERSION_1_6) != JNI_OK || !env) return JNI_ERR;
+    return (*env)->GetVersion(env);
+}
 JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_answer(JNIEnv* env, jclass cls, jint n) { return twice(n); }
 C
 head -c 64 "$arm/libanswer.so" > assets/truncated.bin

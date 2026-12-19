@@ -24,11 +24,19 @@ WORK/
     └── scripts/                    # build.sh 和 rebuild_official_engine.sh
 ```
 
-默认工作目录为 `/workspace`，可通过 `AOTC_WORK` 指定其他路径。请用独立的 ScarletNX 构建树，先检出脚本指定的提交。图形依赖包需另备。然后在本仓库执行
+在 Linux x86-64 上使用独立的 ScarletNX 构建树。默认工作目录为 `/workspace`。以下命令从本仓库出发，在新目录中构建。需要 CMake 3.28 或更高版本、主机的 Clang、GCC、`curl` 和 `tar`。
 
 ```bash
+export AOTC_WORK="$(mktemp -d)"
+export NDK=/path/to/android-ndk-r26d
+git init "$AOTC_WORK/ScarletNX"
+git -C "$AOTC_WORK/ScarletNX" fetch --depth=1 https://github.com/scarletnx/ScarletNX.git 0f247545850ba123ba0e30045d08fa2c74bbc99e
+git -C "$AOTC_WORK/ScarletNX" checkout --detach FETCH_HEAD
+bash scripts/prepare_gfx.sh
 bash scripts/build.sh
 ```
+
+`prepare_gfx.sh` 按 ScarletNX 的 `cpmfile.json` 下载并校验 volk 和 Vulkan-Headers，用 NDK 的 glslc 编译 8 个着色器，并生成原版使用的最小 SDL 窗口适配层。它不提供桌面 SDL 窗口。已有 `gfx-deps.tar.gz` 或完整的 `gfx-deps/` 时跳过这一步。
 
 脚本先将 `engine/src/android` 全量同步到构建树并逐字节校验，再调用 `rebuild_official_engine.sh`：
 
@@ -44,13 +52,12 @@ bash scripts/build.sh
 在 Linux x86-64 上准备 JDK 17、Android SDK（平台 34 和 Build Tools 34.0.0）、NDK、`zip` 和一台已启动的 x86-64 测试模拟器。设置 `ANDROID_HOME` 和 `NDK`，将 `adb` 加入 PATH。脚本安装并移除测试应用 `org.aotc.probe`，无需修改系统桥。
 
 ```bash
-# 快速测试。参数为项目固定版本的 ScarletNX 目录和含 libdeflate.h 的 v1.26 目录
-bash engine/src/android/tests/apk/run-patch.sh /path/to/ScarletNX /path/to/libdeflate
-# 完整构建的回归测试
+bash engine/src/android/tests/apk/run.sh prebuilt/libaotc.so
+# 或者验证本地构建
 bash engine/src/android/tests/apk/run.sh out/libaotc.so
 ```
 
-测试应用的 x86-64 驱动直接调用 NativeBridge 回调，从 APK 加载两个未压缩的 ARM64 库，检查依赖库构造函数和 JNI 计算结果。预期日志为 `PASS arm64 result=42`。快速模式仅重编加载器、入口和 ZIP 代码，复用预编译引擎，两个动态库各有链接器状态。它不覆盖系统自动选择 ABI、跨库全局查找或完整 ROM 集成。
+测试应用的 x86-64 驱动直接调用 NativeBridge 回调，从 APK 加载两个未压缩的 ARM64 库，检查依赖库构造函数、`JNI_OnLoad`、`GetEnv` 和两次 JNI 调用结果。预期日志为 `PASS arm64 result=42`。系统自动选择 ABI 和 ROM 集成需另测。
 
 ### 路由检查
 

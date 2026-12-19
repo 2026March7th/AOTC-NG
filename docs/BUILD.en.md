@@ -24,11 +24,19 @@ WORK/
     └── scripts/                    # build.sh and rebuild_official_engine.sh
 ```
 
-Set `AOTC_WORK` to override `/workspace`. Use a dedicated ScarletNX tree checked out at the revision pinned by the script. Supply the graphics dependencies separately. From this repository run
+Use a dedicated ScarletNX tree on Linux x86-64. The default workspace is `/workspace`. The following commands create a fresh workspace from this checkout. Install CMake 3.28 or newer, host Clang, GCC, `curl` and `tar` first.
 
 ```bash
+export AOTC_WORK="$(mktemp -d)"
+export NDK=/path/to/android-ndk-r26d
+git init "$AOTC_WORK/ScarletNX"
+git -C "$AOTC_WORK/ScarletNX" fetch --depth=1 https://github.com/scarletnx/ScarletNX.git 0f247545850ba123ba0e30045d08fa2c74bbc99e
+git -C "$AOTC_WORK/ScarletNX" checkout --detach FETCH_HEAD
+bash scripts/prepare_gfx.sh
 bash scripts/build.sh
 ```
+
+`prepare_gfx.sh` downloads and checks volk and Vulkan-Headers against ScarletNX's `cpmfile.json`, compiles eight shaders with the NDK's glslc and generates the minimal SDL surface adapter used by this bridge. It provides no desktop SDL window. Skip this step if you already have `gfx-deps.tar.gz` or a complete `gfx-deps/` directory.
 
 The script first syncs `engine/src/android` to the build tree with byte-verification, then calls `rebuild_official_engine.sh`:
 
@@ -44,13 +52,12 @@ The script first syncs `engine/src/android` to the build tree with byte-verifica
 Use Linux x86-64, JDK 17, Android SDK platform 34 and Build Tools 34.0.0, the NDK, `zip`, and one running x86-64 test emulator. Set `ANDROID_HOME` and `NDK` with `adb` on PATH. The script installs and removes `org.aotc.probe` without changing the system bridge.
 
 ```bash
-# Quick check with the pinned ScarletNX checkout and the v1.26 directory containing libdeflate.h
-bash engine/src/android/tests/apk/run-patch.sh /path/to/ScarletNX /path/to/libdeflate
-# Regression test for a full build
+bash engine/src/android/tests/apk/run.sh prebuilt/libaotc.so
+# Or check a local build
 bash engine/src/android/tests/apk/run.sh out/libaotc.so
 ```
 
-The app's x86-64 driver invokes NativeBridge callbacks directly, loads two stored ARM64 libraries from its APK and checks a sibling constructor and JNI arithmetic. Expect `PASS arm64 result=42`. The quick check rebuilds the loader, entry point and ZIP code against the prebuilt engine. The two DSOs have separate linker state. This check does not cover system ABI selection, global lookups across DSOs or ROM integration.
+The app's x86-64 driver invokes NativeBridge callbacks directly, loads two stored ARM64 libraries from its APK and checks a sibling constructor, `JNI_OnLoad`, `GetEnv` and the results of two JNI calls. Expect `PASS arm64 result=42`. Test system ABI selection and ROM integration separately.
 
 ### Routing checks
 

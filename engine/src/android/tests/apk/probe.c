@@ -38,6 +38,13 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     if (!lib) __android_log_print(ANDROID_LOG_ERROR, "AotcProbe", "%s", nb->getError());
     CHECK(lib);
     CHECK(nb->loadLibrary(entry, RTLD_NOW) == lib);
+    JavaVM* vm = NULL;
+    CHECK((*env)->GetJavaVM(env, &vm) == JNI_OK);
+    typedef jint (*OnLoad)(JavaVM*, void*);
+    OnLoad on_load = (OnLoad)nb->getTrampoline(lib, "JNI_OnLoad", NULL, 0);
+    CHECK(on_load && on_load(vm, NULL) == JNI_VERSION_1_6);
+    void* sibling = nb->loadLibrary("libsibling.so", RTLD_NOW);
+    CHECK(sibling && !nb->getTrampoline(sibling, "JNI_OnLoad", NULL, 0));
     typedef jint (*Answer)(JNIEnv*, jclass, jint);
     Answer answer = (Answer)nb->getTrampoline(lib, "Java_org_aotc_probe_Probe_answer", "II", 0);
     CHECK(answer);
