@@ -17,7 +17,7 @@ jobs:
       - uses: actions/download-artifact@v5
         with:
           name: aotc-x86_64
-          run-id: 50517537681
+          run-id: 50519005734
           github-token: ${{ github.token }}
           path: smoke
       - name: Check the release APKs and the new full build

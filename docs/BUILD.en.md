@@ -52,13 +52,12 @@ The script first syncs `engine/src/android` to the build tree with byte-verifica
 Use Linux x86-64, JDK 17, Android SDK platform 34 and Build Tools 34.0.0, the NDK, `zip`, and one running x86-64 test emulator. Set `ANDROID_HOME` and `NDK` with `adb` on PATH. The script installs and removes `org.aotc.probe` without changing the system bridge.
 
 ```bash
-# Quick check with the pinned ScarletNX checkout and the v1.26 directory containing libdeflate.h
-bash engine/src/android/tests/apk/run-patch.sh /path/to/ScarletNX /path/to/libdeflate
-# Regression test for a full build
+bash engine/src/android/tests/apk/run.sh prebuilt/libaotc.so
+# Or check a local build
 bash engine/src/android/tests/apk/run.sh out/libaotc.so
 ```
 
-The app's x86-64 driver invokes NativeBridge callbacks directly, loads two stored ARM64 libraries from its APK and checks a sibling constructor and JNI arithmetic. Expect `PASS arm64 result=42`. The quick check rebuilds the loader, entry point and ZIP code against the prebuilt engine. The two DSOs have separate linker state. This check does not cover system ABI selection, global lookups across DSOs or ROM integration.
+The app's x86-64 driver invokes NativeBridge callbacks directly, loads two stored ARM64 libraries from its APK and checks a sibling constructor, `JNI_OnLoad`, `GetEnv` and the results of two JNI calls. Expect `PASS arm64 result=42`. Test system ABI selection and ROM integration separately.
 
 ### Routing checks
 

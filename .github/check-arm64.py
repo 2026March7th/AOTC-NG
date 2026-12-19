@@ -1,5 +1,6 @@
 import subprocess as sp, sys, re, time, pathlib, hashlib, xml.etree.ElementTree as ET
 mode=sys.argv[1]
+passed=set()
 def adb(*args,timeout=12,raw=False):
     p=sp.run(['adb',*args],capture_output=True,timeout=timeout)
     return p.stdout if raw else (p.stdout+p.stderr).decode(errors='replace').strip()
@@ -46,7 +47,7 @@ def check(pkg):
                       'text':['Format text','Result Sample 3','Result Sample 4'],
                       'zlib':['Compress and restore','Result 515','Result 516']}[pkg.rsplit('.',1)[1]][step]
             if not any(n[0]==expected for n in nodes):print('FAIL UI',mode,pkg,expected);break
-            if step==2: print('PASS UI',mode,pkg);break
+            if step==2: print('PASS UI',mode,pkg);passed.add(pkg);break
             click(nodes,['^'+expected+'$'])
             time.sleep(.4)
             continue
@@ -59,7 +60,7 @@ def check(pkg):
                 time.sleep(3)
             if step>=3:
                 print('Media session',shell("dumpsys media_session | grep -iE 'package=is.xyz.mpv|state=PlaybackState' | head -4"))
-                if not click(nodes,['^pause$','^play$','^OK$']):shell('input tap 540 950')
+                if not click(nodes,['^pause$','^play$','^OK$']):shell('input keyevent KEYCODE_MEDIA_PLAY_PAUSE')
         else:
             if step==0: click(nodes,['^OK$'])
             if step==1 and click(nodes,['Allow access to manage all files']):
@@ -67,9 +68,13 @@ def check(pkg):
                 shell('input keyevent BACK')
                 time.sleep(4)
             if step==2:
+                shell('am force-stop '+pkg)
+                time.sleep(1)
                 print(shell('am start -a android.intent.action.VIEW -d file:///sdcard/Download/chapter.txt -t text/plain -p '+pkg))
-                time.sleep(3)
+                time.sleep(8)
             if step>=3:
+                if step==3 and mode=='aotc':
+                    (root/'backtrace.txt').write_text(adb('shell','debuggerd -b '+pid,timeout=18))
                 if not click(nodes,['^OK$','^continue$','^allow$']):shell('input tap 540 150')
         time.sleep(2)
     print(shell('dumpsys activity activities | grep mResumedActivity | head -1'))
@@ -82,3 +87,4 @@ for pkg in ['org.aotc.calc','org.aotc.text','org.aotc.zlib','is.xyz.mpv','org.ko
     (root/'logcat.txt').write_text(log)
     print('\n'.join(l[:320] for l in log.splitlines() if re.search(r'aotc-| F DEBUG|UnsatisfiedLinkError|FATAL EXCEPTION|Fatal signal|NativeBridge|dlopen failed|cannot locate symbol',l,re.I))[-2000:])
     shell('am force-stop '+pkg)
+if len(passed)!=3: sys.exit("Native compute, JNI string or zlib UI check failed")

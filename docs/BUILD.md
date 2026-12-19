@@ -52,13 +52,12 @@ bash scripts/build.sh
 在 Linux x86-64 上准备 JDK 17、Android SDK（平台 34 和 Build Tools 34.0.0）、NDK、`zip` 和一台已启动的 x86-64 测试模拟器。设置 `ANDROID_HOME` 和 `NDK`，将 `adb` 加入 PATH。脚本安装并移除测试应用 `org.aotc.probe`，无需修改系统桥。
 
 ```bash
-# 快速测试。参数为项目固定版本的 ScarletNX 目录和含 libdeflate.h 的 v1.26 目录
-bash engine/src/android/tests/apk/run-patch.sh /path/to/ScarletNX /path/to/libdeflate
-# 完整构建的回归测试
+bash engine/src/android/tests/apk/run.sh prebuilt/libaotc.so
+# 或者验证本地构建
 bash engine/src/android/tests/apk/run.sh out/libaotc.so
 ```
 
-测试应用的 x86-64 驱动直接调用 NativeBridge 回调，从 APK 加载两个未压缩的 ARM64 库，检查依赖库构造函数和 JNI 计算结果。预期日志为 `PASS arm64 result=42`。快速模式仅重编加载器、入口和 ZIP 代码，复用预编译引擎，两个动态库各有链接器状态。它不覆盖系统自动选择 ABI、跨库全局查找或完整 ROM 集成。
+测试应用的 x86-64 驱动直接调用 NativeBridge 回调，从 APK 加载两个未压缩的 ARM64 库，检查依赖库构造函数、`JNI_OnLoad`、`GetEnv` 和两次 JNI 调用结果。预期日志为 `PASS arm64 result=42`。系统自动选择 ABI 和 ROM 集成需另测。
 
 ### 路由检查
 

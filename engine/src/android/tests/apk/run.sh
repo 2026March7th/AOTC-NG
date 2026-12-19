@@ -14,8 +14,6 @@ host=lib/x86_64
 arm=lib/arm64-v8a
 mkdir -p "$tmp/$arm" "$tmp/$host" "$tmp/assets"
 cp "${1:?path to libaotc.so}" "$tmp/$host/libaotc.so"
-shift
-for dep in "$@"; do cp "$dep" "$tmp/$host/"; done
 cd "$tmp"
 "$tc/x86_64-linux-android26-clang" -shared -fPIC -I"$here/../../nativebridge" \
     "$here/probe.c" -ldl -llog -o "$host/libprobe.so"
