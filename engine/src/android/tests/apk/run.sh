@@ -31,6 +31,7 @@ extern int twice(int);
 JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_answer(JNIEnv* env, jclass cls, jint n) { return twice(n); }
 C
 head -c 64 "$arm/libanswer.so" > assets/truncated.bin
+cp "$arm/libanswer.so" assets/compressed.bin
 cat > AndroidManifest.xml <<'XML'
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.aotc.probe">
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="30"/>
@@ -43,6 +44,7 @@ javac -source 8 -target 8 -classpath "$android" -d . "$here/Probe.java"
 "$bt/d8" --lib "$android" --min-api 26 org/aotc/probe/Probe.class
 "$bt/aapt" package -M AndroidManifest.xml -I "$android" -F raw.apk
 zip -q -0 raw.apk classes.dex lib/*/*.so assets/truncated.bin
+zip -q -9 raw.apk assets/compressed.bin
 "$bt/zipalign" -p 4 raw.apk aligned.apk
 keytool -genkeypair -alias test -keyalg RSA -keystore test.jks -storepass android \
     -keypass android -dname CN=Probe -validity 2
@@ -50,7 +52,8 @@ keytool -genkeypair -alias test -keyalg RSA -keystore test.jks -storepass androi
 timeout 40 adb install probe.apk
 trap 'timeout 15 adb uninstall org.aotc.probe >/dev/null || true; rm -rf "$tmp"' EXIT
 since="$(adb shell "date '+%m-%d %H:%M:%S.%3N'" | tr -d '\r')"
-timeout 30 adb shell am start -W -n org.aotc.probe/.Probe
+# The probe finishes in onCreate, before there is a first frame for am -W to observe.
+timeout 15 adb shell am start -n org.aotc.probe/.Probe
 for i in {1..30}; do
     timeout 8 adb logcat -t "$since" -s AotcProbe:I aotc-diag:I aotc-fatal:I > run.log
     if grep -Eq 'AotcProbe.*(PASS|FAIL)' run.log; then break; fi

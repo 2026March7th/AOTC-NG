@@ -28,6 +28,9 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     CHECK(!nb->loadLibrary(entry, RTLD_NOW));
     snprintf(entry, sizeof entry, "%s!/assets/truncated.bin", path);
     CHECK(!nb->loadLibrary(entry, RTLD_NOW));
+    snprintf(entry, sizeof entry, "%s!/assets/compressed.bin", path);
+    CHECK(!nb->isSupported(entry));
+    CHECK(!nb->loadLibrary(entry, RTLD_NOW));
     snprintf(entry, sizeof entry, "%s!/lib/arm64-v8a/libanswer.so", path);
     CHECK(nb->isSupported(entry));
     void* lib = nb->loadLibraryExt(entry, RTLD_NOW, NULL);
