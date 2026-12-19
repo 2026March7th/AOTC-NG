@@ -82,9 +82,18 @@ static struct {
     int end_error; /* pthread_key_create's */
 } b = {.lock = PTHREAD_MUTEX_INITIALIZER, .end_once = PTHREAD_ONCE_INIT};
 
+/* The recompiler normally keeps matching BL/RET pairs on the host stack.
+   A VM can return indirectly and resume its interpreter via a tail branch.
+   Bound the resulting chain of host frames at the next completed export. */
+typedef struct {
+    uintptr_t top;
+    uint64_t resume;
+} Dispatch;
+
 /* the state of a host thread that runs guest code */
 typedef struct {
     CPU cpu;
+    Dispatch* dispatch;
     unsigned char* stack;
     GuestSignals signals;
     /* bionic's TLS slots on arm64: TPIDR_EL0 points to slot 0, and slot -1 is bionic's own (tls_defines.h) */
@@ -137,6 +146,7 @@ static int outside_block(void* context, uint64_t address) {
 }
 
 static bool compile(uint64_t pc) {
+    if (pc < b.lo || pc >= b.exports_base || (pc & 3)) return false;
     const CodeRange* r = range_of(pc);
     if (!r) {
         bdiag("COMPILE_NO_RANGE pc=0x%llx (not in any bridge_add_code range)", (unsigned long long)pc);
@@ -231,6 +241,13 @@ static void call_export(CPU* c, u64 entry) {
     c->pc = c->x[30];
     /* a signal the call raised or unblocked, or one that came during it, before the caller goes on */
     signals_check(c);
+    Dispatch* frame = ((Thread*)c->thread)->dispatch;
+    if (frame && frame->top > (uintptr_t)&frame + (256u << 10) && c->pc != b.stop) {
+        /* A changed return PC makes generated callers unwind normally. The
+           dispatch loop resumes the fully committed guest state. */
+        frame->resume = c->pc;
+        c->pc = b.stop;
+    }
 }
 
 /* the end of a run of guest code: <stop> for a host call, <sigreturn> for a signal handler */
@@ -346,14 +363,21 @@ bool bridge_init(const char* cache, char* error, size_t error_size) {
 uint64_t bridge_window_reserve(size_t size, size_t align) {
     pthread_mutex_lock(&b.lock);
     uint64_t at = (b.next + align - 1) & ~(uint64_t)(align - 1);
-    uint64_t address = at + size <= b.exports_base ? at : 0;
+    uint64_t address = at <= b.exports_base && size <= b.exports_base - at ? at : 0;
     if (address) b.next = at + size;
     pthread_mutex_unlock(&b.lock);
     return address;
 }
 
 void bridge_add_code(uint64_t address, size_t size) {
+    if (!size || address < b.lo || address >= b.exports_base || size > b.exports_base - address) return;
     pthread_mutex_lock(&b.lock);
+    for (size_t i = 0; i < b.range_count; ++i) {
+        if (b.ranges[i].address == address && b.ranges[i].size == size) {
+            pthread_mutex_unlock(&b.lock);
+            return;
+        }
+    }
     if (b.range_count == b.range_capacity) {
         b.range_capacity = b.range_capacity ? b.range_capacity * 2 : 32;
         b.ranges = snx_realloc(b.ranges, b.range_capacity * sizeof *b.ranges);
@@ -475,6 +499,22 @@ void bridge_thread_end(void) {
     state_end(s);
 }
 
+static void run_guest(CPU* c, uint64_t at, bool handler) {
+    Thread* t = c->thread;
+    Dispatch* outer = t->dispatch;
+    Dispatch frame = {(uintptr_t)&frame, 0};
+    t->dispatch = &frame;
+    while (at != b.stop && (!handler || at != b.sigreturn)) {
+        snx_lookup(c, at)(c, at);
+        if (frame.resume) {
+            c->pc = frame.resume;
+            frame.resume = 0;
+        }
+        at = c->pc;
+    }
+    t->dispatch = outer;
+}
+
 uint64_t bridge_call(uint64_t fn, const uint64_t* args, unsigned count) {
     CPU* c = bridge_cpu();
     /* the caller's guest state that the callee may change: a host function called from guest code calls back into
@@ -484,7 +524,7 @@ uint64_t bridge_call(uint64_t fn, const uint64_t* args, unsigned count) {
     c->x[30] = b.stop;
     hle_locale_enter();
     signals_enter();
-    for (uint64_t at = fn; at != b.stop; at = c->pc) snx_lookup(c, at)(c, at);
+    run_guest(c, fn, false);
     signals_leave();
     hle_locale_leave();
     uint64_t result = c->x[0];
@@ -516,11 +556,8 @@ uint64_t bridge_sigreturn(void) {
 }
 
 bool bridge_run_handler(CPU* c) {
-    for (uint64_t at = c->pc;; at = c->pc) {
-        if (at == b.sigreturn) return true;
-        if (at == b.stop) return false;
-        snx_lookup(c, at)(c, at);
-    }
+    run_guest(c, c->pc, true);
+    return c->pc == b.sigreturn;
 }
 
 void bridge_prepare(uint64_t address) {

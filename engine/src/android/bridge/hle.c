@@ -2,6 +2,7 @@
    Copyright 2026 the ScarletNX contributors */
 /* The HLE libraries' symbols (hle.h), found by name through one sorted index of every table */
 #include "android/bridge/hle.h"
+#include "android/bridge/activity.h"
 #include "android/bridge/gles2.h"
 #include "android/bridge/hle_vulkan.h"
 #include "common/utilities/common.h"
@@ -116,6 +117,12 @@ const HleSymbol* hle_find(const char* name) {
 }
 
 uint64_t hle_symbol(const char* name) {
+#ifdef __ANDROID__
+    if (*name == 'A') {
+        uint64_t activity = bridge_activity_symbol(name);
+        if (activity) return activity;
+    }
+#endif
     uint64_t code = hle_code_symbol(name);
     if (code) return code;
     const HleSymbol* s = hle_find(name);

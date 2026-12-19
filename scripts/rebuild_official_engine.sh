@@ -274,7 +274,7 @@ for f in src/gnuabi/kernel/*.c; do comp "$f" "k2_$(basename $f .c)"; done
 # F. arm32
 for f in src/android/bridge/arm32.c src/android/bridge/arm32_libc.c src/android/bridge/arm32_jni.c \
          src/android/bridge/arm32_posix.c src/android/bridge/arm32_thread.c src/android/bridge/arm32_shim.c; do comp "$f" "a32_$(basename $f .c)"; done
-# G. 官方 hle.c 原版（含完整 bsearch 索引 + 图形表），补齐图形依赖后可直接编译，源码零改动。
+# G. 编译同步后的 HLE 索引、图形表和 Android NDK 入口。
 comp src/android/bridge/hle.c hle_full
 # G2. 官方 Android bridge 的 9 个图形 HLE 中的 8 个（hle.c 已在上面 G 编译）。
 #     这 8 个此前因缺 volk/VulkanHeaders/SDL3/SPIR-V 头而 FAIL=9，现在全部编入。
@@ -335,7 +335,6 @@ comp src/common/runtime/linux_signal.c lsig_linux_signal
 # H3. recompiler API + runtime
 comp src/common/cpu/recompiler/library.c lib_snx
 comp src/android/runtime/jvm.c rt_jvm
-# 官方 hle.c 原版提供 hle_find/hle_symbol/hle_missing（源码零改动）。
 # H4. 真实 HLE 表（用 API 26 编译器：hle_libm 的 clog 等函数 API 24 不可用）
 for f in hle_libm hle_sync hle_android; do
   if "$CC26" "${COMMON[@]}" -c "src/android/bridge/$f.c" -o "$FULL/hleextra_$f.o" 2>"$FULL/hleextra_$f.o.err"; then
@@ -343,7 +342,7 @@ for f in hle_libm hle_sync hle_android; do
   else echo "FAIL $f: $(head -1 "$FULL/hleextra_$f.o.err")"; FAIL=$((FAIL+1)); fi
 done
 # H6. bridge 核心（从官方源码现编，无 prebuilt 二进制外挂）
-for name in args bionic_sync bridge fault hle_code hle_dl hle_icu hle_libc hle_media hle_posix \
+for name in activity args bionic_sync bridge fault hle_code hle_dl hle_icu hle_libc hle_media hle_posix \
             hle_proc hle_signal hle_sles hle_thread hle_zlib host jni linker native; do comp "src/android/bridge/$name.c" "bridge_$name"; done
 # H5. 适配层 .o（含汇编器生成的 trampoline 桩，杜绝手写机器码偏移错误）
 for f in aotc trampoline; do
@@ -485,7 +484,7 @@ for i in range(1,18):
 sys.exit(0 if ptrs[0]==3 and all(lo<=ptrs[i]<hi for i in range(1,16)) else 1)
 PY_ITF
 
-# 源码改动核验：图形依赖补齐后官方 hle.c 原版可直接编译，官方源码恢复完全零改动。
+# 核验构建树只包含来自 AOTC-NG 的预期改动。
 cd "$SRC"
 if [ -d .git ]; then
   # A synchronized system layer intentionally differs from vanilla ScarletNX.

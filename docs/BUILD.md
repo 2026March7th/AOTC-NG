@@ -57,7 +57,7 @@ bash engine/src/android/tests/apk/run.sh prebuilt/libaotc.so
 bash engine/src/android/tests/apk/run.sh out/libaotc.so
 ```
 
-测试应用的 x86-64 驱动直接调用 NativeBridge 回调，从 APK 加载两个未压缩的 ARM64 库，检查依赖库构造函数、`JNI_OnLoad`、`GetEnv` 和两次 JNI 调用结果。预期日志为 `PASS arm64 result=42`。系统自动选择 ABI 和 ROM 集成需另测。
+测试应用的 x86-64 驱动直接调用 NativeBridge 回调，从 APK 加载三个未压缩的 ARM64 库。除依赖库构造函数、`JNI_OnLoad`、`GetEnv` 和两次 JNI 调用外，还检查 `ANativeActivity_onCreate`、启动和销毁回调、`AConfiguration`、`dirname`、`lldiv`，以及先写入后切换为可执行的 ARM64 函数。预期日志为 `PASS arm64 result=42`。系统自动选择 ABI、真实窗口输入和 ROM 集成需另测。
 
 ### 路由检查
 

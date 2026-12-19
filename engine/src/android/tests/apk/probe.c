@@ -1,6 +1,7 @@
 /* x86-64 test driver. Exercise the public callbacks without modifying the device's zygote. */
 #include "native_bridge.h"
 #include <android/log.h>
+#include <android/native_activity.h>
 #include <dlfcn.h>
 #include <jni.h>
 #include <stdio.h>
@@ -49,6 +50,21 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     Answer answer = (Answer)nb->getTrampoline(lib, "Java_org_aotc_probe_Probe_answer", "II", 0);
     CHECK(answer);
     CHECK(answer(env, cls, 3) == 12);
+    snprintf(entry, sizeof entry, "%s!/lib/arm64-v8a/libactivity.so", path);
+    void* activity_lib = nb->loadLibrary(entry, RTLD_NOW);
+    CHECK(activity_lib);
+    ANativeActivity_createFunc* create = (ANativeActivity_createFunc*)nb->getTrampoline(
+        activity_lib, "ANativeActivity_onCreate", NULL, 0);
+    CHECK(create);
+    ANativeActivityCallbacks callbacks = {0};
+    ANativeActivity activity = {.callbacks = &callbacks, .vm = vm, .env = env};
+    int state = 0;
+    create(&activity, &state, sizeof state);
+    CHECK(state == 1 && callbacks.onStart && callbacks.onDestroy);
+    callbacks.onStart(&activity);
+    CHECK(state == 2);
+    callbacks.onDestroy(&activity);
+    CHECK(state == 3 && !activity.instance);
     result = answer(env, cls, 18);
 done:
     (*env)->ReleaseStringUTFChars(env, apk, path);
