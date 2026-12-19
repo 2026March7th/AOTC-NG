@@ -1,4 +1,4 @@
-name: Android ARM64 bridge smoke
+name: Rebuild and test Android ARM64 bridge
 on:
   push:
     branches: [verify/arm64-apk]
@@ -8,9 +8,9 @@ jobs:
   android:
     if: github.repository == '2026March7th/AOTC-NG'
     runs-on: ubuntu-24.04
-    timeout-minutes: 14
+    timeout-minutes: 26
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - name: Prepare pinned sources and check scripts
@@ -20,9 +20,33 @@ jobs:
           git init -q ScarletNX
           git -C ScarletNX fetch -q --depth=1 https://github.com/scarletnx/ScarletNX.git 0f247545850ba123ba0e30045d08fa2c74bbc99e
           git -C ScarletNX checkout -q FETCH_HEAD
-          curl -fsSL --retry 2 https://raw.githubusercontent.com/ebiggers/libdeflate/v1.26/libdeflate.h -o libdeflate.h
-          test "$(git hash-object libdeflate.h)" = 1821acda8e30b20e6fc5dd65d7c75517b083369a
           for f in scripts/*.sh engine/src/android/tests/apk/*.sh; do bash -n "$f"; done
+          echo "AOTC_WORK=$PWD" >> "$GITHUB_ENV"
+          echo "NDK=$ANDROID_HOME/ndk/26.3.11579264" >> "$GITHUB_ENV"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;26.3.11579264' >sdk.log 2>&1 || { tail -c 900 sdk.log; exit 1; }
+      - name: Build graphics inputs and all engine objects
+        run: |
+          set -eu
+          clang --version
+          cmake --version
+          bash -x scripts/prepare_gfx.sh
+          if ! bash scripts/build.sh; then
+            tail -90 scripts/build.log
+            for err in official/nb/full_objs/*.o.err official/nb/out/*.o.err; do
+              if [ -s "$err" ]; then echo "$err"; head -10 "$err"; fi
+            done
+            exit 1
+          fi
+          tail -36 scripts/build.log
+          cd out
+          sha256sum libaotc.so | tee SHA256SUMS
+          readelf -d libaotc.so | grep NEEDED
+          nm -D --defined-only libaotc.so | grep -E ' (NativeBridgeItf|linker_load_app|snx_zip_stored_at)$'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aotc-x86_64
+          path: out/
+          if-no-files-found: error
       - name: Boot an isolated Android x86_64 emulator and compare both bridges
         run: |
           set -eu
@@ -55,5 +79,5 @@ jobs:
           timeout 90 bash -x engine/src/android/tests/apk/run.sh prebuilt/libaotc.so | tee baseline.log || true
           timeout 10 adb logcat -d -s AndroidRuntime:E DEBUG:E AotcProbe:I aotc-diag:I | tail -25
           timeout 10 adb logcat -c
-          timeout 120 bash -x engine/src/android/tests/apk/run-patch.sh ScarletNX .
+          timeout 120 bash -x engine/src/android/tests/apk/run.sh out/libaotc.so
           grep -F 'FAIL nb->isSupported(entry)' baseline.log
