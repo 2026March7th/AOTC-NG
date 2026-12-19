@@ -1594,6 +1594,28 @@ static void g_basename(CPU* c, void* data) {
     (void)data;
     X(0) = (uint64_t)(uintptr_t)hle_basename(STR(0));
 }
+/* Like basename, keep the input (possibly a guest string literal) intact. */
+static void g_dirname(CPU* c, void* data) {
+    (void)data;
+    static _Thread_local char out[4096];
+    const char* path = STR(0);
+    size_t end = path ? strlen(path) : 0;
+    while (end && path[end - 1] == '/') --end;
+    while (end && path[end - 1] != '/') --end;
+    while (end > 1 && path[end - 1] == '/') --end;
+    if (!end) {
+        path = path && *path == '/' ? "/" : ".";
+        end = 1;
+    }
+    if (end >= sizeof out) {
+        hle_set_errno(GNU_ENAMETOOLONG);
+        X(0) = 0;
+        return;
+    }
+    memmove(out, path, end);
+    out[end] = 0;
+    X(0) = (uint64_t)(uintptr_t)out;
+}
 /* strndup(s, n): the first n bytes of s at most, terminated, in malloc's memory (Windows' CRT has no strndup) */
 static void g_strndup(CPU* c, void* data) {
     (void)data;
@@ -1720,6 +1742,7 @@ const HleSymbol hle_libc[] = {
     P(strncpy), P(strpbrk), P(strrchr), P(strspn), P(strstr), P(strtok),
     P(strtoll), P(strtoull), P(atoi), P(atoll),
     {"strlcpy", g_strlcpy, NULL}, {"strerror_r", g_strerror_r, NULL}, {"basename", g_basename, NULL},
+    {"dirname", g_dirname, NULL},
     {"strsep", g_strsep, NULL}, {"strtok_r", g_strtok_r, NULL}, {"strndup", g_strndup, NULL},
 #ifdef _WIN32
     /* long is 32 bits on Windows, 64 in bionic */

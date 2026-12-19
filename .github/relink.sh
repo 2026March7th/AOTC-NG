@@ -27,8 +27,12 @@ sed -i '/void\* r = host_mmap(hint/a\    if (jit_hint || (prot \& L_PROT_EXEC)) 
 sed -i '/if (prot \& L_PROT_EXEC) bridge_add_code(X(0)/i\    if (prot \& L_PROT_EXEC) {static _Atomic int n; if (atomic_fetch_add(\&n,1)<10)__android_log_print(4,"aotc-debug","JIT RX %lx size %lx",X(0),X(1));}' "$src/bridge/hle_posix.c"
 "$cc" "${flags[@]}" -c "$src/bridge/hle_posix.c" -o "$obj/bridge_hle_posix.o"
 "$cc" "${flags[@]}" -c "$src/bridge/hle_thread.c" -o "$obj/bridge_hle_thread.o"
+sed -i '1i#include <android/log.h>' "$src/bridge/hle_dl.c"
+sed -i '/if (!a) {/a\        __android_log_print(4,"aotc-debug","Missing dlsym %s",name);' "$src/bridge/hle_dl.c"
+"$cc" "${flags[@]}" -c "$src/bridge/hle_dl.c" -o "$obj/bridge_hle_dl.o"
 link smoke/libaotc.so
 sha256sum smoke/*.so
+
 
 
 

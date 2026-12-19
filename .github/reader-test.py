@@ -32,6 +32,7 @@ def log(tag):
     s=cmd('logcat','-d',timeout=25)
     (out/(tag+'.log')).write_text(s)
     ls=[l for l in s.splitlines() if re.search(r'aotc-(debug|fatal|diag)| F (libc|DEBUG)|ANR in org.koreader|FATAL EXCEPTION|Error loading|ReaderUI|KOReader:|LuaJIT:',l)]
+    for l in [x for x in s.splitlines() if re.search(r'aotc-guest|Missing dlsym|aotc-debug: stack|aotc-fatal|ANR in org.koreader|Fatal signal',x)][-11:]:print(l[:240])
     print('interesting lines',len(ls))
     for l in [l for l in ls if re.search('aotc-debug|aotc-fatal|BOOTSTRAP|ANR in org.koreader|F libc|Abort message|Error loading',l)][:36]:print(l[:240])
     for l in ls[-9:]:print(l[:240])
@@ -49,7 +50,7 @@ try:
     pic('startup')
     if not sh('pidof '+pkg):sys.exit(2)
     if mode!='stock':snapshot('early')
-    time.sleep(32)
+    time.sleep(35)
     pic('page')
     if not sh('pidof '+pkg):sys.exit(2)
     sh('input tap 946 905',timeout=8)
@@ -62,9 +63,13 @@ try:
     time.sleep(2)
     pic('menu')
     if mode!='stock':snapshot('late')
-    print(sh('dumpsys activity activities | grep mResumedActivity | head -1'))
+    top=sh('dumpsys activity activities | grep mResumedActivity | head -1')
+    print(top)
+    assert pkg in top and 'CrashReport' not in top
+    assert (out/'forward.png').read_bytes() != (out/'page.png').read_bytes(), 'no page change'
 finally:
     log('reader')
     sh('am force-stop '+pkg)
+
 
 
