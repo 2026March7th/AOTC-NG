@@ -30,8 +30,13 @@ sed -i '/if (prot \& L_PROT_EXEC) bridge_add_code(X(0)/i\    if (prot \& L_PROT_
 sed -i '1i#include <android/log.h>' "$src/bridge/hle_dl.c"
 sed -i '/if (!a) {/a\        __android_log_print(4,"aotc-debug","Missing dlsym %s",name);' "$src/bridge/hle_dl.c"
 "$cc" "${flags[@]}" -c "$src/bridge/hle_dl.c" -o "$obj/bridge_hle_dl.o"
+srcdecode=ScarletNX/src/common/cpu/aarch64/decode
+gcc -std=c2x -O2 ScarletNX/tools/decodetree/{decodetree,a64}.c -o decodetree
+./decodetree --a64-profile "$srcdecode/a64.profile" --a64-header a64_decode.h --a64-decoder a64_decode.inc "$srcdecode/a64.decode"
+"$cc" "${flags[@]}" -I. -c "$src/bridge/bridge.c" -o "$obj/bridge_bridge.o"
 link smoke/libaotc.so
 sha256sum smoke/*.so
+
 
 
 

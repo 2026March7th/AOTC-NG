@@ -51,25 +51,29 @@ try:
     if not sh('pidof '+pkg):sys.exit(2)
     if mode!='stock':snapshot('early')
     time.sleep(35)
+    pic('intro')
+    sh('input tap 535 900',timeout=10)
+    time.sleep(6)
     pic('page')
     if not sh('pidof '+pkg):sys.exit(2)
     sh('input tap 946 905',timeout=8)
-    time.sleep(3)
+    time.sleep(12)
     pic('forward')
     sh('input tap 110 900',timeout=8)
-    time.sleep(3)
+    time.sleep(7)
     pic('back')
     sh('input tap 540 135',timeout=8)
-    time.sleep(2)
+    time.sleep(13)
     pic('menu')
     if mode!='stock':snapshot('late')
     top=sh('dumpsys activity activities | grep mResumedActivity | head -1')
     print(top)
     assert pkg in top and 'CrashReport' not in top
-    assert (out/'forward.png').read_bytes() != (out/'page.png').read_bytes(), 'no page change'
+    assert len({(out/(x+'.png')).read_bytes() for x in ('forward','page','menu')})==3, 'no page/menu change'
 finally:
     log('reader')
     sh('am force-stop '+pkg)
+
 
 
 
