@@ -57,7 +57,7 @@ bash engine/src/android/tests/apk/run.sh prebuilt/libaotc.so
 bash engine/src/android/tests/apk/run.sh out/libaotc.so
 ```
 
-The app's x86-64 driver invokes NativeBridge callbacks directly, loads two stored ARM64 libraries from its APK and checks a sibling constructor, `JNI_OnLoad`, `GetEnv` and the results of two JNI calls. Expect `PASS arm64 result=42`. Test system ABI selection and ROM integration separately.
+The app's x86-64 driver invokes NativeBridge callbacks directly and loads three stored ARM64 libraries from its APK. It checks a sibling constructor, `JNI_OnLoad`, `GetEnv`, two JNI calls, `ANativeActivity_onCreate`, start and destroy callbacks, `AConfiguration`, `dirname`, `lldiv` and an ARM64 function generated in writable memory and then made executable. Expect `PASS arm64 result=42`. Test system ABI selection, real window input and ROM integration separately.
 
 ### Routing checks
 
