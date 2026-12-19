@@ -193,53 +193,13 @@ static bool nb_initialize(const struct NativeBridgeRuntimeCallbacks* cbs,
     idiag("INIT", "result=%d err=%s", g_started ? 1 : 0, g_error);
     return g_started;
 }
-static bool is_arm64_elf(const char* path) {
-    if (!path) return false;
-    /* ELF64 header: e_ident[16] + e_type(2) + e_machine(2).  e_machine at 18. */
-    unsigned char h[20] = {0};
-    FILE* f = fopen(path, "rb");
-    if (!f) { idiag("SUPPORT", "fopen FAIL %s", path); return false; }
-    size_t n = fread(h, 1, sizeof h, f);
-    fclose(f);
-    if (n != sizeof h || memcmp(h, "\177ELF", 4) || h[4] != 2) {
-        idiag("SUPPORT", "not ELF64 n=%zu path=%s", n, path);
-        return false;
-    }
-    unsigned machine = (unsigned)h[18] | ((unsigned)h[19] << 8);
-    bool ok = (machine == 183);  /* EM_AARCH64 */
-    idiag("SUPPORT", "machine=%u ret=%d %s", machine, ok ? 1 : 0, path);
-    return ok;
-}
-/* ART calls loadLibrary() with the app library's real absolute path (e.g.
- * /data/app/.../lib/arm64/libblog.so, or ReLinker's app_lib copy).  The guest
- * linker resolves DT_NEEDED bare names (libc++_shared.so, libc++_shared.so's
- * own deps, app-private .so) against g.library_dir.  initialize() runs once in
- * zygote with a system private_dir, which is NOT the app's lib folder, so those
- * deps are not found -> "library \"libc++_shared.so\" not found" and every NDK
- * C++ app using the shared STL fails to load.  Point the guest linker at the
- * directory of the concrete library we are asked to load, so its sibling
- * DT_NEEDED libraries resolve.  This mirrors bionic's per-namespace soname
- * search and needs no change to the official linker/engine. */
-static void set_libdir_from_path(const char* path) {
-    if (!path) return;
-    const char* slash = strrchr(path, '/');
-    if (!slash || slash == path) return;      /* no directory component */
-    size_t n = (size_t)(slash - path);
-    char dir[1024];
-    if (n >= sizeof dir) return;
-    memcpy(dir, path, n);
-    dir[n] = '\0';
-    linker_set_library_dir(dir);
-    idiag("LOAD", "libdir=%s", dir);
-}
-
 static void* nb_load_library(const char* path, int flag) {
     (void)flag;
+    if (!path || !*path) { seterr("missing library path"); return NULL; }
     if (!g_started) { seterr("bridge not initialized"); idiag("LOAD", "NOT_STARTED %s", path); return NULL; }
     char err[1024];
     idiag("LOAD", "enter %s", path);
-    set_libdir_from_path(path);
-    GuestLibrary* lib = linker_load(path, err, sizeof err);
+    GuestLibrary* lib = linker_load_app(path, err, sizeof err);
     if (!lib) { seterr("dlopen failed: %s", err); idiag("LOAD", "FAIL %s %s", err, path); return NULL; }
     idiag("LOAD", "OK %s", path);
     /* Do NOT call JNI_OnLoad here.  AOSP's JavaVMExt::LoadNativeLibrary calls it
@@ -313,7 +273,11 @@ static void* nb_get_trampoline(void* handle, const char* name,
     }
     return aotc_make_trampoline(name, fn, saved);
 }
-static bool nb_is_supported(const char* path) { return is_arm64_elf(path); }
+static bool nb_is_supported(const char* path) {
+    bool ok = linker_is_supported(path);
+    idiag("SUPPORT", "ret=%d %s", ok, path ? path : "(null)");
+    return ok;
+}
 static const struct NativeBridgeRuntimeValues* nb_get_app_env(const char* instruction_set) {
     static const char* abis[] = {"arm64-v8a", NULL};
     static const struct NativeBridgeRuntimeValues env = { "arm64", "arm64-v8a", "", abis, 1 };

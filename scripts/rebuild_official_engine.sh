@@ -257,7 +257,7 @@ comp(){ local src=$1 tag=$2
 for f in src/common/utilities/base.c src/common/cpu/aarch64/a64_decoder.c \
          src/common/cpu/recompiler/codegen.c src/common/runtime/cas128.c; do comp "$f" "base_$(basename $f .c)"; done
 # B. common
-for f in src/common/utilities/common.c src/common/utilities/process.c \
+for f in src/common/utilities/common.c src/common/utilities/zip.c src/common/utilities/process.c \
          src/common/utilities/ini_lines.c src/common/utilities/config_file.c \
          src/common/utilities/old_llvm_caches.c src/common/platform/time.c; do comp "$f" "common2_$(basename $f .c)"; done
 # C. platform
@@ -419,7 +419,8 @@ ITF=$(nm -D --defined-only "$SO" 2>/dev/null | grep -c NativeBridgeItf || true)
 [ "${ITF:-0}" -ge 1 ] && ok "导出 NativeBridgeItf" || bad "未导出 NativeBridgeItf"
 
 # 代码逻辑优化核验（适配层自有源码，不碰官方引擎）
-grep -q 'machine == 183' "$SRC/src/android/nativebridge/aotc.c" \
+grep -q 'linker_is_supported(path)' "$SRC/src/android/nativebridge/aotc.c" \
+  && grep -q 'e_machine == EM_AARCH64' "$SRC/src/android/bridge/linker.c" \
   && grep -q 'PROT_READ | PROT_EXEC' "$SRC/src/android/nativebridge/trampoline.c" \
   && ok "适配层优化生效（isSupported 校验 EM_AARCH64 + trampoline W^X）" \
   || bad "适配层优化未生效"
@@ -485,9 +486,17 @@ PY_ITF
 # 源码改动核验：图形依赖补齐后官方 hle.c 原版可直接编译，官方源码恢复完全零改动。
 cd "$SRC"
 if [ -d .git ]; then
-  CHANGED=$(git status --porcelain 2>/dev/null | grep -vE '^\?\? ' | awk '{print $NF}' | sort -u || true)
+  # A synchronized system layer intentionally differs from vanilla ScarletNX.
+  # Only accept those tracked changes if they still match the checkout byte for byte.
+  CHANGED=$(git diff --name-only HEAD -- | while IFS= read -r path; do
+    case "$path" in
+      src/android/bridge/*|src/android/nativebridge/*)
+        if [ -n "${AOTC_ENGINE:-}" ] && cmp -s "$path" "$AOTC_ENGINE/${path#src/android/}"; then continue; fi ;;
+    esac
+    echo "$path"
+  done)
   NCHG=$(printf '%s\n' "$CHANGED" | grep -c . || true)
-  [ "$NCHG" -eq 0 ]     && ok "官方源码 git 工作树干净（0 改动，图形 HLE 靠旁路依赖编入）"     || bad "官方源码被改动 $NCHG 处（非预期）: $(echo $CHANGED | tr '\n' ' ')"
+  [ "$NCHG" -eq 0 ] && ok "官方源码无非预期改动" || bad "官方源码被改动 $NCHG 处（非预期）: $CHANGED"
 else
   # 测试副本可能没有 .git：直接确认 hle.c 未被打补丁标记污染
   grep -q 'SNX_DIRECT_PATCHED' src/android/bridge/hle.c     && bad "hle.c 仍带旧补丁标记"     || ok "官方源码干净的测试副本（无 git，按补丁标记核验）"
