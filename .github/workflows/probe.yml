@@ -52,6 +52,7 @@ jobs:
       - name: Run the APK against both bridges
         run: |
           set -eo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
           adb logcat -c
           trap 'adb logcat -d -s AndroidRuntime:E DEBUG:E AotcProbe:I aotc-diag:I aotc-fatal:I | tail -50' ERR
           bash engine/src/android/tests/apk/run.sh prebuilt/libaotc.so | tee baseline.log || true
