@@ -9,6 +9,7 @@
 #include <jni.h>
 #include <pthread.h>
 #include <stdarg.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -17,6 +18,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "native_bridge.h"
+#include "trampoline.h"
 #include "android/bridge/bridge.h"
 #include "android/bridge/linker.h"
 #include "android/bridge/native.h"
@@ -91,20 +93,17 @@ static void mkdir_p(const char* path) {
     mkdir(buf, 0777);
 }
 
-/* Choose a WORLD-WRITABLE cache root that every app process can write.
- * In system-bridge mode initialize() runs once in zygote; loadLibrary() and
- * the actual cache writes happen later inside each forked app process.  So
- * the path must be writable by ALL uids, not merely by zygote.  Ranking:
- *   1) AOTC_CACHE env override (explicit, absolute)
- *   2) /data/local/tmp/aotc-cache -- dedicated 0777 dir (init rc creates it)
- *   3) /data/local/tmp             -- already 0777 on Android, fallback
- * The engine appends scarletnx/cache/android-jit itself.  Cache keys are a
- * pure content hash (no PID/ASLR), so a module saved on first run is reused
- * on the second run by any app process. */
+/* Explicit override, ART's private code cache, then the legacy fallback for
+ * callers with no private directory. Android apps cannot write /data/local/tmp. */
 static void pick_cache_dir(void) {
     const char* env = getenv("AOTC_CACHE");
     if (env && env[0] == '/') {
         snprintf(g_cache_dir, sizeof g_cache_dir, "%s", env);
+        mkdir_p(g_cache_dir);
+        return;
+    }
+    if (g_libdir && g_libdir[0] == '/' && strlen(g_libdir) < sizeof g_cache_dir) {
+        snprintf(g_cache_dir, sizeof g_cache_dir, "%s", g_libdir);
         mkdir_p(g_cache_dir);
         return;
     }
@@ -115,30 +114,24 @@ static void pick_cache_dir(void) {
         snprintf(g_cache_dir, sizeof g_cache_dir, "/data/local/tmp");
 }
 
-/* NativeBridgeItf callbacks carry no JNIEnv, but the official JNI dispatch
- * tables (j.env_table / j.vm_table / j.guest_vm in jni.c) are only built by
- * make_tables(), reached on the desktop start(env,...) path.  Get the process's
- * JavaVM through the standard JNI Invocation API (libart exports it into the
- * global symbol namespace) and hand it to the official bridge_jni_bootstrap().
- * dlsym(RTLD_DEFAULT,...) needs no NDK link-time dependency on libart.so. */
-typedef jint (*get_created_vms_fn)(JavaVM**, jsize, jsize*);
-static JavaVM* get_host_javavm(void) {
-    void* sym = dlsym(RTLD_DEFAULT, "JNI_GetCreatedJavaVMs");
-    if (!sym) { idiag("JNI", "JNI_GetCreatedJavaVMs not found"); return NULL; }
-    get_created_vms_fn fn = (get_created_vms_fn)(uintptr_t)sym;
-    JavaVM* vm = NULL;
-    jsize n = 0;
-    jint r = fn(&vm, 1, &n);
-    idiag("JNI", "GetCreatedJavaVMs r=%d n=%d vm=%p", (int)r, (int)n, (void*)vm);
-    return (r == JNI_OK && n > 0) ? vm : NULL;
-}
-static bool g_jni_ready;
-static void bootstrap_jni(void) {
-    JavaVM* vm = get_host_javavm();
-    if (!vm) { idiag("JNI", "BOOTSTRAP_FAIL no JavaVM"); return; }
-    if (!bridge_jni_bootstrap(vm)) { idiag("JNI", "BOOTSTRAP_FAIL official bootstrap returned false"); return; }
-    g_jni_ready = true;
-    idiag("JNI", "BOOTSTRAP_OK env_table/vm_table/guest_vm built by official make_tables");
+/* The system bridge may be loaded in a namespace where RTLD_DEFAULT cannot
+ * see ART's JNI_GetCreatedJavaVMs. ART supplies the VM to JNI_OnLoad, or
+ * the calling thread's JNIEnv to the first native method for libraries that
+ * have no initializer. Publish the tables only after all exports are ready. */
+static _Atomic bool g_jni_ready;
+bool aotc_ensure_jni(JavaVM* vm, JNIEnv* env) {
+    if (atomic_load_explicit(&g_jni_ready, memory_order_acquire)) return true;
+    if (!vm && (!env || (*env)->GetJavaVM(env, &vm) != JNI_OK)) {
+        idiag("JNI", "GetJavaVM failed");
+        return false;
+    }
+    pthread_mutex_lock(&g_start_lock);
+    if (!g_jni_ready && bridge_jni_bootstrap(vm)) {
+        atomic_store_explicit(&g_jni_ready, true, memory_order_release);
+        idiag("JNI", "BOOTSTRAP_OK via %s", env ? "JNIEnv" : "JavaVM");
+    }
+    pthread_mutex_unlock(&g_start_lock);
+    return g_jni_ready;
 }
 static void start_engine(void) {
     char err[1024];
@@ -158,9 +151,6 @@ static void start_engine(void) {
     linker_set_extra_dir(AOTC_GUEST_DIR);
     idiag("ENGINE", "extra_dir=%s", AOTC_GUEST_DIR);
     fault_install();
-    /* bridge_init() (inside android_native_start) has set up bridge_export's
-     * table, so the official make_tables() can now export the JNI handlers. */
-    bootstrap_jni();
     g_started = true;
     idiag("ENGINE", "START_OK");
 }
@@ -217,17 +207,16 @@ static void* nb_load_library(const char* path, int flag) {
      * trampoline returned by nb_get_trampoline() below.
      * (The official desktop path native_load() calls JNI_OnLoad itself only
      * because there ART's LoadNativeLibrary is not involved.)
-     * We still build the guest VM tables so vm->GetEnv() in JNI_OnLoad works. */
-    if (!g_jni_ready) idiag("LOAD", "JNI tables NOT ready %s", path);
+     * Initialize guest JNI tables from ART's arguments in the trampoline. */
     return lib;
 }
-#include "trampoline.h"
 static void* nb_get_trampoline(void* handle, const char* name,
                                const char* shorty, uint32_t len) {
     if (!handle || !name) return NULL;
     GuestLibrary* lib = (GuestLibrary*)handle;
+    bool vm_callback = !strcmp(name, "JNI_OnLoad") || !strcmp(name, "JNI_OnUnload");
     uint64_t fn = linker_symbol(lib, name);
-    if (!fn) {
+    if (!fn && !vm_callback) {
         /* A native method may be implemented in a SIBLING guest library, not
          * the one whose handle ART passed.  The official desktop path
          * (native_function) looks up linker_symbol(NULL, name) across all
@@ -236,7 +225,7 @@ static void* nb_get_trampoline(void* handle, const char* name,
         fn = bridge_jni_symbol_by_jni_name(name);
         if (fn) idiag("TRAMP", "CROSS_LIB %s", name);
     }
-    if (!fn) {
+    if (!fn && !vm_callback) {
         /* RegisterNatives-registered methods (e.g. MMKV, libblkv) have no
          * exported "Java_..." ELF symbol.  ART still asks getTrampoline by the
          * JNI name, so fall back to the official engine's own native-method
@@ -261,14 +250,14 @@ static void* nb_get_trampoline(void* handle, const char* name,
      * persistent copy: ART's buffer may not outlive this call. */
     if (shorty && len == 0) len = (uint32_t)strlen(shorty);
     const char* saved = aotc_save_shorty(shorty, len);
-    if (!strcmp(name, "JNI_OnLoad")) {
+    if (vm_callback) {
         /* ART calls this as jint(JavaVM*, void*) with the HOST JavaVM in the
          * first argument slot and, crucially, with SetClassLoaderOverride(app)
          * in place.  The dedicated stub maps the first argument to the guest
          * JavaVM* and lets the guest's JNI_OnLoad FindClass resolve app classes
          * (a generic method stub would both misread the argument and run
          * FindClass with no override, which aborts on ART). */
-        idiag("TRAMP", "JNI_OnLoad stub %s", name);
+        idiag("TRAMP", "JavaVM callback %s", name);
         return aotc_make_onload_trampoline(fn, saved);
     }
     return aotc_make_trampoline(name, fn, saved);

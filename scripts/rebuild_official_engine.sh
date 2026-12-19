@@ -4,8 +4,7 @@
 # AOTC：以官方 ScarletNX 源码为底，重建 Android x86-64 native-bridge 引擎 libaotc.so
 #
 # v3.0：集成产物按 AOSP 惯例放进官方源码树的 prebuilt/（so + mk），去重精简。
-# 纯源码重构：不依赖任何预编译二进制 / 不从沙箱带走任何中间产物。
-# 官方 src/ 一行不改；适配层全部由本脚本用 heredoc 内联生成。
+# 从源码构建。由 build.sh 同步系统层，prepare_gfx.sh 可生成图形构建输入。
 # 不含 APP（KSU 宿主 / APK 打包均不在本脚本范围内）。
 #
 # 用法:
@@ -35,6 +34,7 @@ if printf '%s' "$BASE" | LC_ALL=C grep -q '[^ -~]'; then
     cp -a "$BASE/ScarletNX/." "$WORK/ScarletNX/"
     [ -f "$BASE/cpm-deps.tar.gz" ] && cp "$BASE/cpm-deps.tar.gz" "$WORK/"
     [ -f "$BASE/gfx-deps.tar.gz" ] && cp "$BASE/gfx-deps.tar.gz" "$WORK/"
+    [ -d "$BASE/gfx-deps" ] && cp -a "$BASE/gfx-deps" "$WORK/"
     cp "$(cd "$(dirname "$0")" && pwd)/$(basename "$0")" "$WORK/rebuild_official_engine.sh"
     chmod +x "$WORK/rebuild_official_engine.sh"
     AOTC_ORIG_BASE="$BASE" exec bash "$WORK/rebuild_official_engine.sh" "$WORK"
@@ -148,8 +148,10 @@ if [ -f "$GFX_TAR" ]; then
   rm -rf "$GFX_DEPS"; mkdir -p "$GFX_DEPS"
   tar xzf "$GFX_TAR" -C "$GFX_DEPS"
   echo "已从 $GFX_TAR 释放图形依赖到 $GFX_DEPS ($(find "$GFX_DEPS" -type f | wc -l) 文件)"
+elif [ -f "$GFX_DEPS/volk/volk.c" ] && [ -f "$GFX_DEPS/sdl3/sdl_stub.c" ]; then
+  echo "使用已准备的图形依赖 $GFX_DEPS"
 else
-  echo "（未找到 $GFX_TAR，9 个图形 HLE 将因缺头而编译失败）"
+  die "缺少图形依赖。请先在本仓库执行 bash scripts/prepare_gfx.sh"
 fi
 # 官方 CMakeLists 强制要求 Clang。clang++ 在部分发行版找不到 libstdc++，
 # 需把 gcc 的 libstdc++ 目录加进 linker 路径（动态探测，兼容不同 gcc 版本）。
