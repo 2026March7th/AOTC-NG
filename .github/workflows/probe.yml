@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Compile overlay with the pinned ScarletNX sources
+      - name: Prepare pinned sources and check scripts
         run: |
           set -euxo pipefail
           python3 scripts/verify_logic.py
@@ -23,7 +23,7 @@ jobs:
           curl -fsSL --retry 2 https://raw.githubusercontent.com/ebiggers/libdeflate/v1.26/libdeflate.h -o libdeflate.h
           test "$(git hash-object libdeflate.h)" = 1821acda8e30b20e6fc5dd65d7c75517b083369a
           for f in scripts/*.sh engine/src/android/tests/apk/*.sh; do bash -n "$f"; done
-      - name: Boot an isolated Android x86_64 emulator
+      - name: Boot an isolated Android x86_64 emulator and compare both bridges
         run: |
           set -eu
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
@@ -49,13 +49,11 @@ jobs:
           done
           tail -8 emulator.log
           adb shell getprop ro.product.cpu.abilist
-      - name: Run the APK against both bridges
-        run: |
-          set -eo pipefail
-          export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          adb logcat -c
-          trap 'adb logcat -d -s AndroidRuntime:E DEBUG:E AotcProbe:I aotc-diag:I aotc-fatal:I | tail -50' ERR
-          bash engine/src/android/tests/apk/run.sh prebuilt/libaotc.so | tee baseline.log || true
-          adb logcat -c
-          bash engine/src/android/tests/apk/run-patch.sh ScarletNX .
+          set -exo pipefail
+          timeout 10 adb logcat -c
+          trap 'timeout 8 adb logcat -d -s AndroidRuntime:E DEBUG:E AotcProbe:I aotc-diag:I aotc-fatal:I | tail -50' ERR
+          timeout 90 bash -x engine/src/android/tests/apk/run.sh prebuilt/libaotc.so | tee baseline.log || true
+          timeout 10 adb logcat -d -s AndroidRuntime:E DEBUG:E AotcProbe:I aotc-diag:I | tail -25
+          timeout 10 adb logcat -c
+          timeout 120 bash -x engine/src/android/tests/apk/run-patch.sh ScarletNX .
           grep -F 'FAIL nb->isSupported(entry)' baseline.log

@@ -47,12 +47,12 @@ zip -q -0 raw.apk classes.dex lib/*/*.so assets/truncated.bin
 keytool -genkeypair -alias test -keyalg RSA -keystore test.jks -storepass android \
     -keypass android -dname CN=Probe -validity 2
 "$bt/apksigner" sign --ks test.jks --ks-pass pass:android --out probe.apk aligned.apk
-adb install probe.apk
-trap 'adb uninstall org.aotc.probe >/dev/null || true; rm -rf "$tmp"' EXIT
+timeout 40 adb install probe.apk
+trap 'timeout 15 adb uninstall org.aotc.probe >/dev/null || true; rm -rf "$tmp"' EXIT
 since="$(adb shell "date '+%m-%d %H:%M:%S.%3N'" | tr -d '\r')"
-adb shell am start -W -n org.aotc.probe/.Probe
+timeout 30 adb shell am start -W -n org.aotc.probe/.Probe
 for i in {1..30}; do
-    adb logcat -d -T "$since" -s AotcProbe:I aotc-diag:I aotc-fatal:I > run.log
+    timeout 8 adb logcat -t "$since" -s AotcProbe:I aotc-diag:I aotc-fatal:I > run.log
     if grep -Eq 'AotcProbe.*(PASS|FAIL)' run.log; then break; fi
     sleep 1
 done
