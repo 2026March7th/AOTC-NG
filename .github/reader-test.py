@@ -40,18 +40,11 @@ for perm in ('READ_EXTERNAL_STORAGE','WRITE_EXTERNAL_STORAGE'):sh('pm grant '+pk
 cmd('logcat','-c')
 print('ABI',sh('dumpsys package '+pkg+' | grep -E "primaryCpuAbi|versionName" | head -2'))
 try:
-    print(sh('am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p '+pkg))
-    time.sleep(5)
-    click('OK')
-    time.sleep(1)
-    click('Allow access to manage all files')
-    time.sleep(1)
-    sh('input keyevent BACK')
-    time.sleep(1)
-    sh('am force-stop '+pkg)
+    print(sh('appops set --uid '+pkg+' MANAGE_EXTERNAL_STORAGE allow'))
+    print(sh('appops get --uid '+pkg+' MANAGE_EXTERNAL_STORAGE'))
     log('permission')
     cmd('logcat','-c')
-    print(sh('am start -a android.intent.action.VIEW -d file:///sdcard/Download/chapter.txt -t text/plain -p '+pkg))
+    print(sh('am start -a android.intent.action.VIEW -d file:///sdcard/Download/chapter.txt -t text/plain -n '+pkg+'/.MainActivity'))
     time.sleep(9)
     pic('startup')
     if not sh('pidof '+pkg):sys.exit(2)
@@ -73,3 +66,4 @@ try:
 finally:
     log('reader')
     sh('am force-stop '+pkg)
+

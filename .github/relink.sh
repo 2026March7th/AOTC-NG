@@ -16,8 +16,13 @@ sed -i '1i#include <android/log.h>' "$src/bridge/hle.c"
 sed -i '1i#include <android/log.h>' "$src/bridge/activity.c"
 sed -i '/uint64_t args\[\] = {(uintptr_t)\&a->guest, (uintptr_t)saved_state/i\    __android_log_print(4,"aotc-debug","dispatch activity");' "$src/bridge/activity.c"
 "$cc" "${flags[@]}" -c "$src/bridge/hle.c" -o "$obj/hle_full.o"
-"$cc" "${flags[@]}" -c "$src/bridge/activity.c" -o "$obj/bridge_activity.o"
 "$cc" "${flags[@]}" -c "$src/nativebridge/trampoline.c" -o "$out/trampoline.o"
+sed -i '/static void log_line(uint64_t prio, const char\* tag, const char\* text) {/a\    __android_log_print(4, "aotc-guest", "%s / %s", tag ? tag : "", text ? text : "");' "$src/bridge/hle_libc.c"
+sed -i '1i#include <android/log.h>' "$src/bridge/hle_libc.c"
+sed -i '/const Entry\* entry = data;/a\    static _Atomic unsigned calls; if (atomic_fetch_add(\&calls,1) < 60) __android_log_print(4,"aotc-debug","ndk %s",entry->name);' "$src/bridge/activity.c"
+"$cc" "${flags[@]}" -c "$src/bridge/activity.c" -o "$obj/bridge_activity.o"
+"$cc" "${flags[@]}" -c "$src/bridge/hle_libc.c" -o "$obj/bridge_hle_libc.o"
 link smoke/base.so
 sha256sum smoke/*.so
+
 
