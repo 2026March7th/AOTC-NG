@@ -20,12 +20,15 @@ sed -i '/static void log_line(uint64_t prio, const char\* tag, const char\* text
 sed -i '1i#include <android/log.h>' "$src/bridge/hle_libc.c"
 sed -i '/const Entry\* entry = data;/a\    static _Atomic unsigned calls; if (atomic_fetch_add(\&calls,1) < 60) __android_log_print(4,"aotc-debug","ndk %s",entry->name);' "$src/bridge/activity.c"
 "$cc" "${flags[@]}" -c "$src/bridge/activity.c" -o "$obj/bridge_activity.o"
+sed -i '/void hle_pass(CPU\* c, void\* fn) {/a\    static _Thread_local uintptr_t first; static _Thread_local long mark; uintptr_t sp=(uintptr_t)\&c; if (!first) first=sp; if ((long)(first-sp)>mark+262144){mark=first-sp; __android_log_print(4,"aotc-debug","stack %ld lr %lx gsp %lx",mark,X(30),X(31));}' "$src/bridge/hle_libc.c"
 "$cc" "${flags[@]}" -c "$src/bridge/hle_libc.c" -o "$obj/bridge_hle_libc.o"
 sed -i '1i#include <android/log.h>' "$src/bridge/hle_posix.c"
 sed -i '/void\* r = host_mmap(hint/a\    if (jit_hint || (prot \& L_PROT_EXEC)) __android_log_print(4,"aotc-debug","JIT map %lx size %lx -> %p",X(0),X(1),r);' "$src/bridge/hle_posix.c"
 sed -i '/if (prot \& L_PROT_EXEC) bridge_add_code(X(0)/i\    if (prot \& L_PROT_EXEC) {static _Atomic int n; if (atomic_fetch_add(\&n,1)<10)__android_log_print(4,"aotc-debug","JIT RX %lx size %lx",X(0),X(1));}' "$src/bridge/hle_posix.c"
 "$cc" "${flags[@]}" -c "$src/bridge/hle_posix.c" -o "$obj/bridge_hle_posix.o"
+"$cc" "${flags[@]}" -c "$src/bridge/hle_thread.c" -o "$obj/bridge_hle_thread.o"
 link smoke/libaotc.so
 sha256sum smoke/*.so
+
 
 

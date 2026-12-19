@@ -35,7 +35,13 @@ enum {
     B_CREATE_DETACHED = 1, B_EXPLICIT_SCHED = 1, B_SCOPE_SYSTEM = 0, B_SCOPE_PROCESS = 1, B_SCHED_RR = 2
 };
 /* the host stack of a thread the bridge starts: it runs host code only, the guest's own stack is the bridge's */
+/* Translated calls, JIT compilation and nested Android callbacks also use
+   host frames. Keep the guest-visible pthread attributes independent. */
+#ifdef __ANDROID__
+enum { HOST_STACK = 8 << 20 };
+#else
 enum { HOST_STACK = 1 << 20 };
+#endif
 
 static unsigned char* attr_of(CPU* c, unsigned n) { return (unsigned char*)(uintptr_t)c->x[n]; }
 static void flag(unsigned char* a, uint32_t bit, bool on) {

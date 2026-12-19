@@ -49,7 +49,7 @@ try:
     pic('startup')
     if not sh('pidof '+pkg):sys.exit(2)
     if mode!='stock':snapshot('early')
-    time.sleep(15)
+    time.sleep(32)
     pic('page')
     if not sh('pidof '+pkg):sys.exit(2)
     sh('input tap 946 905',timeout=8)
@@ -66,4 +66,5 @@ try:
 finally:
     log('reader')
     sh('am force-stop '+pkg)
+
 

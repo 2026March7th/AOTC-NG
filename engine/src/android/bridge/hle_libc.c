@@ -1063,6 +1063,15 @@ static void system_property_get(CPU* c, void* data) {
     X(0) = strlen(out);
 }
 
+/* LP64 ldiv_t and lldiv_t are two words, returned in x0 and x1. */
+static void g_lldiv(CPU* c, void* data) {
+    (void)data;
+    int64_t n = (int64_t)X(0), d = (int64_t)X(1);
+    int64_t q = !d ? 0 : (n == INT64_MIN && d == -1) ? INT64_MIN : n / d;
+    X(0) = (uint64_t)q;
+    X(1) = (uint64_t)n - (uint64_t)q * (uint64_t)d;
+}
+
 /* ---- the device ---- */
 static void get_device_api_level(CPU* c, void* data) {
     (void)data;
@@ -1730,7 +1739,7 @@ const HleSymbol hle_libc[] = {
     /* numbers (libm is hle_libm.c) */
     T(atof, d_p), T(strtod, d_pp), T(strtof, f_pp), {"difftime", difftime_, NULL},
     {"rand", g_random, NULL}, {"random", g_random, NULL}, {"srand", g_srandom, NULL}, {"srandom", g_srandom, NULL},
-    P(div),
+    P(div), {"ldiv", g_lldiv, NULL}, {"lldiv", g_lldiv, NULL},
     {"", NULL, NULL},
 };
 
