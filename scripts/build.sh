@@ -8,8 +8,10 @@
 # ============================================================================
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-WORK="${AOTC_WORK:-/workspace}"
+WORK="$(cd "${AOTC_WORK:-/workspace}" && pwd)"
 S="$WORK/ScarletNX/src/android"
+[ -d "$S/bridge" ] || { echo "Missing ScarletNX tree: $S/bridge" >&2; exit 1; }
+mkdir -p "$S/nativebridge"
 
 echo "[AOTC-NG] 全量同步 engine 维护范围到构建树（engine = 唯一真相源）"
 # 关键：engine/src/android 的 bridge/ 与 nativebridge/ 是 AOTC-NG 维护的全部
@@ -36,7 +38,7 @@ echo "[AOTC-NG] 源码同步校验通过（bridge + nativebridge 全量）"
 echo "[AOTC-NG] 触发官方引擎重建（约 7 分钟）"
 cd "$WORK"
 # Keep the object list (including ScarletNX's zip.c) in sync with this checkout.
-bash "$ROOT/scripts/rebuild_official_engine.sh" "$WORK" > "$ROOT/scripts/build.log" 2>&1
+AOTC_ENGINE="$E" bash "$ROOT/scripts/rebuild_official_engine.sh" "$WORK" > "$ROOT/scripts/build.log" 2>&1
 
 echo "[AOTC-NG] 回收产物"
 mkdir -p "$ROOT/out"

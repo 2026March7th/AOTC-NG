@@ -436,56 +436,55 @@ typedef struct {
     uint64_t start, size;
 } LibraryFile;
 
-static bool open_library_file(const char* path, LibraryFile* file, bool* tried, char* error, size_t error_size) {
-    *tried = false;
-    const char* sep = strstr(path, "!/");
-    if (!sep) {
-        if (!snx_is_file(path)) return false;
-        *tried = true;
-        file->start = 0;
-        file->size = snx_file_size(path);
-        file->fd = open(path, LIBRARY_OPEN_FLAGS);
-    } else {
-        const char* member = sep + 2;
-        *tried = true;
-        if (sep == path || !snx_zip_safe_name(member)) {
-            snprintf(error, error_size, "invalid library path \"%s\"", path);
-            return false;
-        }
-        char* archive = copy(path);
-        archive[sep - path] = 0;
-        file->fd = open(archive, LIBRARY_OPEN_FLAGS);
-        if (file->fd >= 0) {
-            /* Index the same file we read, even if the package is replaced. */
+static bool apk_slice(LibraryFile* file, const char* archive, const char* member, bool* tried,
+                      char* error, size_t error_size) {
+    /* Index the same file we read, even if the package is replaced. */
 #ifdef __linux__
-            char descriptor[64];
-            snprintf(descriptor, sizeof descriptor, "/proc/self/fd/%d", file->fd);
-            const char* source = descriptor;
-#else
-            const char* source = archive;
+    char descriptor[64];
+    snprintf(descriptor, sizeof descriptor, "/proc/self/fd/%d", file->fd);
+    archive = descriptor;
 #endif
-            SnxZip* zip = snx_zip_open(source, error, error_size);
-            uint32_t index;
-            bool ok = false;
-            if (zip && !snx_zip_find(zip, member, &index)) {
-                *tried = false; /* allow a missing sibling to fall back to the guest root */
-            } else if (zip) {
-                uint64_t size = snx_file_size(source);
-                file->size = snx_zip_size(zip, index);
-                ok = snx_zip_stored_at(zip, index, &file->start) && file->start <= size &&
-                     file->size <= size - file->start;
-                if (!ok) snprintf(error, error_size, "\"%s\": invalid or compressed APK library", path);
-            }
-            snx_zip_close(zip);
-            free(archive);
-            if (!ok) close(file->fd);
-            return ok;
-        }
-        free(archive);
+    SnxZip* zip = snx_zip_open(archive, error, error_size);
+    if (!zip) return false;
+    uint32_t index;
+    bool ok = false;
+    if (!snx_zip_find(zip, member, &index)) {
+        *tried = false; /* a missing sibling may fall back to the guest root */
+    } else {
+        file->size = snx_zip_size(zip, index);
+        uint64_t size = snx_file_size(archive);
+        ok = snx_zip_stored_at(zip, index, &file->start) && file->start <= size && file->size <= size - file->start;
+        if (!ok) snprintf(error, error_size, "\"%s\": invalid or compressed APK library", member);
     }
-    if (file->fd >= 0) return true;
-    snprintf(error, error_size, "cannot open library \"%s\"", path);
-    return false;
+    snx_zip_close(zip);
+    return ok;
+}
+
+static bool open_library_file(const char* path, LibraryFile* file, bool* tried, char* error, size_t error_size) {
+    const char* sep = strstr(path, "!/");
+    *tried = true;
+    if (sep && (sep == path || !snx_zip_safe_name(sep + 2))) {
+        snprintf(error, error_size, "invalid library path \"%s\"", path);
+        return false;
+    }
+    char* archive = sep ? copy(path) : NULL;
+    if (archive) archive[sep - path] = 0;
+    const char* source = archive ? archive : path;
+    bool ok = false;
+    if (!snx_is_file(source)) {
+        *tried = false;
+    } else if ((file->fd = open(source, LIBRARY_OPEN_FLAGS)) < 0) {
+        snprintf(error, error_size, "cannot open library \"%s\"", source);
+    } else if (sep) {
+        ok = apk_slice(file, source, sep + 2, tried, error, error_size);
+        if (!ok) close(file->fd);
+    } else {
+        file->start = 0;
+        file->size = snx_file_size(source);
+        ok = true;
+    }
+    free(archive);
+    return ok;
 }
 
 static bool read_library(const LibraryFile* file, void* out, uint64_t size, uint64_t offset) {

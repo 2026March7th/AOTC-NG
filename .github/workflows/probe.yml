@@ -22,14 +22,7 @@ jobs:
           git -C ScarletNX checkout -q FETCH_HEAD
           curl -fsSL --retry 2 https://raw.githubusercontent.com/ebiggers/libdeflate/v1.26/libdeflate.h -o libdeflate.h
           test "$(git hash-object libdeflate.h)" = 1821acda8e30b20e6fc5dd65d7c75517b083369a
-          mkdir stage
-          cp prebuilt/libaotc.so stage/libaotc_engine.so
-          tc="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          "$tc/x86_64-linux-android26-clang" -std=gnu2x -O2 -fPIC -shared -D_GNU_SOURCE -Dfar=aotc_far_unused \
-            -I. -Iengine/src -IScarletNX/src -include engine/src/android/nativebridge/android_prelude.h \
-            engine/src/android/bridge/linker.c engine/src/android/nativebridge/aotc.c ScarletNX/src/common/utilities/zip.c \
-            -Wl,-Bsymbolic,-z,defs -Lstage -laotc_engine -ldl -lm -lz -o stage/libaotc.so
-          "$tc/llvm-readelf" -d stage/libaotc.so | grep NEEDED
+          for f in scripts/*.sh engine/src/android/tests/apk/*.sh; do bash -n "$f"; done
       - name: Boot an isolated Android x86_64 emulator
         run: |
           set -eu
@@ -37,20 +30,31 @@ jobs:
           image='system-images;android-30;google_apis;x86_64'
           sdkmanager --install "platforms;android-34" "build-tools;34.0.0" "emulator" "$image" >sdk.log 2>&1 || { tail -c 1200 sdk.log; exit 1; }
           sudo setfacl -m "u:$USER:rw" /dev/kvm
-          echo no | avdmanager create avd -n test -k "$image" -d pixel_2
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -f -n aotc -k "$image" -d pixel_2 -p "$ANDROID_AVD_HOME/aotc.avd"
+          if ! test -s "$ANDROID_AVD_HOME/aotc.ini"; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s/aotc.avd\ntarget=android-30\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/aotc.ini"
+          fi
+          ls -l "$ANDROID_AVD_HOME/"
+          emulator -list-avds
           adb start-server
-          nohup emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -cores 2 -memory 3072 >emulator.log 2>&1 </dev/null &
-          timeout 210 adb wait-for-device || { tail -40 emulator.log; exit 1; }
-          timeout 210 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+          nohup emulator -avd aotc -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -cores 2 -memory 3072 >emulator.log 2>&1 </dev/null &
+          pid=$!
+          for i in {1..90}; do
+            kill -0 "$pid" || { tail -40 emulator.log; exit 1; }
+            if timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+            sleep 2
+          done
+          tail -8 emulator.log
           adb shell getprop ro.product.cpu.abilist
       - name: Run the APK against both bridges
         run: |
           set -eo pipefail
           adb logcat -c
-          if bash engine/src/android/tests/apk/run.sh prebuilt/libaotc.so | tee baseline.log; then
-            echo 'Unexpected baseline success'
-            exit 1
-          fi
-          grep -F 'FAIL nb->isSupported(entry)' baseline.log
+          trap 'adb logcat -d -s AndroidRuntime:E DEBUG:E AotcProbe:I aotc-diag:I aotc-fatal:I | tail -50' ERR
+          bash engine/src/android/tests/apk/run.sh prebuilt/libaotc.so | tee baseline.log || true
           adb logcat -c
-          bash engine/src/android/tests/apk/run.sh stage/libaotc.so stage/libaotc_engine.so
+          bash engine/src/android/tests/apk/run-patch.sh ScarletNX .
+          grep -F 'FAIL nb->isSupported(entry)' baseline.log
