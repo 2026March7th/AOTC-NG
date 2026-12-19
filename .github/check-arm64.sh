@@ -13,8 +13,14 @@ for i in {1..100}; do
   if timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
   sleep 2
 done
-timeout 10 adb root
-timeout 20 adb wait-for-device
+sleep 5
+for attempt in {1..5}; do
+  timeout 10 adb root || true
+  sleep 3
+  timeout 20 adb wait-for-device || continue
+  if [[ "$(adb shell id -u)" == 0 ]]; then break; fi
+done
+test "$(adb shell id -u)" = 0
 adb shell id
 adb shell getprop ro.product.cpu.abilist
 name="$(adb shell getprop ro.dalvik.vm.native.bridge | tr -d '\r')"
