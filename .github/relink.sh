@@ -1,0 +1,22 @@
+#!/bin/bash
+set -eu
+tc="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+cc="$tc/x86_64-linux-android26-clang"
+nb=official/nb
+obj=$nb/full_objs
+out=$nb/out
+src=engine/src/android
+flags=(-std=gnu2x -O2 -fPIC -Wno-constant-logical-operand -D_GNU_SOURCE -Dfar=aotc_far_unused -DJNI_VERSION_21=JNI_VERSION_1_6 -DVK_NO_PROTOTYPES -ftls-model=global-dynamic -Iengine/src -IScarletNX/src -include "$src/nativebridge/android_prelude.h")
+link() {
+  "$cc" -shared -o "$1" "$out"/{aotc,trampoline,aotc_stub,glibc_compat}.o "$obj"/*.o "$nb"/libdeflate_objs/*.o "$nb/libsnx_recompiler_core_android.a" ScarletNX/build/tools/recompiler/libsnx_recompiler_jit.a -lm -ldl -lz -llog
+}
+link smoke/libaotc.so
+sed -i '/fprintf(stderr, "scarletnx-android: %s (no HLE yet)/i\        __android_log_print(5,"aotc-debug","unhandled %s LR=%llx",name,(unsigned long long)c->x[30]);' "$src/bridge/hle.c"
+sed -i '1i#include <android/log.h>' "$src/bridge/hle.c"
+sed -i '1i#include <android/log.h>' "$src/bridge/activity.c"
+sed -i '/uint64_t args\[\] = {(uintptr_t)\&a->guest, (uintptr_t)saved_state/i\    __android_log_print(4,"aotc-debug","dispatch activity");' "$src/bridge/activity.c"
+"$cc" "${flags[@]}" -c "$src/bridge/hle.c" -o "$obj/hle_full.o"
+"$cc" "${flags[@]}" -c "$src/bridge/activity.c" -o "$obj/bridge_activity.o"
+"$cc" "${flags[@]}" -c "$src/nativebridge/trampoline.c" -o "$out/trampoline.o"
+link smoke/base.so
+sha256sum smoke/*.so

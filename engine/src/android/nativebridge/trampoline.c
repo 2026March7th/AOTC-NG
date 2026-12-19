@@ -15,6 +15,7 @@
 #include "trampoline.h"
 #include "android/bridge/bridge.h"
 #include "android/bridge/jni.h"
+#include "android/bridge/activity.h"
 #include "common/cpu/aarch64/cpu.h"
 #include <stdint.h>
 #include <stdlib.h>
@@ -36,10 +37,18 @@ typedef struct {
     uint64_t stack_arg[8];  /* 0xc8 */
 } AotcFrame;
 
+/* Tags passed in the stub's private metadata slot; neither is a JNI shorty. */
+static const char activity_tag, looper_tag;
+
 /* The C half. Direct port of official jni.c invoke(). */
 uint64_t aotc_dispatch_c(AotcFrame* f) {
-    CPU* c = bridge_cpu();
     const char* shorty = (const char*)(uintptr_t)f->shorty;
+    if (shorty == &activity_tag) {
+        bridge_activity_create(f->guest_fn, (void*)(uintptr_t)f->gpr[0], (void*)(uintptr_t)f->gpr[1], f->gpr[2]);
+        return 0;
+    }
+    if (shorty == &looper_tag) return bridge_call(f->guest_fn, f->gpr, 3);
+    CPU* c = bridge_cpu();
     JNIEnv* env = (JNIEnv*)(uintptr_t)f->gpr[0];
     if (shorty && *shorty && !aotc_ensure_jni(NULL, env)) return 0;
 
@@ -200,8 +209,12 @@ static void* make_stub_trampoline(uint64_t guest_fn, const char* shorty,
 
 void* aotc_make_trampoline(const char* name, uint64_t guest_fn,
                            const char* shorty) {
-    (void)name;
+    if (!strcmp(name, "ANativeActivity_onCreate")) shorty = &activity_tag;
     return make_stub_trampoline(guest_fn, shorty, &aotc_stub);
+}
+
+void* aotc_make_looper_trampoline(uint64_t guest_fn) {
+    return make_stub_trampoline(guest_fn, &looper_tag, &aotc_stub);
 }
 
 void* aotc_make_onload_trampoline(uint64_t guest_fn, const char* shorty) {
