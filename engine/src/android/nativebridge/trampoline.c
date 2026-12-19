@@ -40,6 +40,8 @@ typedef struct {
 uint64_t aotc_dispatch_c(AotcFrame* f) {
     CPU* c = bridge_cpu();
     const char* shorty = (const char*)(uintptr_t)f->shorty;
+    JNIEnv* env = (JNIEnv*)(uintptr_t)f->gpr[0];
+    if (shorty && *shorty && !aotc_ensure_jni(NULL, env)) return 0;
 
     uint64_t saved[32];
     memcpy(saved, c->x, sizeof saved);
@@ -47,7 +49,7 @@ uint64_t aotc_dispatch_c(AotcFrame* f) {
     memcpy(saved_v, c->v, sizeof saved_v);
 
     /* x0 = guest JNIEnv (host env in rdi), x1 = self/jclass (rsi) */
-    c->x[0] = bridge_jni_env((JNIEnv*)(uintptr_t)f->gpr[0]);
+    c->x[0] = bridge_jni_env(env);
     c->x[1] = f->gpr[1];
 
     uint64_t stack[64];
@@ -136,12 +138,13 @@ const char* aotc_save_shorty(const char* shorty, uint32_t len) {
 /* JNI_OnLoad(JavaVM*, void*) is called by ART with the HOST JavaVM* in rdi,
  * not a JNIEnv* as a JNI native method gets.  The generic dispatcher would
  * misinterpret it (and, worse, run FindClass with no app class-loader override
- * on the calling thread).  This dispatcher ignores that first host argument
+ * on the calling thread).  This dispatcher obtains the VM from the first argument
  * and hands the guest its OWN JavaVM* (official j.guest_vm, backed by the
  * tables built in bridge_jni_bootstrap), which is what the guest's JNI_OnLoad
  * expects; ART has already installed the app class-loader override around the
  * trampoline call, so JNI FindClass inside JNI_OnLoad resolves app classes. */
 uint64_t aotc_dispatch_onload_c(AotcFrame* f) {
+    if (!aotc_ensure_jni((JavaVM*)(uintptr_t)f->gpr[0], NULL)) return (uint64_t)(int64_t)JNI_ERR;
     CPU* c = bridge_cpu();
     uint64_t saved[32];
     memcpy(saved, c->x, sizeof saved);
