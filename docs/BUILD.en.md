@@ -24,11 +24,19 @@ WORK/
     └── scripts/                    # build.sh and rebuild_official_engine.sh
 ```
 
-Set `AOTC_WORK` to override `/workspace`. Use a dedicated ScarletNX tree checked out at the revision pinned by the script. Supply the graphics dependencies separately. From this repository run
+Use a dedicated ScarletNX tree on Linux x86-64. The default workspace is `/workspace`. The following commands create a fresh workspace from this checkout. Install CMake 3.28 or newer, host Clang, GCC, `curl` and `tar` first.
 
 ```bash
+export AOTC_WORK="$(mktemp -d)"
+export NDK=/path/to/android-ndk-r26d
+git init "$AOTC_WORK/ScarletNX"
+git -C "$AOTC_WORK/ScarletNX" fetch --depth=1 https://github.com/scarletnx/ScarletNX.git 0f247545850ba123ba0e30045d08fa2c74bbc99e
+git -C "$AOTC_WORK/ScarletNX" checkout --detach FETCH_HEAD
+bash scripts/prepare_gfx.sh
 bash scripts/build.sh
 ```
+
+`prepare_gfx.sh` downloads and checks volk and Vulkan-Headers against ScarletNX's `cpmfile.json`, compiles eight shaders with the NDK's glslc and generates the minimal SDL surface adapter used by this bridge. It provides no desktop SDL window. Skip this step if you already have `gfx-deps.tar.gz` or a complete `gfx-deps/` directory.
 
 The script first syncs `engine/src/android` to the build tree with byte-verification, then calls `rebuild_official_engine.sh`:
 

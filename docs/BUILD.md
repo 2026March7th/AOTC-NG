@@ -24,11 +24,19 @@ WORK/
     └── scripts/                    # build.sh 和 rebuild_official_engine.sh
 ```
 
-默认工作目录为 `/workspace`，可通过 `AOTC_WORK` 指定其他路径。请用独立的 ScarletNX 构建树，先检出脚本指定的提交。图形依赖包需另备。然后在本仓库执行
+在 Linux x86-64 上使用独立的 ScarletNX 构建树。默认工作目录为 `/workspace`。以下命令从本仓库出发，在新目录中构建。需要 CMake 3.28 或更高版本、主机的 Clang、GCC、`curl` 和 `tar`。
 
 ```bash
+export AOTC_WORK="$(mktemp -d)"
+export NDK=/path/to/android-ndk-r26d
+git init "$AOTC_WORK/ScarletNX"
+git -C "$AOTC_WORK/ScarletNX" fetch --depth=1 https://github.com/scarletnx/ScarletNX.git 0f247545850ba123ba0e30045d08fa2c74bbc99e
+git -C "$AOTC_WORK/ScarletNX" checkout --detach FETCH_HEAD
+bash scripts/prepare_gfx.sh
 bash scripts/build.sh
 ```
+
+`prepare_gfx.sh` 按 ScarletNX 的 `cpmfile.json` 下载并校验 volk 和 Vulkan-Headers，用 NDK 的 glslc 编译 8 个着色器，并生成原版使用的最小 SDL 窗口适配层。它不提供桌面 SDL 窗口。已有 `gfx-deps.tar.gz` 或完整的 `gfx-deps/` 时跳过这一步。
 
 脚本先将 `engine/src/android` 全量同步到构建树并逐字节校验，再调用 `rebuild_official_engine.sh`：
 
