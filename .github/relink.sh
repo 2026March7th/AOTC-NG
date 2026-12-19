@@ -10,7 +10,6 @@ flags=(-std=gnu2x -O2 -fPIC -Wno-constant-logical-operand -D_GNU_SOURCE -Dfar=ao
 link() {
   "$cc" -shared -o "$1" "$out"/{aotc,trampoline,aotc_stub,glibc_compat}.o "$obj"/*.o "$nb"/libdeflate_objs/*.o "$nb/libsnx_recompiler_core_android.a" ScarletNX/build/tools/recompiler/libsnx_recompiler_jit.a -lm -ldl -lz -llog
 }
-link smoke/libaotc.so
 sed -i '/fprintf(stderr, "scarletnx-android: %s (no HLE yet)/i\        __android_log_print(5,"aotc-debug","unhandled %s LR=%llx",name,(unsigned long long)c->x[30]);' "$src/bridge/hle.c"
 sed -i '1i#include <android/log.h>' "$src/bridge/hle.c"
 sed -i '1i#include <android/log.h>' "$src/bridge/activity.c"
@@ -22,7 +21,11 @@ sed -i '1i#include <android/log.h>' "$src/bridge/hle_libc.c"
 sed -i '/const Entry\* entry = data;/a\    static _Atomic unsigned calls; if (atomic_fetch_add(\&calls,1) < 60) __android_log_print(4,"aotc-debug","ndk %s",entry->name);' "$src/bridge/activity.c"
 "$cc" "${flags[@]}" -c "$src/bridge/activity.c" -o "$obj/bridge_activity.o"
 "$cc" "${flags[@]}" -c "$src/bridge/hle_libc.c" -o "$obj/bridge_hle_libc.o"
-link smoke/base.so
+sed -i '1i#include <android/log.h>' "$src/bridge/hle_posix.c"
+sed -i '/void\* r = host_mmap(hint/a\    if (jit_hint || (prot \& L_PROT_EXEC)) __android_log_print(4,"aotc-debug","JIT map %lx size %lx -> %p",X(0),X(1),r);' "$src/bridge/hle_posix.c"
+sed -i '/if (prot \& L_PROT_EXEC) bridge_add_code(X(0)/i\    if (prot \& L_PROT_EXEC) {static _Atomic int n; if (atomic_fetch_add(\&n,1)<10)__android_log_print(4,"aotc-debug","JIT RX %lx size %lx",X(0),X(1));}' "$src/bridge/hle_posix.c"
+"$cc" "${flags[@]}" -c "$src/bridge/hle_posix.c" -o "$obj/bridge_hle_posix.o"
+link smoke/libaotc.so
 sha256sum smoke/*.so
 
 
