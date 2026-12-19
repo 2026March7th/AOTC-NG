@@ -1,0 +1,26 @@
+# 系统库黑名单：这些库的 guest .so 不得安装到 guest 目录/不得翻译
+# 生成源：engine/src/android/bridge/hle.c system_libraries[]
+# 原因：其 svc 指令引擎不回答(svc -> -ENOSYS)，必须走 HLE
+libEGL.so
+libGLESv1_CM.so
+libGLESv2.so
+libGLESv3.so
+libOpenMAXAL.so
+libOpenSLES.so
+libaaudio.so
+libandroid.so
+libbinder_ndk.so
+libc++.so
+libc.so
+libcamera2ndk.so
+libdl.so
+libjnigraphics.so
+liblog.so
+libm.so
+libmediandk.so
+libnativewindow.so
+libneuralnetworks.so
+libstdc++.so
+libsync.so
+libvulkan.so
+libz.so
