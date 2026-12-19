@@ -20,9 +20,9 @@ jobs:
           git init -q ScarletNX
           git -C ScarletNX fetch -q --depth=1 https://github.com/scarletnx/ScarletNX.git 0f247545850ba123ba0e30045d08fa2c74bbc99e
           git -C ScarletNX checkout -q FETCH_HEAD
-          mkdir -p compilecheck
+          AOTC_WORK="$PWD" NDK="$ANDROID_NDK_HOME" bash scripts/prepare_gfx.sh
           for f in bridge/activity bridge/hle nativebridge/trampoline; do
-            "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android26-clang" -std=gnu2x -D_GNU_SOURCE -Dfar=aotc_far_unused -DVK_NO_PROTOTYPES -Wno-constant-logical-operand -Iengine/src -IScarletNX/src -include engine/src/android/nativebridge/android_prelude.h -fsyntax-only "engine/src/android/$f.c"
+            "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android26-clang" -std=gnu2x -D_GNU_SOURCE -Dfar=aotc_far_unused -DVK_NO_PROTOTYPES -Wno-constant-logical-operand -Igfx-deps/volk -Igfx-deps/vulkan/include -Igfx-deps/sdl3 -Iengine/src -IScarletNX/src -include engine/src/android/nativebridge/android_prelude.h -fsyntax-only "engine/src/android/$f.c"
           done
       - name: Wait for object build
         env:
@@ -80,5 +80,6 @@ jobs:
           path: smoke/evidence/
           if-no-files-found: warn
           retention-days: 7
+
 
 
