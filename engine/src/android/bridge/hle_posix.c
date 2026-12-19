@@ -1288,11 +1288,13 @@ static void g_mmap(CPU* c, void* data) {
        their VM and only make them executable after emitting instructions.
        Honour advisory hints near guest text inside the dispatch window. */
     const uint64_t reach = UINT64_C(1) << 27;
-    bool near_text = X(0) && X(0) + reach >= c->code_lo && X(0) < c->code_hi + reach;
+    bool near_text = X(0) && (X(0) < c->code_lo ? c->code_lo - X(0) <= reach :
+                               X(0) - c->code_lo < c->code_hi - c->code_lo + reach);
     bool jit_hint = near_text && (prot & 2) && (flags & L_MAP_ANONYMOUS) &&
                     (flags & L_MAP_PRIVATE) && X(1) && X(1) < reach;
     if (((prot & L_PROT_EXEC) || jit_hint) && !(flags & (L_MAP_FIXED | L_MAP_FIXED_NOREPLACE))) {
-        uint64_t at = bridge_window_reserve((X(1) + 0xffff) & ~(uint64_t)0xffff, 0x10000);
+        uint64_t at = X(1) && X(1) <= SIZE_MAX - 0xffff
+                          ? bridge_window_reserve((X(1) + 0xffff) & ~(uint64_t)0xffff, 0x10000) : 0;
         if (!at && (prot & L_PROT_EXEC)) {
             X(0) = (uint64_t)(uintptr_t)map_failed();
             hle_set_errno(GNU_ENOMEM);
@@ -1343,9 +1345,9 @@ static void g_mmap(CPU* c, void* data) {
 static void g_mprotect(CPU* c, void* data) {
     (void)data;
     int prot = (int)X(2);
-    if (prot & L_PROT_EXEC) bridge_add_code(X(0), X(1) & ~(uint64_t)3);
     int access = (prot & 1 || prot & L_PROT_EXEC ? HOST_READ : 0) | (prot & 2 ? HOST_READ | HOST_WRITE : 0);
     if (!plat_mem_protect(PTR(0), X(1), (unsigned)access)) {
+        if (prot & L_PROT_EXEC) bridge_add_code(X(0), X(1) & ~(uint64_t)3);
         host_anon_protect(X(0), X(1), access);
         X(0) = 0;
     } else {
