@@ -16,7 +16,7 @@ The `prebuilt/` directory contains ready-to-use artifacts:
 
 ```
 prebuilt/
-├── libaotc.so          # NativeBridge core library (md5 51e7c158a79d7107555449e8418cef26)
+├── libaotc.so          # NativeBridge core library (md5 21ae18d5d0b9ed586d77e4dc77f66aa0)
 ├── guest/              # Google official ARM64 libraries (translation source)
 └── scripts/            # Device install / restore / verify scripts
 ```
