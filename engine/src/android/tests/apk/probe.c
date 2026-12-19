@@ -1,0 +1,50 @@
+/* x86-64 test driver. Exercise the public callbacks without modifying the device's zygote. */
+#include "native_bridge.h"
+#include <android/log.h>
+#include <dlfcn.h>
+#include <jni.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+#define CHECK(test) do { if (!(test)) { \
+    __android_log_print(ANDROID_LOG_ERROR, "AotcProbe", "FAIL %s (%s)", #test, entry); \
+    goto done; \
+} } while (0)
+
+JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, jstring apk, jstring cache) {
+    const char* path = (*env)->GetStringUTFChars(env, apk, NULL);
+    const char* dir = (*env)->GetStringUTFChars(env, cache, NULL);
+    int result = -1;
+    char entry[4096] = "libaotc.so";
+    void* bridge = dlopen("libaotc.so", RTLD_NOW);
+    const NativeBridgeCallbacks* nb = bridge ? dlsym(bridge, "NativeBridgeItf") : NULL;
+    if (!nb) __android_log_print(ANDROID_LOG_ERROR, "AotcProbe", "%s", dlerror());
+    CHECK(nb);
+    setenv("AOTC_CACHE", dir, 1);
+    CHECK(nb->initialize(NULL, dir, "x86_64"));
+    snprintf(entry, sizeof entry, "%s!/lib/x86_64/libprobe.so", path);
+    CHECK(!nb->isSupported(entry));
+    snprintf(entry, sizeof entry, "%s!/lib/arm64-v8a/libmissing.so", path);
+    CHECK(!nb->isSupported(entry));
+    CHECK(!nb->loadLibrary(entry, RTLD_NOW));
+    snprintf(entry, sizeof entry, "%s!/assets/truncated.bin", path);
+    CHECK(!nb->loadLibrary(entry, RTLD_NOW));
+    snprintf(entry, sizeof entry, "%s!/assets/compressed.bin", path);
+    CHECK(!nb->isSupported(entry));
+    CHECK(!nb->loadLibrary(entry, RTLD_NOW));
+    snprintf(entry, sizeof entry, "%s!/lib/arm64-v8a/libanswer.so", path);
+    CHECK(nb->isSupported(entry));
+    void* lib = nb->loadLibraryExt(entry, RTLD_NOW, NULL);
+    if (!lib) __android_log_print(ANDROID_LOG_ERROR, "AotcProbe", "%s", nb->getError());
+    CHECK(lib);
+    CHECK(nb->loadLibrary(entry, RTLD_NOW) == lib);
+    typedef jint (*Answer)(JNIEnv*, jclass, jint);
+    Answer answer = (Answer)nb->getTrampoline(lib, "Java_org_aotc_probe_Probe_answer", "II", 0);
+    CHECK(answer);
+    CHECK(answer(env, cls, 3) == 12);
+    result = answer(env, cls, 18);
+done:
+    (*env)->ReleaseStringUTFChars(env, apk, path);
+    (*env)->ReleaseStringUTFChars(env, cache, dir);
+    return result;
+}

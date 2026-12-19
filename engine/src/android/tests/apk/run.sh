@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Run on a disposable x86_64 emulator. Requires SDK, NDK, JDK and one adb target.
+# Usage: bash engine/src/android/tests/apk/run.sh out/libaotc.so
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+sdk="${ANDROID_HOME:?set ANDROID_HOME}"
+ndk="${NDK:-${ANDROID_NDK_HOME:?set NDK or ANDROID_NDK_HOME}}"
+tc="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+bt="$sdk/build-tools/${BUILD_TOOLS:-34.0.0}"
+android="$sdk/platforms/android-${PLATFORM:-34}/android.jar"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+host=lib/x86_64
+arm=lib/arm64-v8a
+mkdir -p "$tmp/$arm" "$tmp/$host" "$tmp/assets"
+cp "${1:?path to libaotc.so}" "$tmp/$host/libaotc.so"
+shift
+for dep in "$@"; do cp "$dep" "$tmp/$host/"; done
+cd "$tmp"
+"$tc/x86_64-linux-android26-clang" -shared -fPIC -I"$here/../../nativebridge" \
+    "$here/probe.c" -ldl -llog -o "$host/libprobe.so"
+cc=("$tc/aarch64-linux-android26-clang" -fPIC -shared -O2 -Wl,-z,max-page-size=16384)
+"${cc[@]}" -Wl,-soname,libsibling.so -x c - -o "$arm/libsibling.so" <<'C'
+static int bias;
+__attribute__((constructor)) static void init(void) { bias = 6; }
+int twice(int n) { return 2 * n + bias; }
+C
+"${cc[@]}" -Wl,-soname,libanswer.so -x c - -L"$arm" -lsibling -o "$arm/libanswer.so" <<'C'
+#include <jni.h>
+extern int twice(int);
+JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_answer(JNIEnv* env, jclass cls, jint n) { return twice(n); }
+C
+head -c 64 "$arm/libanswer.so" > assets/truncated.bin
+cp "$arm/libanswer.so" assets/compressed.bin
+cat > AndroidManifest.xml <<'XML'
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.aotc.probe">
+  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="30"/>
+  <application android:extractNativeLibs="false">
+    <activity android:name=".Probe" android:exported="true"/>
+  </application>
+</manifest>
+XML
+javac -source 8 -target 8 -classpath "$android" -d . "$here/Probe.java"
+"$bt/d8" --lib "$android" --min-api 26 org/aotc/probe/Probe.class
+"$bt/aapt" package -M AndroidManifest.xml -I "$android" -F raw.apk
+zip -q -0 raw.apk classes.dex lib/*/*.so assets/truncated.bin
+zip -q -9 raw.apk assets/compressed.bin
+"$bt/zipalign" -p 4 raw.apk aligned.apk
+keytool -genkeypair -alias test -keyalg RSA -keystore test.jks -storepass android \
+    -keypass android -dname CN=Probe -validity 2
+"$bt/apksigner" sign --ks test.jks --ks-pass pass:android --out probe.apk aligned.apk
+timeout 40 adb install probe.apk
+trap 'timeout 15 adb uninstall org.aotc.probe >/dev/null || true; rm -rf "$tmp"' EXIT
+since="$(adb shell "date '+%m-%d %H:%M:%S.%3N'" | tr -d '\r')"
+# The probe finishes in onCreate, before there is a first frame for am -W to observe.
+timeout 15 adb shell am start -n org.aotc.probe/.Probe
+for i in {1..30}; do
+    timeout 8 adb logcat -t "$since" -s AotcProbe:I aotc-diag:I aotc-fatal:I > run.log
+    if grep -Eq 'AotcProbe.*(PASS|FAIL)' run.log; then break; fi
+    sleep 1
+done
+cat run.log
+grep -q 'AotcProbe.*PASS arm64 result=42' run.log
