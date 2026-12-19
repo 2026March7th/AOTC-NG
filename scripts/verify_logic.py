@@ -12,7 +12,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # AOTC-NG
 ENGINE = os.path.join(ROOT, "engine", "src", "android", "bridge")
 HLE_C = os.path.join(ENGINE, "hle.c")
 LINKER_C = os.path.join(ENGINE, "linker.c")
-GUEST_DIR = os.path.join(ROOT, "guest", "lib64", "arm64")
+GUEST_DIR = os.path.join(ROOT, "prebuilt", "guest", "lib64", "arm64")
 
 
 def parse_system_libraries(path):

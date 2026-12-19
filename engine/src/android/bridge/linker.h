@@ -22,6 +22,11 @@ void linker_set_extra_dir(const char* dir);
 /* each library and its load address on stderr (--linker-verbose) */
 void linker_set_verbose(bool verbose);
 
+/* NativeBridge paths may name a stored library inside an APK (base.apk!/lib/...). */
+bool linker_is_supported(const char* path);
+/* Load an ART entry point with its siblings as the app search directory. */
+GuestLibrary* linker_load_app(const char* path, char* error, size_t error_size);
+
 /* the library at path (or a bare name: the app's folder, then the HLE libraries) loaded, or found loaded. NULL with
    dlerror's text in error */
 GuestLibrary* linker_load(const char* path, char* error, size_t error_size);

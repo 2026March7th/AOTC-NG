@@ -9,6 +9,7 @@
 #include "common/cpu/recompiler/object/elf_defs.h" /* the ELF names on every host, whose own may have none */
 #include "common/cpu/recompiler/object/elf_hash.h"
 #include "common/utilities/common.h"
+#include "common/utilities/zip.h"
 #include "common/platform/file.h"
 #include <fcntl.h>
 #include <pthread.h>
@@ -94,8 +95,10 @@ void linker_set_verbose(bool verbose) {
 }
 
 void linker_set_library_dir(const char* dir) {
+    group_lock();
     free(g.library_dir);
     g.library_dir = dir ? copy(dir) : NULL;
+    group_unlock();
 }
 
 /* AOTC-NG: an additional search root for real guest libraries (libsqlite.so,
@@ -104,8 +107,10 @@ void linker_set_library_dir(const char* dir) {
  * of the HLE stubs.  System libraries are never taken from here: they must go
  * through HLE, because the guest's raw syscalls (svc) are not answered. */
 void linker_set_extra_dir(const char* dir) {
+    group_lock();
     free(g.extra_dir);
     g.extra_dir = dir ? copy(dir) : NULL;
+    group_unlock();
 }
 
 const char* linker_name(const GuestLibrary* library) {
@@ -424,7 +429,88 @@ static int access_of(uint32_t flags) {
     return (flags & PF_R ? HOST_READ : 0) | (flags & PF_W ? HOST_READ | HOST_WRITE : 0) | (flags & PF_X ? HOST_READ : 0);
 }
 
-static GuestLibrary* load_file(const char* path, char* error, size_t error_size);
+/* A stored APK member is a bounded slice of the archive. Keep the original
+   path for DT_NEEDED and dl_iterate_phdr, and never unpack into a shared dir. */
+typedef struct {
+    int fd;
+    uint64_t start, size;
+} LibraryFile;
+
+static bool open_library_file(const char* path, LibraryFile* file, bool* tried, char* error, size_t error_size) {
+    *tried = false;
+    const char* sep = strstr(path, "!/");
+    if (!sep) {
+        if (!snx_is_file(path)) return false;
+        *tried = true;
+        file->start = 0;
+        file->size = snx_file_size(path);
+        file->fd = open(path, LIBRARY_OPEN_FLAGS);
+    } else {
+        const char* member = sep + 2;
+        *tried = true;
+        if (sep == path || !snx_zip_safe_name(member)) {
+            snprintf(error, error_size, "invalid library path \"%s\"", path);
+            return false;
+        }
+        char* archive = copy(path);
+        archive[sep - path] = 0;
+        file->fd = open(archive, LIBRARY_OPEN_FLAGS);
+        if (file->fd >= 0) {
+            /* Index the same file we read, even if the package is replaced. */
+#ifdef __linux__
+            char descriptor[64];
+            snprintf(descriptor, sizeof descriptor, "/proc/self/fd/%d", file->fd);
+            const char* source = descriptor;
+#else
+            const char* source = archive;
+#endif
+            SnxZip* zip = snx_zip_open(source, error, error_size);
+            uint32_t index;
+            bool ok = false;
+            if (zip && !snx_zip_find(zip, member, &index)) {
+                *tried = false; /* allow a missing sibling to fall back to the guest root */
+            } else if (zip) {
+                uint64_t size = snx_file_size(source);
+                file->size = snx_zip_size(zip, index);
+                ok = snx_zip_stored_at(zip, index, &file->start) && file->start <= size &&
+                     file->size <= size - file->start;
+                if (!ok) snprintf(error, error_size, "\"%s\": invalid or compressed APK library", path);
+            }
+            snx_zip_close(zip);
+            free(archive);
+            if (!ok) close(file->fd);
+            return ok;
+        }
+        free(archive);
+    }
+    if (file->fd >= 0) return true;
+    snprintf(error, error_size, "cannot open library \"%s\"", path);
+    return false;
+}
+
+static bool read_library(const LibraryFile* file, void* out, uint64_t size, uint64_t offset) {
+    return offset <= file->size && size <= file->size - offset &&
+           plat_pread_fd(file->fd, out, size, file->start + offset) == (int64_t)size;
+}
+
+static bool read_header(const LibraryFile* file, Elf64_Ehdr* eh) {
+    return read_library(file, eh, sizeof *eh, 0) && !memcmp(eh->e_ident, ELFMAG, SELFMAG) &&
+           eh->e_ident[EI_CLASS] == ELFCLASS64 && eh->e_ident[EI_DATA] == ELFDATA2LSB &&
+           eh->e_machine == EM_AARCH64 && eh->e_type == ET_DYN;
+}
+
+bool linker_is_supported(const char* path) {
+    LibraryFile file;
+    char error[256];
+    bool tried;
+    if (!path || !open_library_file(path, &file, &tried, error, sizeof error)) return false;
+    Elf64_Ehdr eh;
+    bool ok = read_header(&file, &eh);
+    close(file.fd);
+    return ok;
+}
+
+static GuestLibrary* load_file(const char* path, const LibraryFile* file, char* error, size_t error_size);
 
 /* Load a candidate path if it exists.  *tried reports whether the file was
  * present, so the caller stops searching even when load_file() itself fails:
@@ -433,8 +519,12 @@ static GuestLibrary* load_file(const char* path, char* error, size_t error_size)
 static GuestLibrary* try_load_path(char* path, bool* tried, char* error, size_t error_size) {
     *tried = false;
     if (!path) return NULL;
-    *tried = snx_is_file(path);
-    GuestLibrary* l = *tried ? load_file(path, error, error_size) : NULL;
+    LibraryFile file;
+    GuestLibrary* l = NULL;
+    if (open_library_file(path, &file, tried, error, error_size)) {
+        l = load_file(path, &file, error, error_size);
+        close(file.fd);
+    }
     free(path);
     return l;
 }
@@ -479,20 +569,12 @@ static GuestLibrary* load_needed(const char* name, bool* hle, char* error, size_
     return NULL;
 }
 
-static GuestLibrary* load_file(const char* path, char* error, size_t error_size) {
-    int fd = open(path, LIBRARY_OPEN_FLAGS);
-    if (fd < 0) {
-        snprintf(error, error_size, "library \"%s\" not found", path);
-        return NULL;
-    }
+static GuestLibrary* load_file(const char* path, const LibraryFile* file, char* error, size_t error_size) {
     Elf64_Ehdr eh;
     Elf64_Phdr ph[64];
-    if (plat_pread_fd(fd, &eh, sizeof eh, 0) != (int64_t)sizeof eh || memcmp(eh.e_ident, ELFMAG, SELFMAG) ||
-        eh.e_ident[EI_CLASS] != ELFCLASS64 || eh.e_ident[EI_DATA] != ELFDATA2LSB || eh.e_machine != EM_AARCH64 ||
-        eh.e_type != ET_DYN || eh.e_phnum > 64 || eh.e_phentsize != sizeof(Elf64_Phdr) ||
-        plat_pread_fd(fd, ph, eh.e_phnum * sizeof *ph, eh.e_phoff) != (int64_t)(eh.e_phnum * sizeof *ph)) {
+    if (!read_header(file, &eh) || eh.e_phnum > 64 || eh.e_phentsize != sizeof(Elf64_Phdr) ||
+        !read_library(file, ph, eh.e_phnum * sizeof *ph, eh.e_phoff)) {
         snprintf(error, error_size, "\"%s\" is not a 64-bit ARM shared library", path);
-        close(fd);
         return NULL;
     }
     uint64_t lo = UINT64_MAX, hi = 0, align = 0x10000;
@@ -500,16 +582,25 @@ static GuestLibrary* load_file(const char* path, char* error, size_t error_size)
     for (unsigned i = 0; i < eh.e_phnum; ++i) {
         if (ph[i].p_type == PT_DYNAMIC) dyn = &ph[i];
         if (ph[i].p_type != PT_LOAD) continue;
+        if (ph[i].p_filesz > ph[i].p_memsz || ph[i].p_offset > file->size ||
+            ph[i].p_filesz > file->size - ph[i].p_offset ||
+            ph[i].p_memsz > UINT64_MAX - ph[i].p_vaddr) {
+            snprintf(error, error_size, "\"%s\": invalid load segment", path);
+            return NULL;
+        }
         if (ph[i].p_vaddr < lo) lo = ph[i].p_vaddr;
         if (ph[i].p_vaddr + ph[i].p_memsz > hi) hi = ph[i].p_vaddr + ph[i].p_memsz;
         if (ph[i].p_align > align) align = ph[i].p_align;
     }
+    if (!dyn || lo >= hi || hi > UINT64_MAX - 0xffff) {
+        snprintf(error, error_size, "\"%s\": missing PT_DYNAMIC or invalid load range", path);
+        return NULL;
+    }
     lo &= ~(uint64_t)0xfff;
     hi = (hi + 0xffff) & ~(uint64_t)0xffff;
     uint64_t span = hi - lo, at = bridge_window_reserve(span, align);
-    if (!dyn || !at || plat_mem_commit((void*)(uintptr_t)at, span)) {
-        snprintf(error, error_size, "\"%s\": %s", path, dyn ? "no room in the code window" : "no PT_DYNAMIC");
-        close(fd);
+    if (!at || plat_mem_commit((void*)(uintptr_t)at, span)) {
+        snprintf(error, error_size, "\"%s\": no room in the code window", path);
         return NULL;
     }
     GuestLibrary* l = snx_alloc(sizeof *l);
@@ -527,14 +618,11 @@ static GuestLibrary* load_file(const char* path, char* error, size_t error_size)
     l->path = copy(path);
     for (unsigned i = 0; i < eh.e_phnum; ++i) {
         if (ph[i].p_type != PT_LOAD || !ph[i].p_filesz) continue;
-        if (plat_pread_fd(fd, (void*)(uintptr_t)(l->base + ph[i].p_vaddr), ph[i].p_filesz, ph[i].p_offset) !=
-            (int64_t)ph[i].p_filesz) {
+        if (!read_library(file, (void*)(uintptr_t)(l->base + ph[i].p_vaddr), ph[i].p_filesz, ph[i].p_offset)) {
             snprintf(error, error_size, "\"%s\": cannot read its segments", path);
-            close(fd);
             return NULL;
         }
     }
-    close(fd);
     /* its TLS segment, a module */
     for (unsigned i = 0; i < eh.e_phnum; ++i)
         if (ph[i].p_type == PT_TLS && ph[i].p_memsz) {
@@ -646,6 +734,23 @@ static GuestLibrary* load_file(const char* path, char* error, size_t error_size)
     }
     if (linker_verbose)
         fprintf(stderr, "scarletnx-android: loaded %s at 0x%llx\n", l->name, (unsigned long long)l->base);
+    return l;
+}
+
+GuestLibrary* linker_load_app(const char* path, char* error, size_t error_size) {
+    /* Keep selection and load under the same recursive lock. A concurrent ART
+       load from another split must not change our root during DT_NEEDED. */
+    if (!strchr(path, '/')) return linker_load(path, error, error_size);
+    group_lock();
+    char* previous = g.library_dir;
+    g.library_dir = snx_dirname(path);
+    GuestLibrary* l = linker_load(path, error, error_size);
+    if (l) free(previous);
+    else {
+        free(g.library_dir);
+        g.library_dir = previous;
+    }
+    group_unlock();
     return l;
 }
 

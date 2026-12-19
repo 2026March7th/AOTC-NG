@@ -257,7 +257,7 @@ comp(){ local src=$1 tag=$2
 for f in src/common/utilities/base.c src/common/cpu/aarch64/a64_decoder.c \
          src/common/cpu/recompiler/codegen.c src/common/runtime/cas128.c; do comp "$f" "base_$(basename $f .c)"; done
 # B. common
-for f in src/common/utilities/common.c src/common/utilities/process.c \
+for f in src/common/utilities/common.c src/common/utilities/zip.c src/common/utilities/process.c \
          src/common/utilities/ini_lines.c src/common/utilities/config_file.c \
          src/common/utilities/old_llvm_caches.c src/common/platform/time.c; do comp "$f" "common2_$(basename $f .c)"; done
 # C. platform
@@ -419,7 +419,8 @@ ITF=$(nm -D --defined-only "$SO" 2>/dev/null | grep -c NativeBridgeItf || true)
 [ "${ITF:-0}" -ge 1 ] && ok "导出 NativeBridgeItf" || bad "未导出 NativeBridgeItf"
 
 # 代码逻辑优化核验（适配层自有源码，不碰官方引擎）
-grep -q 'machine == 183' "$SRC/src/android/nativebridge/aotc.c" \
+grep -q 'linker_is_supported(path)' "$SRC/src/android/nativebridge/aotc.c" \
+  && grep -q 'e_machine == EM_AARCH64' "$SRC/src/android/bridge/linker.c" \
   && grep -q 'PROT_READ | PROT_EXEC' "$SRC/src/android/nativebridge/trampoline.c" \
   && ok "适配层优化生效（isSupported 校验 EM_AARCH64 + trampoline W^X）" \
   || bad "适配层优化未生效"

@@ -8,7 +8,7 @@
 # ============================================================================
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-WORK="/workspace"
+WORK="${AOTC_WORK:-/workspace}"
 S="$WORK/ScarletNX/src/android"
 
 echo "[AOTC-NG] 全量同步 engine 维护范围到构建树（engine = 唯一真相源）"
@@ -35,7 +35,8 @@ echo "[AOTC-NG] 源码同步校验通过（bridge + nativebridge 全量）"
 
 echo "[AOTC-NG] 触发官方引擎重建（约 7 分钟）"
 cd "$WORK"
-bash rebuild_official_engine.sh "$WORK" > "$ROOT/scripts/build.log" 2>&1
+# Keep the object list (including ScarletNX's zip.c) in sync with this checkout.
+bash "$ROOT/scripts/rebuild_official_engine.sh" "$WORK" > "$ROOT/scripts/build.log" 2>&1
 
 echo "[AOTC-NG] 回收产物"
 mkdir -p "$ROOT/out"

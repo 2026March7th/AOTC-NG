@@ -1,0 +1,56 @@
+name: Android ARM64 bridge smoke
+on:
+  push:
+    branches: [verify/arm64-apk]
+permissions:
+  contents: read
+jobs:
+  android:
+    if: github.repository == '2026March7th/AOTC-NG'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile overlay with the pinned ScarletNX sources
+        run: |
+          set -euxo pipefail
+          python3 scripts/verify_logic.py
+          git init -q ScarletNX
+          git -C ScarletNX fetch -q --depth=1 https://github.com/scarletnx/ScarletNX.git 0f247545850ba123ba0e30045d08fa2c74bbc99e
+          git -C ScarletNX checkout -q FETCH_HEAD
+          curl -fsSL --retry 2 https://raw.githubusercontent.com/ebiggers/libdeflate/v1.26/libdeflate.h -o libdeflate.h
+          test "$(git hash-object libdeflate.h)" = 1821acda8e30b20e6fc5dd65d7c75517b083369a
+          mkdir stage
+          cp prebuilt/libaotc.so stage/libaotc_engine.so
+          tc="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          "$tc/x86_64-linux-android26-clang" -std=gnu2x -O2 -fPIC -shared -D_GNU_SOURCE -Dfar=aotc_far_unused \
+            -I. -Iengine/src -IScarletNX/src -include engine/src/android/nativebridge/android_prelude.h \
+            engine/src/android/bridge/linker.c engine/src/android/nativebridge/aotc.c ScarletNX/src/common/utilities/zip.c \
+            -Wl,-Bsymbolic,-z,defs -Lstage -laotc_engine -ldl -lm -lz -o stage/libaotc.so
+          "$tc/llvm-readelf" -d stage/libaotc.so | grep NEEDED
+      - name: Boot an isolated Android x86_64 emulator
+        run: |
+          set -eu
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          image='system-images;android-30;google_apis;x86_64'
+          sdkmanager --install "platforms;android-34" "build-tools;34.0.0" "emulator" "$image" >sdk.log 2>&1 || { tail -c 1200 sdk.log; exit 1; }
+          sudo setfacl -m "u:$USER:rw" /dev/kvm
+          echo no | avdmanager create avd -n test -k "$image" -d pixel_2
+          adb start-server
+          nohup emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -cores 2 -memory 3072 >emulator.log 2>&1 </dev/null &
+          timeout 210 adb wait-for-device || { tail -40 emulator.log; exit 1; }
+          timeout 210 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+          adb shell getprop ro.product.cpu.abilist
+      - name: Run the APK against both bridges
+        run: |
+          set -eo pipefail
+          adb logcat -c
+          if bash engine/src/android/tests/apk/run.sh prebuilt/libaotc.so | tee baseline.log; then
+            echo 'Unexpected baseline success'
+            exit 1
+          fi
+          grep -F 'FAIL nb->isSupported(entry)' baseline.log
+          adb logcat -c
+          bash engine/src/android/tests/apk/run.sh stage/libaotc.so stage/libaotc_engine.so
