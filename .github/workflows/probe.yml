@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0]
+        shard: [0, 1]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -27,23 +27,17 @@ jobs:
       - run: cd smoke && sha256sum -c SHA256SUMS
       - name: Fetch pinned store APKs
         env:
-          SHARD: ${{ matrix.shard }}
+          SHARD: 0
           TOTAL: 1
-          LIMIT: 138
+          LIMIT: 2
         run: |
           set -eu
-          cp tests/store/* .github/media.py smoke/
-          sed -i '2,5d;7d;10,$d' smoke/apps.tsv
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ffmpeg > install.log
-          ffmpeg -v error -f lavfi -i sine=frequency=440:sample_rate=44100:duration=60 smoke/bridge.wav
-          ffmpeg -v error -f lavfi -i testsrc2=size=320x180:rate=24:duration=60 -i smoke/bridge.wav -c:v libx264 -preset veryfast -pix_fmt yuv420p -c:a aac -movflags +faststart smoke/bridge.mp4
-          sed -i '/^python3 -u drive.py native/c adb push bridge.mp4 bridge.wav /sdcard/Download/' smoke/run.sh
-          sed -i 's/drive.py/media.py/g' smoke/run.sh
+          cp tests/store/{*.py,*.tsv,*.sh} smoke/
           cd smoke
           mkdir evidence
           sha256sum libaotc.so
           python3 fetch.py
+          test -s arm64-v8a/tv.danmaku.bili.apk || exit 1
           cp selection.tsv evidence/
       - name: Create a clean x86-64 AVD
         run: |
