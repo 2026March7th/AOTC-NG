@@ -21,7 +21,7 @@ Edit `engine/src/android/` in this repository. Use a separate ScarletNX build tr
 
 The linker gathers relocated pointers, constructors, dynamic symbols and common `.eh_frame_hdr` entries. The bridge deduplicates them per executable segment and calls `snx_recompile_ranges`. IRELATIVE resolvers run after publication. `scripts/recompiler.patch` and `scripts/codegen.patch` apply only to build copies. `bridge/static_module.inc` checks the object store before function discovery.
 
-`bridge/static_blocks.inc` uses the discovery bitmap to complete uncovered nonzero runs in groups of up to 256 instructions. It adds entry points at branch and range boundaries. Executable segments can also contain constants, so entry counts do not measure instruction coverage.
+`bridge/static_blocks.inc` uses the discovery bitmap to complete uncovered nonzero runs in groups of up to 256 instructions. It adds entry points at branch and range boundaries. Earlier read-only segments supply switch data and participate in the object cache key. Link-relative branch candidates are hints. The guest register still determines the actual destination. Executable segments can also contain constants, so entry counts do not measure instruction coverage.
 
 | `AOTC_MODE` | Missing object | Guest execution |
 | --- | --- | --- |
