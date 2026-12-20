@@ -11,6 +11,7 @@
 #include "android/bridge/linker.h"
 #include "android/nativebridge/trampoline.h"
 #include "common/utilities/common.h"
+#include <dlfcn.h>
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
@@ -454,6 +455,22 @@ static void created_vms(CPU* c, void* data) {
 
 uint64_t bridge_jni_created_vms(void) {
     return bridge_export("JNI_GetCreatedJavaVMs", created_vms, NULL);
+}
+
+/* ART runtime/thread.h declares static Thread* CurrentFromGdb(). Preserve
+   the opaque identity (including null on detached threads) without guessing
+   a TLS offset. platform_entry already checked the exact symbol and address.
+   Require the same loaded image that services this VM's GetEnv. */
+static void art_current_thread(CPU* c, void* data) {
+    typedef void* (*CurrentThread)(void);
+    X(0) = (uintptr_t)((CurrentThread)data)();
+}
+
+uint64_t bridge_jni_current_thread(const void* image, void* address) {
+    Dl_info owner;
+    if (!j.started || !image || !address ||
+        !dladdr((const void*)(*j.vm)->GetEnv, &owner) || owner.dli_fbase != image) return 0;
+    return bridge_export("ART::Thread::CurrentFromGdb", art_current_thread, address);
 }
 
 uint64_t bridge_jni_symbol_by_jni_name(const char* jni_name) {
