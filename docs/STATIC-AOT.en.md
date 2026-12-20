@@ -4,6 +4,19 @@
 
 **Experimental build. Use a disposable emulator.** These results cover ARM64 libraries in x86-64 emulators. Load-time compilation, missing dispatch targets, native crashes and ANRs still limit use. The tests do not cover every Android release, physical devices, prolonged background use or every app feature.
 
+## Media APIs and matched app tests
+
+[Media build a967ebc](https://github.com/2026March7th/AOTC-NG/actions/runs/50632016290) uses Android's synchronous Media NDK APIs. Its SHA-256 was `ed1845d868b400b5597ef156d57eebf31ad568fb5ae13b68a6c726df91aae6b5`. The ARM64 probe extracted MP3 audio and obtained 2,492 bytes of PCM on Android 11, 16 QPR2 and 17 in each of `load-only`, default and `static` modes. Duplicate log lines count once.
+
+The [20-package comparison](measurements/static-media-pair.tsv) ran stock NDK Translation first and then AOTC per container. Shard 4 lost the emulator connection after Edge ran on NDK Translation. The [isolated retry](https://github.com/2026March7th/AOTC-NG/actions/runs/50633917459) also stopped. The table counts only the 15 packages with [paired results](https://github.com/2026March7th/AOTC-NG/actions/runs/50632873552) and confirmed ARM64 on both sides.
+
+| Bridge | Foreground | Tapped | Resumed same process | Resumed after tap | Resumed after feature change | Crash log | ANR |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| NDK Translation | 12 | 11 | 4 | 3 | 1 | 1 | 1 |
+| AOTC a967ebc | 9 | 9 | 4 | 4 | 1 | 4 | 2 |
+
+Both bridges logged an ANR in Bilibili and lost focus after the privacy tap in Fanqie Changting. Neither confirmed playback. CCTV News, Youdao Dictionary and CAD Reader requested x86-64 helpers. This version of AOTC rejected them as invalid ARM64 libraries. Later builds track them separately.
+
 ## Recovering missing dispatch entries
 
 The [first hybrid build](https://github.com/2026March7th/AOTC-NG/actions/runs/50628290973) passed the Android 11, 16 QPR2 and 17 probes with zero recoveries on ordinary calls and exactly one for a repeated mid-function jump. Its SHA-256 was `4aa191adaad882257b07ab6756a564d5bd24aa4ef8291974a05ea5700bc8cf2d`. This build also added allocation and initialization adapters for the [system libstdc++ ABI](https://android.googlesource.com/platform/bionic/%2B/refs/tags/android-9.0.0_r45/libc/libstdc%2B%2B.x86_64.map).

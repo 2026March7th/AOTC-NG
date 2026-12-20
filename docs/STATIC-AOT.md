@@ -4,6 +4,19 @@
 
 **实验版本，建议在可重置的模拟器中测试。** 测试对象是 x86-64 模拟器上的 ARM64 原生库。主要问题是加载时编译耗时、缺失的分派入口、原生崩溃和 ANR。没有验证所有 Android 版本、真机、长期后台运行或全量功能。
 
+## 媒体接口与应用对照
+
+[媒体版 a967ebc](https://github.com/2026March7th/AOTC-NG/actions/runs/50632016290) 接入 Android 的同步 Media NDK 接口，库 SHA-256 为 `ed1845d868b400b5597ef156d57eebf31ad568fb5ae13b68a6c726df91aae6b5`。在 Android 11、16 QPR2 和 17 上，ARM64 探针从测试音频提取 MP3 音轨，解码得到每次 2,492 字节 PCM。每个版本的 `load-only`、默认和 `static` 各一次，重复的日志行只计一次。
+
+[20 款应用宝对照](measurements/static-media-pair.tsv)中，每个容器先跑系统 NDK Translation，再切换到 AOTC。分组 4 在 NDK 运行 Edge 后丢失了模拟器连接，[单独重试](https://github.com/2026March7th/AOTC-NG/actions/runs/50633917459)再次中断。下表只统计[两边都有记录](https://github.com/2026March7th/AOTC-NG/actions/runs/50632873552)且核实了 ARM64 的 15 款。
+
+| 桥 | 到达前台 | 有点击 | 同进程恢复 | 点击后恢复 | 功能画面变化后恢复 | 崩溃记录 | ANR |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| NDK Translation | 12 | 11 | 4 | 3 | 1 | 1 | 1 |
+| AOTC a967ebc | 9 | 9 | 4 | 4 | 1 | 4 | 2 |
+
+哔哩哔哩在两边都有 ANR，番茄畅听在两边都点击了同意，随后失去焦点。未确认播放成功。央视新闻、网易有道词典和 CAD 看图王请求了 x86-64 辅助库。此轮 AOTC 将它们当成 ARM64 文件并拒绝加载。后续版本对这类文件单独计数。
+
 ## 从静态分派到按需补编
 
 [第一版混合模式](https://github.com/2026March7th/AOTC-NG/actions/runs/50628290973)在 Android 11、16 QPR2 和 17 的探针中，通过了常规调用零补编和缺失入口只补一次的检查。库 SHA-256 为 `4aa191adaad882257b07ab6756a564d5bd24aa4ef8291974a05ea5700bc8cf2d`。该构建也增加了系统 [libstdc++ 的分配与初始化接口](https://android.googlesource.com/platform/bionic/%2B/refs/tags/android-9.0.0_r45/libc/libstdc%2B%2B.x86_64.map)。
