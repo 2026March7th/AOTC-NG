@@ -38,7 +38,7 @@ if printf '%s' "$BASE" | LC_ALL=C grep -q '[^ -~]'; then
     [ -d "$BASE/gfx-deps" ] && cp -a "$BASE/gfx-deps" "$WORK/"
     cp "$(cd "$(dirname "$0")" && pwd)/$(basename "$0")" "$WORK/rebuild_official_engine.sh"
     chmod +x "$WORK/rebuild_official_engine.sh"
-    cp "$SCRIPT_DIR/graphics_api.py" "$SCRIPT_DIR/recompiler.patch" "$SCRIPT_DIR/codegen.patch" "$WORK/"
+    cp "$SCRIPT_DIR/graphics_api.py" "$SCRIPT_DIR/recompiler.patch" "$SCRIPT_DIR/codegen.patch" "$SCRIPT_DIR/trace_codegen.py" "$WORK/"
     AOTC_ORIG_BASE="$BASE" exec bash "$WORK/rebuild_official_engine.sh" "$WORK"
   fi
 fi
@@ -186,6 +186,7 @@ log "5. 用 NDK 重编 recompiler core（33 个 .o，改 TLS 模型）→ ar 打
 CORE_PREFIX="recompiler/CMakeFiles/snx_recompiler_core.dir/"
 CORE_OUT="$NB/android_objs"
 mkdir -p "$CORE_OUT"
+python3 "$SCRIPT_DIR/trace_codegen.py" "$BUILD" "$CORE_OUT"
 # Ignore objects left by an older Ninja graph.
 rm -f "$CORE_OUT"/*.o
 python3 - "$BUILD/build.ninja" "$CC24" "$CORE_OUT" "$CORE_PREFIX" <<'PY_CORE'
@@ -216,10 +217,12 @@ def compile_core(item):
     rel = o[len(CORE_PREFIX):]; name = rel.replace("/", "_"); dst = os.path.join(out, name)
     cmd = [cc, *a.get("DEFINES","").split(), *flags.split(), *a.get("INCLUDES","").split(),
            *EXTRA.split(), "-c", info["src"], "-o", dst]
+    if info["src"].endswith("/x64/x64_codegen.c"):
+        cmd[-3] = os.path.join(out, "x64_codegen.c")
     r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     return (name, r.stdout.strip().splitlines()[:4]) if r.returncode else None
-if not builds:
-    sys.exit("empty recompiler core target")
+if sum(b["src"].endswith("/x64/x64_codegen.c") for b in builds.values()) != 1:
+    sys.exit("expected one x64 emitter in the recompiler core")
 with ThreadPoolExecutor(max_workers=min(os.cpu_count() or 1, 4)) as pool:
     fail = [err for err in pool.map(compile_core, builds.items()) if err]
 ok = len(builds) - len(fail)
@@ -251,12 +254,12 @@ INC=(
 )
 # VK_NO_PROTOTYPES: 官方 Android bridge 用 volk 动态加载宿主 Vulkan，
 # 不静态链接 libvulkan.so（设备 GPU 驱动在运行时提供）。
-COMMON=(-std=gnu2x -O2 -fPIC -ffunction-sections -fdata-sections -w -D_GNU_SOURCE -Dfar=aotc_far_unused -DJNI_VERSION_21=JNI_VERSION_1_6
-        -DVK_NO_PROTOTYPES -D__ANDROID_API__=26 -ftls-model=global-dynamic "${INC[@]}" -include "$PRELUDE")
+COMMON=(-std=gnu2x -O2 -fPIC -ffunction-sections -fdata-sections -D_GNU_SOURCE= -Dfar=aotc_far_unused -DJNI_VERSION_21=JNI_VERSION_1_6
+        -DVK_NO_PROTOTYPES -ftls-model=global-dynamic "${INC[@]}" -include "$PRELUDE")
 OK=0; FAIL=0
 comp(){ local src=$1 tag=$2
   [ -f "$src" ] || { echo "MISS $src"; FAIL=$((FAIL+1)); return; }
-  if "$CC24" "${COMMON[@]}" -c "$src" -o "$FULL/$tag.o" 2>"$FULL/$tag.o.err"; then OK=$((OK+1));
+  if "$CC26" "${COMMON[@]}" -c "$src" -o "$FULL/$tag.o" 2>"$FULL/$tag.o.err"; then OK=$((OK+1));
   else echo "FAIL $(basename $src): $(head -1 "$FULL/$tag.o.err")"; FAIL=$((FAIL+1)); fi
 }
 # A. recompiler base
@@ -276,8 +279,6 @@ for f in src/common/network/net.c src/common/network/net_dns.c src/common/networ
          src/common/network/net_iface.c src/common/network/net_icmp.c; do comp "$f" "net_$(basename $f .c)"; done
 # E. gnuabi kernel
 for f in src/gnuabi/kernel/*.c; do comp "$f" "k2_$(basename $f .c)"; done
-# Only the ARM64 NativeBridge is exposed. Desktop JNI and AArch32
-# entry points are discarded by section GC at the final link.
 # G. 编译同步后的 HLE 索引、图形表和 Android NDK 入口。
 python3 "$SCRIPT_DIR/graphics_api.py" "$SYS" > "$NB/gfx_abi.inc"
 comp src/android/bridge/hle.c hle_full
@@ -303,7 +304,7 @@ for a in "${COMMON[@]}"; do
   [ "$a" = "-include" ] && { skip=1; continue; }
   COMMON_GP+=("$a")
 done
-if "$CC24" "${COMMON_GP[@]}" -include "$PREBUILT/android_prelude_renamed.h" \
+if "$CC26" "${COMMON_GP[@]}" -include "$PREBUILT/android_prelude_renamed.h" \
      -c src/common/gpu/gl/gl_program.c -o "$FULL/snxgl_gl_program.o" 2>"$FULL/snxgl_gl_program.o.err"; then
   OK=$((OK+1))
 else echo "FAIL gl_program: $(head -1 "$FULL/snxgl_gl_program.o.err")"; FAIL=$((FAIL+1)); fi
@@ -324,15 +325,15 @@ for f in glslc lexer builtins keywords parser; do
   comp "src/glslc/$f.c" "glslc_$f"
 done
 # emit.c 的 static access() 撞 unistd 声明，用重命名专用前导头（COMMON_GP 已去掉通用头）。
-if "$CC24" "${COMMON_GP[@]}" -include "$PREBUILT/android_prelude_renamed.h" \
+if "$CC26" "${COMMON_GP[@]}" -include "$PREBUILT/android_prelude_renamed.h" \
      -c src/glslc/emit.c -o "$FULL/glslc_emit.o" 2>"$FULL/glslc_emit.o.err"; then
   OK=$((OK+1))
 else echo "FAIL emit: $(head -1 "$FULL/glslc_emit.o.err")"; FAIL=$((FAIL+1)); fi
 # The shared backend also refers to ARM/Thumb decoders. Only include
 # decoder tables and profile rules, never the ARM dynamic executor.
 for name in a32 thumb vector_decode profile; do
-  "$CC24" -std=gnu2x -O2 -fPIC -ffunction-sections -w -D_GNU_SOURCE -Dfar=aotc_far_unused -D I=I \
-    -D__ANDROID_API__=26 -ftls-model=global-dynamic "${INC[@]}" -c "src/common/cpu/arm/$name.c" \
+  "$CC26" -std=gnu2x -O2 -fPIC -ffunction-sections -D_GNU_SOURCE= -Dfar=aotc_far_unused -D I=I \
+    -ftls-model=global-dynamic "${INC[@]}" -c "src/common/cpu/arm/$name.c" \
     -o "$FULL/decoder_$name.o" || die "ARM decoder $name"
 done
 # H. AArch64 runtime helpers
@@ -355,13 +356,15 @@ for name in activity args bionic_sync bridge fault hle_code hle_dl hle_icu hle_m
             hle_proc hle_signal hle_sles hle_thread hle_zlib host jni linker native; do comp "src/android/bridge/$name.c" "bridge_$name"; done
 # H5. 适配层 .o（含汇编器生成的 trampoline 桩，杜绝手写机器码偏移错误）
 for f in aotc trampoline; do
-  "$CC24" "${COMMON[@]}" -c "$NB/$f.c" -o "$OUT/$f.o" 2>"$OUT/$f.o.err" && echo "OK $f" || { echo "FAIL $f"; cat "$OUT/$f.o.err"; FAIL=$((FAIL+1)); }
+  "$CC26" "${COMMON[@]}" -c "$NB/$f.c" -o "$OUT/$f.o" 2>"$OUT/$f.o.err" && echo "OK $f" || { echo "FAIL $f"; cat "$OUT/$f.o.err"; FAIL=$((FAIL+1)); }
 done
-"$CC24" -c "$NB/aotc_stub.S" -o "$OUT/aotc_stub.o" 2>"$OUT/aotc_stub.o.err" \
+"$CC26" -c "$NB/aotc_stub.S" -o "$OUT/aotc_stub.o" 2>"$OUT/aotc_stub.o.err" \
   && echo "OK aotc_stub.S" || { echo "FAIL aotc_stub.S"; cat "$OUT/aotc_stub.o.err"; FAIL=$((FAIL+1)); }
-"$CC24" "${COMMON[@]}" -c "$OFF/glibc_compat.c" -o "$OUT/glibc_compat.o" 2>"$OUT/glibc_compat.o.err" \
+"$CC26" "${COMMON[@]}" -c "$OFF/glibc_compat.c" -o "$OUT/glibc_compat.o" 2>"$OUT/glibc_compat.o.err" \
   && echo "OK glibc_compat" || { echo "FAIL glibc_compat"; cat "$OUT/glibc_compat.o.err"; FAIL=$((FAIL+1)); }
 echo "编译统计: OK=$OK FAIL=$FAIL（含 9 个图形 HLE，全部编入 libaotc.so）"
+# Keep successful compilation warnings visible as well as fatal errors.
+grep -h 'warning:' "$FULL"/*.o.err "$OUT"/*.o.err || true
 [ "$FAIL" -eq 0 ] || die "有 $FAIL 个源文件编译失败，终止链接"
 
 # 官方 common.c/zip.c/gpu_driver.c/vita inflate.c 调用 libdeflate 的 3 个函数

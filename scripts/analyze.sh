@@ -9,7 +9,7 @@ export TC="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
 export NB="$PWD/official/nb" GFX_DEPS="$PWD/gfx-deps" SYS="$TC/sysroot/usr/include"
 export PRELUDE="$repo/engine/src/android/nativebridge/android_prelude.h"
 export SRC="$repo/ScarletNX" AUDIT="$repo/audit" REPO="$repo"
-sed -n '/^INC=(/,/^OK=0; FAIL=0/p' scripts/rebuild_official_engine.sh | sed 's/ -w / /g' > audit/flags
+sed -n '/^INC=(/,/^OK=0; FAIL=0/p' scripts/rebuild_official_engine.sh > audit/flags
 cat > audit/scan <<'EOS'
 set -eu
 cd "$SRC"
