@@ -119,7 +119,6 @@ static void start_engine(void) {
 }
 static bool nb_initialize(const struct NativeBridgeRuntimeCallbacks* cbs,
                           const char* private_dir, const char* instruction_set) {
-    (void)cbs;
     idiag("INIT", "called isa=%s private_dir=%s",
           instruction_set ? instruction_set : "(null)",
           private_dir ? private_dir : "(null)");
@@ -137,6 +136,7 @@ static bool nb_initialize(const struct NativeBridgeRuntimeCallbacks* cbs,
         pthread_mutex_unlock(&g_start_lock);
         return false;
     }
+    bridge_jni_set_shorty(cbs ? cbs->getMethodShorty : NULL);
     start_engine();
     pthread_mutex_unlock(&g_start_lock);
     if (!g_started && !*g_error) seterr("AOTC failed to start");
@@ -258,14 +258,6 @@ static void* nb_typed_trampoline(void* handle, const char* name, const char* sho
          * loaded library is found.  Short and long JNI names are both tried. */
         fn = bridge_jni_symbol_by_jni_name(name);
         if (fn) idiag("TRAMP", "CROSS_LIB %s", name);
-    }
-    if (!fn && !vm_callback) {
-        /* RegisterNatives-registered methods (e.g. MMKV, libblkv) have no
-         * exported "Java_..." ELF symbol.  ART still asks getTrampoline by the
-         * JNI name, so fall back to the official engine's own native-method
-         * table, keyed by the very same JNI name derived with mangle(). */
-        fn = bridge_jni_native_by_jni_name(name);
-        if (fn) idiag("TRAMP", "REGISTERED %s", name);
     }
     /* No implementation found.  Return NULL so ART takes its normal path:
      * for a JNI method that means UnsatisfiedLinkError, for an ART control

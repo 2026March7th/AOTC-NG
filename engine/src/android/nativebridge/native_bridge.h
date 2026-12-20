@@ -3,10 +3,15 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <signal.h>
+#include <jni.h>
 #ifdef __cplusplus
 extern "C" {
 #endif
-struct NativeBridgeRuntimeCallbacks;
+struct NativeBridgeRuntimeCallbacks {
+    const char* (*getMethodShorty)(JNIEnv*, jmethodID);
+    uint32_t (*getNativeMethodCount)(JNIEnv*, jclass);
+    uint32_t (*getNativeMethods)(JNIEnv*, jclass, JNINativeMethod*, uint32_t);
+};
 struct NativeBridgeRuntimeValues {
     const char* os_arch; const char* cpu_abi; const char* cpu_abi2;
     const char** supported_abis; int32_t abi_count;

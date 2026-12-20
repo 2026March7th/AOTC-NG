@@ -37,8 +37,10 @@ typedef struct {
     unsigned char xmm[128]; /* 0x48 .. 0xc8, 8 xmm 16B each */
 } AotcFrame;
 
-_Static_assert(offsetof(AotcFrame, entry_rsp) == 16 && offsetof(AotcFrame, gpr) == 24 &&
-               offsetof(AotcFrame, xmm) == 72 && sizeof(AotcFrame) == 200, "aotc_stub.S layout");
+_Static_assert(offsetof(AotcFrame, entry_rsp) == 16, "aotc_stub.S stack");
+_Static_assert(offsetof(AotcFrame, gpr) == 24, "aotc_stub.S general registers");
+_Static_assert(offsetof(AotcFrame, xmm) == 72, "aotc_stub.S vector registers");
+_Static_assert(sizeof(AotcFrame) == 200, "aotc_stub.S frame size");
 
 /* Tags passed in the stub's private metadata slot; neither is a JNI shorty. */
 static const char activity_tag, looper_tag;
@@ -166,15 +168,7 @@ uint64_t aotc_dispatch_onload_c(AotcFrame* f) {
     c->x[0] = bridge_jni_guest_vm();
     c->x[1] = f->gpr[1];
 
-    /* AOTC-NG: guard JNI_OnLoad exactly like the official desktop native_load()
-     * path does (t_app_calls++).  Inside JNI_OnLoad the guest calls FindClass
-     * for its own classes and RegisterNatives; without this guard those lookups
-     * fall back to the system loader and class-name resolution fails, so every
-     * RegisterNatives method is silently dropped.  This is what made B站 TV's
-     * libtf.so load "ok" yet register none of its 7 native methods. */
-    bridge_jni_app_call_enter();
     bridge_call(f->guest_fn, NULL, 0);
-    bridge_jni_app_call_leave();
 
     /* JNI_OnLoad returns jint (the JNI version); sign-extend from 32 bits. */
     uint64_t r = (uint64_t)(int64_t)(int32_t)c->x[0];

@@ -22,10 +22,7 @@ typedef struct {
 static uint64_t dispatch(Activity* a, uint64_t fn, uint64_t arg, unsigned count) {
     if (!fn) return 0;
     uint64_t args[] = {(uintptr_t)&a->guest, arg};
-    bridge_jni_app_call_enter();
-    uint64_t result = bridge_call(fn, args, count);
-    bridge_jni_app_call_leave();
-    return result;
+    return bridge_call(fn, args, count);
 }
 
 #define SIMPLE(name) static void name(ANativeActivity* host) { \
@@ -89,9 +86,7 @@ void bridge_activity_create(uint64_t fn, void* activity, void* saved_state, size
         .onLowMemory = onLowMemory
     };
     uint64_t args[] = {(uintptr_t)&a->guest, (uintptr_t)saved_state, size};
-    bridge_jni_app_call_enter();
     bridge_call(fn, args, 3);
-    bridge_jni_app_call_leave();
 }
 
 enum Kind { PLAIN, FLOAT_RESULT, ACTIVITY, ENV, ADD_FD, ATTACH_QUEUE, POLL };
