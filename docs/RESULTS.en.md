@@ -1,52 +1,51 @@
 # ARM64 app results
 
-[中文](RESULTS.md) · English · [Per-package data](measurements/store.tsv) · [Reproduce](../tests/store/README.md)
+[中文](RESULTS.md) · English · [Per-package records](measurements/arena.tsv) · [Reproduction](../tests/store/README.md)
 
-Tested 2026-12-20 on Android 11 Google APIs x86-64 AVDs with KVM, two virtual CPUs and SwiftShader inside offline Docker containers. Each shard used a separate emulator. The native and stock runs preceded a temporary bind mount of the same bridge binary and a framework restart. The ROM and optional guest directory were left untouched.
+On 2026-12-20, 16 shards used independent offline Docker containers and Android 11 Google APIs x86-64 emulators with KVM, two virtual CPUs and SwiftShader. Each shard tested matching native x86-64 builds where available, stock NDK Translation, then AOTC. The driver installed and removed one app at a time. It checked pinned APK hashes, the sole native ABI and the installed `primaryCpuAbi`. APKs retained their original signatures. The optional guest directory was absent and the ROM was unchanged.
 
-The [NDK r26d build](https://github.com/2026March7th/AOTC-NG/actions/runs/50577946733) passed 17 output checks and the JNI and NativeActivity probe on an emulator. The SHA-256 of `libaotc.so` is `7ba9a6a1980ff0853ee622d58becefcccdd500e5255f502357f97024a1a993bd`. Clang analyzed 44 C files. Neither Clang analysis nor ShellCheck reported findings in this revision. ARM32 execution was outside this run.
+The [NDK r26d build](https://github.com/2026March7th/AOTC-NG/actions/runs/50587376457) passed 17 output checks and the cold and warm APK probes. Clang analyzed all 44 C files in this repository. Neither Clang's analyzer nor ShellCheck reported warnings. The archive includes the rebuilt bridge, existing guest binaries and device scripts, with 101 manifest entries. [All 21 containers](measurements/mounted-bridges.tsv) mounted bridge SHA-256 `f262415980e71b0abfe05e698bf2292cd482980e007adb69cca4e9f2580d32be`.
 
-## Store sample
+## Store packages
 
-The [matrix](https://github.com/2026March7th/AOTC-NG/actions/runs/50578628700) selected 136 F-Droid packages and two Tencent App Store packages. The sample includes multiple Flutter games from one series and cannot estimate market-wide compatibility. We kept the original APK signatures and checked file digests and the sole native ABI. Probes, KOReader and mpv are excluded from these counts.
+The [main run](https://github.com/2026March7th/AOTC-NG/actions/runs/50588244184) listed 175 F-Droid and two Tencent store packages. Several games share the same Flutter engine and publisher. Each package counts once per mode. Follow-ups, KOReader, mpv and custom probes are separate.
 
-| Mode | ABI checked | Input sent | Stable after input | Stable with first frame | Visible change | Crash log |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| AOTC-NG | 137 | 123 | 119 | 103 | 67 | 11 |
-| Stock NDK Translation | 137 | 46 | 43 | 43 | 21 | 87 |
-| Same-version native x86-64 | 25 | 25 | 24 | 24 | 16 | 0 |
+| Mode | Verified ABI | Input | Click | Stable after input | Stable after click | Stable with frame time | Stable with visual change | Crash log |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| AOTC-NG | 176 | 152 | 123 | 147 | 118 | 128 | 99 | 16 |
+| NDK Translation | 176 | 60 | 40 | 56 | 37 | 56 | 39 | 110 |
+| Native x86-64 | 25 | 25 | 20 | 24 | 19 | 24 | 15 | 0 |
 
-These are the original 12 shards. The Bilibili download timed out and its retry is listed separately. Stability requires screenshots, the same foreground process and no detected package crash or ANR. It includes `observed` and `unchanged`. Two protected windows received accessible control input only and are marked `no-screenshot`. Of 119 stable AOTC cases, 100 logged a guest library load, 84 also had first-frame records, and 54 of those changed visibly. Sixteen stable cases lacked first-frame timing. A stalled splash screen can remain in front.
+- Clicks include 119 named controls and four known canvas locations. A further 29 inputs were gestures. Stable means the same process remained in the foreground with screenshots before and after input and no detected app crash or ANR. A splash screen, animation or error dialog can meet these conditions.
+- Among the 118 stable clicks, 100 had a successful ARM64 library load, 87 also had a first-frame time and 78 met all those criteria with a visible change. Screens without load evidence may run only Java or Kotlin. The driver sent Back 95 times. In 52 stable cases the screen matched the initial view within the idle threshold.
+- All 23 available feature assertions passed. Qalculate! displayed a new result of 15 after `7+8=`. In 22 games, the screen changed, the start control disappeared and the level 1 label was visible. Binary Puzzle also showed 0 in the previously blank top-left cell and a move count of 1. These checks cover specific actions only.
 
-The [first run](https://github.com/2026March7th/AOTC-NG/actions/runs/50576800348) used the build with digest prefix `86223871`. It verified 138 ABIs, sent input to 120 apps, observed 117 stable cases, 55 visible changes and 12 crash logs. See [initial rows](measurements/initial.tsv) and [initial comparison](measurements/initial-comparison.tsv). The repeat allowed longer for rendering and matched more controls, so changes cannot be attributed solely to the engine.
+## Follow-ups and known failures
 
-The [Tencent package retry](https://github.com/2026March7th/AOTC-NG/actions/runs/50579880518) has [separate rows](measurements/retry.tsv). Bilibili 9.24.0 displayed its guest prompt in 3.444 s and 3.726 s. The privacy link opened a blank in-app web page on both bridges. We did not accept the agreement or verify playback. The [deduplicated results](measurements/combined.tsv) use retry group 0 solely to fill the missing Bilibili rows. This gives 138 ARM64 packages, 124 with input, 120 stable after input, 68 with visible changes and 11 with crash logs. Of the 120 stable cases, 101 logged an ARM64 library load.
+- Bilibili 9.24.0 timed out during download in the main run. In the [seven-package retest](measurements/focus.tsv) on Android 11 it reached the guest prompt in 2.649 seconds. The policy link opened a blank web page. Back restored the prompt. No consent was given and video playback was unverified. The [Android 14 check](measurements/api34.tsv) also reached the prompt and returned after the click, with a first frame in 3.032 seconds.
+- The [deduplicated list](measurements/coverage.tsv) fills only the missing Bilibili row from the [seven-package run](https://github.com/2026March7th/AOTC-NG/actions/runs/50589050647). Across 177 ARM64 apps, 153 received input and 148 stayed stable. Of 124 clicked apps, 119 stayed stable, 101 of those had ARM64 load evidence and 88 also had frame times. Of these, 79 showed a clear visual change. The separate [Tencent store retry](measurements/qq-retry.tsv) is excluded from those counts. In the [retry run](https://github.com/2026March7th/AOTC-NG/actions/runs/50589422509), Bilibili reached the prompt again in 2.981 seconds and returned after the click. Fanqie Changting stayed up after a scroll on the stock bridge and crashed on AOTC.
+- [Three runs by package](measurements/rechecks.tsv) cover the [first candidate](https://github.com/2026March7th/AOTC-NG/actions/runs/50584822180), [intermediate candidate](https://github.com/2026March7th/AOTC-NG/actions/runs/50587087388) and main test. Across all three, 146 apps stayed stable and 15 had crash logs each time. The builds and input scripts changed between runs.
 
-The first frame of 番茄畅听 6.8.6.32 took 2.928 s in the matrix. Its `CronetInit` thread then hit `GUEST_BRK`. No listening or sign-in was completed.
+- Fanqie Changting 6.8.6.32 displayed a frame in 2.400 seconds on Android 11, then hit `GUEST_BRK` at `libsscronet.so+0x31f8ac`. Android 14 logged `NO_CODE` at address `0x4000`. Listening was unverified.
+- Yadaw and Renamite reported a Java exception retrieving the Application instance. Sokobang still accessed a missing `gethostbyaddr_r`. Local Material Notes called missing `getmntent_r` and `pthread_atfork`. Other failures include invalid branch targets, missing framework APIs and native dependencies.
+- A privacy link in `de.uwrplan.app` opened Chrome. A permission dialog took foreground in `io.gitlab.derjosef.jigsaw`. Both fell outside the stable count. Two protected windows were reported separately. Screen capture failed for LibreCrate. Crash logs alone cannot identify which component caused a failure.
 
-Other failures included an invalid jump after Yadaw loaded `libyadaw.so`, a missing `libreactnative.so` in Readme and Java APIs absent on Android 11. Local Material Notes had a `SIGBUS` in the initial run. The signal did not recur in the repeat, but the splash screen persisted. Crash counts describe logs, without assigning fault to a particular bridge.
+## Reading and media
 
-`observed` means the same process remained in front and the screen changed more than the idle threshold after input. Animation, offline errors and dialogs can all trigger it. `loaded` specifically records an AOTC library load. An app can display Java or Kotlin UI without loading guest code. Missing `cold_ms` values preserve launch timeouts. `display_ms` separately records Android's first-frame message when available.
+- KOReader v2026.07.1 exhausted the code arena during an [earlier run](https://github.com/2026March7th/AOTC-NG/actions/runs/50584822180). After the fix, the same process opened a 15-page document, went from page 1 to page 2, returned and opened the menu. Both page 1 screenshots had the same SHA-256. No ANR was detected. Repeated code rewrites may still increase memory use over longer sessions.
+- mpv loaded ARM64 `libmpv.so`, paused a local WAV at 12 seconds and reached 26 seconds after resuming. Just Player and NekoVideo advanced through a local MP4, paused and resumed. Only Just Player logged an ARM64 `libffmpegJNI.so` load. phiola stayed stopped at position zero on AOTC. [Playback states](measurements/arena-playback.tsv)
 
-## Feature checks
+## Performance
 
-- [Reading and audio](https://github.com/2026March7th/AOTC-NG/actions/runs/50578671990) covered a 15-page text in KOReader v2026.07.1. The same process advanced to page 2, returned to page 1 and opened the menu. Both page 1 screenshots matched byte for byte. The earlier missing `grantpt` warning disappeared after the fix. Terminal plugin operations were untested. mpv 2026-09-17 loaded ARM64 `libmpv.so`, played a local WAV and paused at 12 seconds.
-- The [media run](https://github.com/2026March7th/AOTC-NG/actions/runs/50578692332) used local test patterns and a sine wave. MP4 playback advanced, paused and resumed in Just Player and NekoVideo. Only Just Player logged loading ARM64 `libffmpegJNI.so`. This does not establish which decoder handled each frame. WAV playback in phiola stayed at zero on both bridges. See [playback states](measurements/playback.tsv).
-- In the [same-emulator comparison](https://github.com/2026March7th/AOTC-NG/actions/runs/50578650319), Binary Puzzle 1.0.2 loaded `libflutter.so` and opened the level 1 board after a Play tap. AOTC took 19.352 s to first display and timed out on restart after force-stop. Houdini took 1.982 s to first display and native x86-64 took 1.451 s. Stock NDK Translation raised SIGILL. See the [comparison data](measurements/comparison.tsv).
+The [four-way run](measurements/fourway.tsv) and [raw timing data](measurements/arena-timings.tsv) use a scalar integer kernel compiled for both ABIs from the same C source at `-O2` with auto-vectorization disabled. The kernel applies 40 five-point smoothing passes to a 256 × 256 image. All 12 checksums matched. The medians exclude the first two calls. The [pinned Houdini package and matching linker](https://github.com/natsumerinchan/libhoudini-package/tree/4ff59840c8734603e3ebe525a6d2947bde6fef4e) were used only in a disposable emulator and are not distributed here.
 
-## CPU timing
+| Mode | Median CPU time | Time / native | Binary Puzzle first frame | Restart after force-stop |
+| --- | ---: | ---: | ---: | ---: |
+| Native x86-64 | 1.6478 ms | 1.000× | 0.986 s | 0.679 s |
+| Houdini | 2.6777 ms | 1.625× | 1.310 s | 1.188 s |
+| AOTC-NG | 5.8034 ms | 3.522× | 9.691 s | 2.111 s |
+| NDK Translation | 7.3263 ms | 4.446× | SIGILL | — |
 
-The same source for both ABIs ran 40 scalar five-point smoothing passes over a 256 × 256 grid. We used `-O2` with auto-vectorization disabled, checked all 12 checksums, dropped the first two calls and report the median of the remaining ten. The table uses one four-way run on the same emulator. See [individual samples](measurements/timings.tsv).
+Two independent runners gave CPU time ratios of 1.82 and 1.29 relative to native, with substantial runner variability. Across the store sample, first-frame comparisons require matching versions, two stable runs, both frame times and a recorded AOTC load. The median per-package AOTC time ratio was 1.73 against NDK Translation (27 packages) and 6.54 against native (13 packages). The two subsets differ.
 
-| Mode | Median time (ms) | Time vs native |
-| --- | ---: | ---: |
-| x86-64 | 3.6426 | 1.000× |
-| Houdini | 3.7710 | 1.035× |
-| AOTC-NG | 7.5463 | 2.072× |
-| NDK Translation | 12.1140 | 3.326× |
-
-Houdini 11.0.1b_z.38765.m came from a [pinned Android 11 package](https://github.com/natsumerinchan/libhoudini-package/tree/4ff59840c8734603e3ebe525a6d2947bde6fef4e). Initial attempts without the matching linker or dependency path crashed after initialization and yielded no timing data. The completed run used the matching ARM64 linker and libraries with `/system/lib64/arm64/nb` configured only inside the disposable emulator. Houdini is excluded from this repository.
-
-Two additional runners measured AOTC at 2.32× and 1.91× their respective native times. Host load varies. For first display, we paired stable same-version apps with display timings on both sides and an AOTC library load. The median per-app ratio was 2.20× stock NDK Translation across 18 pairs and 9.71× native across 11 pairs. These small surviving samples differ by control.
-
-Application launch also involves translation, module loading and rendering. These tests do not measure sustained frame rate, energy use, sign-in or online streaming. They do not establish universal compatibility or near-native performance.
+The median first-frame ratio against the [previous release](https://github.com/YHYxxc/AOTC-NG/blob/0f319d6c6b05451c4fdf0232ed1d5f3691c23ddb/docs/RESULTS.en.md) was 0.644 across 82 stable matched packages with load and frame evidence. Runner conditions and interaction scripts changed, so the difference cannot be attributed entirely to the engine. On-demand compilation and rendering contribute to cold starts. Sustained frame rates, power use, login, online streaming and ARM32 compatibility were not tested.

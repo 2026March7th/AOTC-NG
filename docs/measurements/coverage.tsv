@@ -1,0 +1,178 @@
+run	mode	package	version	status	abi	loaded	mapped	cold_ms	display_ms	opened	target	tapped	same_process	idle_delta	tap_delta	restart_ms	action	new_labels	removed_labels	back_sent	back_delta	restored	assertion	move
+50588244184	aotc	alt.nainapps.sharepaste.fdroid	2024.12.20	observed	arm64-v8a	False	False	613	613	True	More options	True	True	0.0	0.17692	-	click	4	1	True	-	-	-	-
+50588244184	aotc	app.fluffy	4.7.3	launch	arm64-v8a	False	-	1436	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-
+50588244184	aotc	app.soundcenter.player	1.3.0	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-
+50588244184	aotc	app.tvviewer.player	2.26.0	left-app	arm64-v8a	True	False	-	-	True	Privacy Policy	True	True	0.0	0.99445	-	click	-	-	-	-	-	-	-
+50588244184	aotc	app.vegan_inspector	1.0.2	observed	arm64-v8a	True	False	-	13691	True	Open navigation menu	True	True	0.0	0.39316	-	click	2	2	True	0.0	True	-	-
+50588244184	aotc	bengtsson.net.svampkompass	1.0.2	lost-focus	arm64-v8a	True	-	-	-	True	-	-	-	-	-	-	none	-	-	-	-	-	-	-
+50588244184	aotc	br.com.valdenor.ondeguardei	0.5.1	unchanged	arm64-v8a	True	False	9992	9992	True	scroll	True	True	0.0	0.0	-	gesture	0	0	-	-	-	-	-
+50588244184	aotc	cc.fishese.divelog	1.0.32	observed	arm64-v8a	False	False	524	524	True	About	True	True	0.0	0.26346	-	click	7	7	True	0.0	True	-	-
+50588244184	aotc	ch.ulys.k19player	1.0.0	unchanged	arm64-v8a	True	False	-	-	True	scroll	True	True	0.0	0.0	-	gesture	0	0	-	-	-	-	-
+50588244184	aotc	co.prestosole.clima	3.3.0	unchanged	arm64-v8a	True	False	-	-	True	scroll	True	True	0.0	0.0	-	gesture	0	0	-	-	-	-	-
+50588244184	aotc	com.adilhanney.ricochlime	1.14.0	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-
+50588244184	aotc	com.albertodiaz.valencia_transit_reloaded	0.1.1	observed	arm64-v8a	True	False	3467	3467	True	Menu	True	True	0.0	0.71036	-	click	6	5	True	-	-	-	-
+50588244184	aotc	com.ammar.wallflow	2.5.0	unchanged	arm64-v8a	False	False	874	874	True	Filters	True	True	0.0	0.0	-	click	0	0	-	-	-	-	-
+50588244184	aotc	com.amrdeveloper.turtle	2.0.14	observed	arm64-v8a	True	False	1014	1014	True	Options	True	True	0.0	0.00395	-	click	1	12	True	0.0	True	-	-
+50588244184	aotc	com.andsi.airlyrics	1.2.11	observed	arm64-v8a	False	False	603	603	True	Settings	True	True	0.0	0.14778	-	click	12	3	True	-	-	-	-
+50588244184	aotc	com.aradia.audiobook	4.0.0	observed	arm64-v8a	True	False	-	13537	True	Fantasy & Sci-Fi	True	True	0.0	0.02489	-	click	5	2	True	0.10336	False	-	-
+50588244184	aotc	com.arcom.life_rpg	0.5.1	observed	arm64-v8a	True	False	-	17630	True	Daily tasks	True	True	0.00095	0.00969	-	canvas	-	-	True	-	-	-	-
+50588244184	aotc	com.aryanyadav.mylexicon	1.4.0	observed	arm64-v8a	True	False	-	16679	True	Search	True	True	0.0	0.11625	-	click	8	19	True	0.12049	False	-	-
+50588244184	aotc	com.avizitrx.sunrise.signal	3.0.1	observed	arm64-v8a	True	False	-	11478	True	Tuesday, December 1, 2026	True	True	0.0	0.27496	-	click	19	42	True	0.0044	True	-	-
+50588244184	aotc	com.bluesound.bluesoundplayer	1.0.3	unchanged	arm64-v8a	True	False	-	-	True	Settings Tab 4 of 4	True	True	0.0	0.0	-	click	0	0	-	-	-	-	-
+50588244184	aotc	com.brokenpip3.fatto	1.2.0	observed	arm64-v8a	True	False	906	906	True	Sort	True	True	0.0	0.02355	-	click	7	12	True	0.0	True	-	-
+50588244184	aotc	com.brouken.player	0.217	unchanged	arm64-v8a	False	False	626	626	True	Rotate	True	True	0.0	0.0	690	click	0	0	-	-	-	-	-
+50588244184	aotc	com.byarchitect.linkstow	1.3.2	observed	arm64-v8a	True	False	9996	9996	True	Advanced	True	True	0.0	0.27835	-	click	2	3	True	-	-	-	-
+50588244184	aotc	com.chrbayer.mathe_trainer	2.16.0	observed	arm64-v8a	True	False	-	14193	True	All results	True	True	0.0	0.04198	-	click	4	6	True	0.0	True	-	-
+50588244184	aotc	com.cloudbasepredictor	1.8.1	observed	arm64-v8a	True	False	3501	3501	True	Favorites	True	True	0.0	0.30184	-	click	2	4	True	0.0	True	-	-
+50588244184	aotc	com.demizo.daily_you	3.11.1	observed	arm64-v8a	True	False	-	10315	True	Skip	True	True	0.0	0.45966	2538	click	38	8	True	-	-	-	-
+50588244184	aotc	com.dn0ne.lotus	1.2.0	observed	arm64-v8a	True	False	816	816	True	Get started	True	True	0.0	0.12094	527	click	4	3	True	0.0	True	-	-
+50588244184	aotc	com.filestech.notes_tech	3.6.0	no-screenshot	arm64-v8a	True	False	531	531	True	Notes Tech splash screen. Tap the screen to continue	True	True	-	-	-	click	-	-	-	-	-	-	-
+50588244184	aotc	com.fitforge.fitforge	2.1.0	observed	arm64-v8a	True	False	-	13903	True	Exercises Tab 2 of 7	True	True	0.0	0.41349	-	click	20	12	True	-	-	-	-
+50588244184	aotc	com.fpuellen.simplyscored	0.1.11	observed	arm64-v8a	True	False	-	13753	True	Open navigation menu	True	True	0.0	0.2648	-	click	2	4	True	0.0	True	-	-
+50588244184	aotc	com.gdf.hema_timer	1.1.23	unchanged	arm64-v8a	True	False	-	13061	True	Dismiss	True	True	0.0	0.0	-	click	0	0	-	-	-	-	-
+50588244184	aotc	com.github.handewo.neon	0.5.1	observed	arm64-v8a	False	False	898	898	True	Font color	True	True	0.0	0.66395	793	click	2	14	True	0.0	True	-	-
+50588244184	aotc	com.github.heartratemonitor_compose	4.9.5	launch	arm64-v8a	True	-	877	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-
+50588244184	aotc	com.github.stsaz.phiola	2.16	unchanged	arm64-v8a	True	False	1077	1077	True	Play	True	True	0.0	0.0	-	click	0	0	-	-	-	-	-
+50588244184	aotc	com.gitlab.mudlej.MjPdfReader	3.2.2	observed	arm64-v8a	True	False	1474	1474	True	Next	True	True	0.0	0.2006	-	click	3	6	True	0.30255	False	-	-
+50588244184	aotc	com.gitlab.schaerphix_tool_nideau.nideau	2.1.0	crash-log	arm64-v8a	True	False	490	490	True	-	-	-	-	-	-	none	-	-	-	-	-	-	-
+50588244184	aotc	com.gmail.blandilyte.silverdict	1.5.0	unchanged	arm64-v8a	True	False	540	540	True	scroll	True	True	0.0	1e-05	-	gesture	0	0	-	-	-	-	-
+50588244184	aotc	com.goltzkiste.guessaday	2.4.0	observed	arm64-v8a	True	False	-	13835	True	Statistics	True	True	0.0	0.044	-	click	1	11	True	0.0	True	-	-
+50588244184	aotc	com.gpa.calculator.gpa_calculator	1.0.5	observed	arm64-v8a	True	False	-	12994	True	MBA	True	True	0.0	0.00401	-	click	1	1	True	-	-	-	-
+50588244184	aotc	com.graphhopper.maps	3.1.1	unchanged	arm64-v8a	False	False	602	602	True	scroll	True	True	0.0	0.0	-	gesture	0	0	-	-	-	-	-
+50588244184	aotc	com.guozhigq.pilipala	1.0.25	unchanged	arm64-v8a	True	False	-	-	True	热门	True	True	0.0	0.0	-	click	0	0	-	-	-	-	-
+50588244184	aotc	com.illusionman1212.lyricsgrabbr	1.1.1	unchanged	arm64-v8a	False	False	810	810	True	scroll	True	True	0.0	0.0	-	gesture	0	0	-	-	-	-	-
+50588244184	aotc	com.jherkenhoff.qalculate	0.2.3	observed	arm64-v8a	True	False	4323	4323	True	7+8=	True	True	0.00013	0.00384	2204	click	3	1	True	-	-	True	-
+50588244184	aotc	com.kaii.photos	v2.1.4	unchanged	arm64-v8a	False	False	540	540	True	scroll	True	True	0.0	0.0	-	gesture	0	0	-	-	-	-	-
+50588244184	aotc	com.legbehindneck.wudict	3.7.12	observed	arm64-v8a	False	False	652	652	True	LATER	True	True	0.0	0.71526	-	click	0	3	True	-	-	-	-
+50588244184	aotc	com.librecrate.app	0.6.2	driver-error	arm64-v8a	False	False	701	701	True	-	-	-	-	-	-	none	-	-	-	-	-	-	-
+50588244184	aotc	com.likhithpraveenk.sudoku	1.2.0	observed	arm64-v8a	True	False	-	14033	True	New Game	True	True	0.0	0.27923	-	click	24	6	True	0.00403	True	-	-
+50588244184	aotc	com.maelchiotti.localmaterialnotes	2.3.0	unchanged	arm64-v8a	True	False	-	17495	True	Dismiss	True	True	0.0	0.0	3487	click	0	0	-	-	-	-	-
+50588244184	aotc	com.mhdni.euphony	1.0.6	observed	arm64-v8a	True	False	-	17524	True	Settings	True	True	0.00148	0.34176	-	click	4	9	True	-	-	-	-
+50588244184	aotc	com.mv.qtlab	1.0.3	unchanged	arm64-v8a	True	False	-	14199	True	Pause simulation	True	True	0.03145	0.02534	-	canvas	-	-	-	-	-	-	-
+50588244184	aotc	com.nesbox.tic	1.01.00	unchanged	arm64-v8a	True	False	699	699	True	scroll	True	True	0.00324	0.00076	-	gesture	0	0	-	-	-	-	-
+50588244184	aotc	com.nkls.nekovideo	1.13.0	observed	arm64-v8a	False	False	803	803	True	Options	True	True	0.0	0.75242	-	click	5	4	True	0.0	True	-	-
+50588244184	aotc	com.nooto.app	0.3.0	unchanged	arm64-v8a	True	False	813	813	True	scroll	True	True	0.0	0.0	-	gesture	0	0	-	-	-	-	-
+50588244184	aotc	com.nyxkn.meditation	1.5.0	unchanged	arm64-v8a	True	False	-	-	True	BEGIN	True	True	0.0	0.0	-	click	0	0	-	-	-	-	-
+50588244184	aotc	com.om1cael.hidroly	2.4.0-rc.1	crash-log	arm64-v8a	True	False	8751	8751	True	lb, oz	True	True	0.0	0.02512	-	click	0	0	True	-	-	-	-
+50588244184	aotc	com.polonio.duwave	2.1.1	crash-log	arm64-v8a	False	-	755	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-
+50588244184	aotc	com.ragheb.neumorphic_calculator	1.0.3	observed	arm64-v8a	True	False	-	15011	True	scroll	True	True	0.00346	0.01571	3171	gesture	0	0	-	-	-	-	-
+50588244184	aotc	com.resurrect.flac_r	0.6.2	observed	arm64-v8a	True	False	-	13124	True	Get Started	True	True	0.0	0.19638	-	click	3	2	True	0.60738	False	-	-
+50588244184	aotc	com.resurrect.lrc_r	0.3.8	observed	arm64-v8a	True	False	-	13541	True	Get Started	True	True	0.0	0.06163	2835	click	3	2	True	0.67973	False	-	-
+50588244184	aotc	com.safrone.trackexploder	1.1.15	unchanged	arm64-v8a	True	False	925	925	True	scroll	True	True	0.0	0.0	-	gesture	1	0	-	-	-	-	-
+50588244184	aotc	com.sidhant.arrowescape	1.0.15	observed	arm64-v8a	True	False	-	10793	True	Play	True	True	0.0002	0.48102	2851	canvas	-	-	True	0.35315	False	True	-
+50588244184	aotc	com.sidhant.binarypuzzle	1.0.2	observed	arm64-v8a	True	False	9851	9851	True	Play	True	True	0.0	0.499	1957	click	7	6	True	0.0	True	True	True
+50588244184	aotc	com.sidhant.blockblast	1.0.7	observed	arm64-v8a	True	False	9755	9755	True	START GAME	True	True	0.0	0.30859	-	click	6	6	True	0.0	True	True	-
+50588244184	aotc	com.sidhant.blocksort	1.0.1	observed	arm64-v8a	True	False	9756	9756	True	Play	True	True	0.0	0.18029	-	click	4	6	True	0.0	True	True	-
+50588244184	aotc	com.sidhant.bubbleshooter	1.0.1	observed	arm64-v8a	True	False	-	13656	True	START GAME	True	True	0.0	0.3763	-	click	0	6	True	0.0	True	True	-
+50588244184	aotc	com.sidhant.colorbook	1.0.0	unchanged	arm64-v8a	True	False	-	14999	True	scroll	True	True	0.0	0.0	4277	gesture	0	0	-	-	-	-	-
+50588244184	aotc	com.sidhant.colorgram	1.0.5	observed	arm64-v8a	True	False	8979	8979	True	PLAY	True	True	0.0	0.31779	-	click	-	-	True	0.0	True	-	-
+50588244184	aotc	com.sidhant.colorstack	1.0.0	observed	arm64-v8a	True	False	9853	9853	True	Play	True	True	0.0	0.2135	-	click	8	6	True	0.0	True	True	-
+50588244184	aotc	com.sidhant.dailycrossword	1.0.2	observed	arm64-v8a	True	False	8515	8515	True	STATISTICS	True	True	0.0	0.70299	-	click	2	19	True	0.0	True	-	-
+50588244184	aotc	com.sidhant.echotiles	1.0.2	observed	arm64-v8a	True	False	-	10794	True	How to play	True	True	0.0	0.17656	2446	click	1	7	True	0.0	True	-	-
+50588244184	aotc	com.sidhant.einsteinriddle	1.0.4	observed	arm64-v8a	True	False	-	39112	True	Play	True	True	0.04399	0.25382	-	canvas	16	0	True	0.03999	True	True	-
+50588244184	aotc	com.sidhant.findwords	1.0.1	observed	arm64-v8a	True	False	-	11546	True	PLAY	True	True	0.0	0.51713	-	click	19	8	True	0.0	True	True	-
+50588244184	aotc	com.sidhant.flow	1.0.0	observed	arm64-v8a	True	False	-	13486	True	Play	True	True	0.0	0.18817	-	click	7	6	True	0.0	True	True	-
+50588244184	aotc	com.sidhant.goose	1.0.0	observed	arm64-v8a	True	False	6554	6554	True	SKINS	True	True	0.05079	0.88324	-	click	2	5	True	-	-	-	-
+50588244184	aotc	com.sidhant.huesort	1.0.4	observed	arm64-v8a	True	False	-	13070	True	Play	True	True	0.0	0.68808	-	click	1	7	True	0.0	True	True	-
+50588244184	aotc	com.sidhant.huespill	1.0.2	observed	arm64-v8a	True	False	-	14370	True	START GAME	True	True	0.0	0.63753	-	click	4	7	True	0.0	True	True	-
+50588244184	aotc	com.sidhant.jigsaw	1.0.2	observed	arm64-v8a	True	False	-	12192	True	Next	True	True	0.0	0.09662	-	click	0	0	True	0.42942	False	-	-
+50588244184	aotc	com.sidhant.kakuro	1.0.0	observed	arm64-v8a	True	False	-	12913	True	Play	True	True	0.0	0.29933	-	click	9	7	True	0.0	True	-	-
+50588244184	aotc	com.sidhant.learnmath	1.0.5	observed	arm64-v8a	True	False	-	14015	True	Play	True	True	0.0	0.33831	-	click	9	8	True	0.0	True	True	-
+50588244184	aotc	com.sidhant.match3	1.0.18	observed	arm64-v8a	True	False	-	10428	True	Play	True	True	0.0	0.30134	-	click	7	11	True	0.37812	False	True	-
+50588244184	aotc	com.sidhant.matrixpuzzle	1.0.4	observed	arm64-v8a	True	False	-	13483	True	Play	True	True	0.0	0.44759	-	click	19	8	True	0.1804	False	True	-
+50588244184	aotc	com.sidhant.mistycube	1.0.0	observed	arm64-v8a	True	False	-	10488	True	PLAY	True	True	0.00618	0.22053	-	click	-	-	True	0.00598	True	-	-
+50588244184	aotc	com.sidhant.nonogram	1.0.10	observed	arm64-v8a	True	False	9485	9485	True	PLAY	True	True	0.0	0.1517	-	click	11	9	True	0.0	True	True	-
+50588244184	aotc	com.sidhant.oneline	1.0.0	observed	arm64-v8a	True	False	-	13578	True	Play	True	True	0.0	0.19195	-	click	7	6	True	0.0	True	True	-
+50588244184	aotc	com.sidhant.periodictable	1.0.4	observed	arm64-v8a	True	False	-	10852	True	Open navigation menu	True	True	0.0	0.52698	-	click	8	9	True	0.0	True	-	-
+50588244184	aotc	com.sidhant.pipes	1.0.1	observed	arm64-v8a	True	False	-	13275	True	Play	True	True	0.0	0.45667	-	click	5	5	True	0.0	True	True	-
+50588244184	aotc	com.sidhant.puzzle	2.0.8	unchanged	arm64-v8a	True	False	-	11332	True	ALL	True	True	0.0	0.0	2405	click	0	0	-	-	-	-	-
+50588244184	aotc	com.sidhant.queens	1.0.12	observed	arm64-v8a	True	False	8700	8700	True	START GAME	True	True	0.0	0.51931	-	click	7	6	True	0.75119	False	True	-
+50588244184	aotc	com.sidhant.runny	1.0.0	observed	arm64-v8a	True	False	8170	8170	True	TAP TO PLAY	True	True	0.14791	0.37061	-	click	2	7	True	-	-	-	-
+50588244184	aotc	com.sidhant.screwjam	1.0.9	observed	arm64-v8a	True	False	-	10436	True	LEVELS	True	True	0.0	0.68201	-	click	2	6	True	0.0	True	-	-
+50588244184	aotc	com.sidhant.shikaku	1.0.3	observed	arm64-v8a	True	False	9823	9823	True	Play	True	True	0.0	0.17794	-	click	7	6	True	0.8497	False	True	-
+50588244184	aotc	com.sidhant.slitherlink	1.0.0	observed	arm64-v8a	True	False	-	13548	True	Play	True	True	0.0	0.194	-	click	7	6	True	0.0	True	True	-
+50588244184	aotc	com.sidhant.tents	1.0.5	observed	arm64-v8a	True	False	8624	8624	True	Play	True	True	0.0	0.17594	-	click	10	5	True	0.0	True	True	-
+50588244184	aotc	com.sidhant.triplematch	1.0.0	observed	arm64-v8a	True	False	-	14465	True	START GAME	True	True	0.0	0.26193	-	click	1	3	True	0.0	True	True	-
+50588244184	aotc	com.sidhant.watersort	1.0.26	unchanged	arm64-v8a	True	False	-	10677	True	Dismiss	True	True	0.0	0.0	-	click	0	0	-	-	-	-	-
+50588244184	aotc	com.skj.money.swield.expense.tracker.foss	1.0.2	observed	arm64-v8a	True	False	-	12169	True	Continue	True	True	0.0	0.06725	-	click	9	3	True	-	-	-	-
+50588244184	aotc	com.takasu.motivational_app.direct	2.0.11	observed	arm64-v8a	True	False	-	13323	True	More	True	True	0.0	0.01354	-	click	3	0	True	-	-	-	-
+50588244184	aotc	com.thomas.pedot.gitlalchemy	1.10.1	unchanged	arm64-v8a	True	False	762	762	True	scroll	True	True	0.0	0.0	-	gesture	0	0	-	-	-	-	-
+50588244184	aotc	com.tracker.momentum	1.0.1	observed	arm64-v8a	True	False	-	14194	True	Planned Tab 2 of 3	True	True	0.0	0.00708	-	click	1	1	True	0.0	True	-	-
+50588244184	aotc	com.trebuchetdynamics.fractal.forge	1.1.135	unchanged	arm64-v8a	True	False	-	-	True	Settings	True	True	0.0	0.0	-	click	0	0	-	-	-	-	-
+50588244184	aotc	com.treig.peace_break	1.0.0	observed	arm64-v8a	True	False	-	14305	True	START	True	True	0.00232	0.15102	-	click	2	0	True	-	-	-	-
+50588244184	aotc	com.vagujhelyigergely.calculatorm3	1.8.2	observed	arm64-v8a	False	False	1330	1330	True	History	True	True	0.0	0.87216	-	click	3	41	True	0.0	True	-	-
+50588244184	aotc	com.vaishnavmandlik.librestatus	1.0.1	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-
+50588244184	aotc	com.verdettoqr.scanner	1.2.9	observed	arm64-v8a	True	False	809	809	True	History	True	True	0.0	0.99152	-	click	10	4	True	0.0	True	-	-
+50588244184	aotc	com.vicolo.chrono	0.6.0	unchanged	arm64-v8a	True	False	-	-	True	View Settings	True	True	0.0	0.0	-	click	0	0	-	-	-	-	-
+50588244184	aotc	com.wordpress.brunoloff.meditationtimer	1.0.5	observed	arm64-v8a	True	False	-	13456	True	Settings	True	True	0.0	0.15423	-	click	6	9	True	-	-	-	-
+50588244184	aotc	com.wuxialearn.wuxialearn	1.4.7	observed	arm64-v8a	True	False	8341	8341	True	No	True	True	0.0	0.99712	-	click	18	3	True	0.99712	False	-	-
+50588244184	aotc	com.xs.fm	6.8.6.32	crash-log	arm64-v8a	True	-	2400	2400	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-
+50588244184	aotc	com.zaifears.locreminder	2.2.0	observed	arm64-v8a	True	False	-	10513	True	miles	True	True	0.0	0.0125	-	click	0	0	True	-	-	-	-
+50588244184	aotc	de.happybuers.rechenzettel	0.1.91	unchanged	arm64-v8a	True	False	-	16693	True	Start	True	True	0.0	0.0	-	click	0	0	-	-	-	-	-
+50588244184	aotc	de.hbch.traewelling	2.30.1	observed	arm64-v8a	False	False	750	750	True	Information	True	True	0.0	0.97284	-	click	4	3	True	0.0	True	-	-
+50588244184	aotc	de.monocles.translator	1.5	observed	arm64-v8a	False	False	317	317	True	English	True	True	0.0	0.05088	-	click	2	6	True	0.0	True	-	-
+50588244184	aotc	de.nucleus.foss_warn	1.1.1	unchanged	arm64-v8a	True	False	-	15112	True	scroll	True	True	0.0	0.0	-	gesture	0	0	-	-	-	-	-
+50588244184	aotc	de.radiozeit.freiesradio.fdroid	1.0.4	unchanged	arm64-v8a	True	False	-	-	True	Let’s start	True	True	0.0	0.0	-	click	0	0	-	-	-	-	-
+50588244184	aotc	de.tnmgl.ntodotxt	0.21.1	observed	arm64-v8a	True	False	-	10290	True	Next page	True	True	0.0	0.10818	-	click	3	1	True	-	-	-	-
+50588244184	aotc	de.uwrplan.app	1.8.0	left-app	arm64-v8a	True	False	-	10517	True	Privacy policy	True	True	0.0	0.18772	-	click	-	-	-	-	-	-	-
+50588244184	aotc	dev.encgallery	4.1	no-screenshot	arm64-v8a	False	False	887	887	True	Next	True	True	-	-	-	click	-	-	-	-	-	-	-
+50588244184	aotc	dev.henriquecouto.calsync	1.11.1	unchanged	arm64-v8a	True	False	-	12309	True	scroll	True	True	0.0	0.0	-	gesture	0	0	-	-	-	-	-
+50588244184	aotc	dev.librenotes.app	1.7.5	observed	arm64-v8a	True	False	8582	8582	True	scroll	True	True	0.0	0.64437	-	gesture	-	-	-	-	-	-	-
+50588244184	aotc	dev.obfusk.sokobang	0.2.5	crash-log	arm64-v8a	True	False	692	692	True	-	-	-	-	-	-	none	-	-	-	-	-	-	-
+50588244184	aotc	dev.serge.textlog	0.8.0	observed	arm64-v8a	True	False	-	13490	True	search	True	True	0.0	0.28104	-	click	3	7	True	0.03205	False	-	-
+50588244184	aotc	eu.artectrex.bunny	6.0	observed	arm64-v8a	False	False	484	484	True	More options	True	True	0.0	0.03967	-	click	1	4	True	0.0	True	-	-
+50588244184	aotc	fr.rvier.planetxt	2.5.0	unchanged	arm64-v8a	True	False	-	14215	True	Dismiss	True	True	0.0	0.0	-	click	0	0	-	-	-	-	-
+50588244184	aotc	futuristicgoo.emotic	0.1.11	unchanged	arm64-v8a	True	False	-	-	True	sad	True	True	0.0	0.0	-	click	0	0	-	-	-	-	-
+50588244184	aotc	gov.anzong.androidnga	5.0.2	launch	arm64-v8a	False	-	856	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-
+50588244184	aotc	hisapkitap.com	1.0.2	observed	arm64-v8a	True	False	-	14964	True	scroll	True	True	0.01431	0.23949	-	gesture	2	2	-	-	-	-	-
+50588244184	aotc	io.ahxxm.ic	9.0	unchanged	arm64-v8a	False	False	574	574	True	scroll	True	True	0.0	0.0	597	gesture	0	0	-	-	-	-	-
+50588244184	aotc	io.codeberg.allibragi.whatiwatch	0.1.4	observed	arm64-v8a	True	False	-	14498	True	Open navigation menu	True	True	0.0	0.43034	-	click	10	4	True	0.0	True	-	-
+50588244184	aotc	io.github.Prestgg.oxu	1.1.1	observed	arm64-v8a	False	False	500	500	True	French	True	True	0.0	0.06601	-	click	0	0	True	-	-	-	-
+50588244184	aotc	io.github.RealEarthling.epoch	1.8.0	observed	arm64-v8a	True	False	9853	9853	True	Technical Tab 2 of 4	True	True	0.00053	0.35844	-	click	7	7	True	-	-	-	-
+50588244184	aotc	io.github.alunoadsnoite.focusfeed	1.0.5	observed	arm64-v8a	True	False	-	12506	True	Histórico Guia 2 de 3	True	True	0.0	0.10467	-	click	10	10	True	-	-	-	-
+50588244184	aotc	io.github.freewatermark.mobileapp	1.1.4	unchanged	arm64-v8a	True	False	-	-	True	scroll	True	True	0.0	0.0	-	gesture	0	0	-	-	-	-	-
+50588244184	aotc	io.github.gurov.brevier	0.29.1	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-
+50588244184	aotc	io.github.janekbt.Meditate	26.11.1	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-
+50588244184	aotc	io.github.kkoshin.muse	0.2.1	observed	arm64-v8a	True	False	583	583	True	settings	True	True	0.0	0.05473	-	click	16	4	True	0.0	True	-	-
+50588244184	aotc	io.github.mgdx.rouelibre	1.6.1	observed	arm64-v8a	False	False	456	456	True	Skip	True	True	0.0	0.22444	552	click	4	4	True	-	-	-	-
+50588244184	aotc	io.github.micw.openphotoframe	1.12.1	unchanged	arm64-v8a	True	False	-	-	True	No photos found Tap center of screen to open settings	True	True	0.0	0.0	-	click	0	0	-	-	-	-	-
+50588244184	aotc	io.github.originalrecipe1.unfurlit	1.5.0	observed	arm64-v8a	False	False	546	546	True	Open history	True	True	0.0	0.10795	-	click	3	9	True	0.0	True	-	-
+50588244184	aotc	io.github.pastthepixels.freepaint	1.2.0	observed	arm64-v8a	False	False	756	756	True	draw	True	True	0.0	0.00236	-	gesture	0	0	-	-	-	-	-
+50588244184	aotc	io.github.sak.read.it.later	0.1.104	unchanged	arm64-v8a	True	False	572	572	True	scroll	True	True	0.0	0.0	-	gesture	1	0	-	-	-	-	-
+50588244184	aotc	io.github.tiefseetauchner.tiefprompt	1.4.0	unchanged	arm64-v8a	True	False	-	13565	True	What's New	True	True	0.0	0.0	-	click	0	0	-	-	-	-	-
+50588244184	aotc	io.github.vendelin8.elements	1.0.0	unchanged	arm64-v8a	True	False	-	-	True	scroll	True	True	0.0	0.0	-	gesture	0	0	-	-	-	-	-
+50588244184	aotc	io.gitlab.carsten_scholtes.parti	1.0.0	unchanged	arm64-v8a	True	False	-	-	True	1	True	True	0.0	0.0	-	click	0	0	-	-	-	-	-
+50588244184	aotc	io.gitlab.derjosef.jigsaw	1.3.0	lost-focus	arm64-v8a	True	-	-	25720	True	-	-	-	-	-	-	none	-	-	-	-	-	-	-
+50588244184	aotc	io.gitlab.libre_librivox_listener	3.3.0	observed	arm64-v8a	True	False	-	15691	True	Library Tab 3 of 3	True	True	0.0	0.12338	-	click	3	2	True	-	-	-	-
+50588244184	aotc	io.loopstring.readme	1.1.1	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-
+50588244184	aotc	it.pviotti.readeck	0.3.4	unchanged	arm64-v8a	True	False	-	13418	True	scroll	True	True	0.0	0.0	-	gesture	0	0	-	-	-	-	-
+50588244184	aotc	net.drawpile	2.3.1	unchanged	arm64-v8a	True	False	1864	1864	True	scroll	True	True	0.0	0.0	616	gesture	0	0	-	-	-	-	-
+50588244184	aotc	net.retiolus.exhale	0.3.1	unchanged	arm64-v8a	True	False	-	-	True	Health Tab 2 of 3	True	True	0.0	0.0	-	click	0	0	-	-	-	-	-
+50588244184	aotc	net.retiolus.ganxet	0.1.2	observed	arm64-v8a	True	False	-	14113	True	Start	True	True	0.0	0.65025	-	click	5	14	True	0.23845	False	-	-
+50588244184	aotc	net.sourceforge.kid3	3.10.2	launch	arm64-v8a	True	-	1121	1121	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-
+50588244184	aotc	net.timelegend.chaka.viewer.app	1.27.1a.29	launch	arm64-v8a	False	-	1320	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-
+50588244184	aotc	org.c3lingo.audio	1.1.0	unchanged	arm64-v8a	False	False	746	746	True	scroll	True	True	0.0	0.0	-	gesture	0	0	-	-	-	-	-
+50588244184	aotc	org.dianqk.ruslin	0.1.2-beta.3	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-
+50588244184	aotc	org.eu.mumulhl.ciyue	2.4.0	unchanged	arm64-v8a	True	False	-	-	True	Word Book Tab 3 of 4	True	True	0.0	0.0	-	click	0	0	-	-	-	-	-
+50588244184	aotc	org.mindshub.insigno	1.4.5	lost-focus	arm64-v8a	True	-	-	15308	True	-	-	-	-	-	-	none	-	-	-	-	-	-	-
+50588244184	aotc	org.mlm.renamite	0.3.16	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-
+50588244184	aotc	org.mlm.yadaw	0.11.6	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-
+50588244184	aotc	org.moire.opensudoku	5.0.4	observed	arm64-v8a	False	False	995	995	True	OK	True	True	0.0	0.51661	-	click	10	6	True	-	-	-	-
+50588244184	aotc	org.opensgolf.game	0.9.19	crash-log	arm64-v8a	True	-	1010	1010	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-
+50588244184	aotc	org.pichove.scorecounter	1.2.1	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-
+50588244184	aotc	org.pinpoint	1.1.1	observed	arm64-v8a	True	False	-	16839	True	Open the navigation drawer	True	True	0.0	0.98951	-	click	7	8	True	0.0	True	-	-
+50588244184	aotc	org.proninyaroslav.blink_comparison	1.2.1	unchanged	arm64-v8a	True	False	-	-	True	scroll	True	True	0.0	0.0	-	gesture	0	0	-	-	-	-	-
+50588244184	aotc	org.proninyaroslav.libretrack	1.7.0	unchanged	arm64-v8a	True	False	-	-	True	Settings	True	True	0.0	0.0	-	click	0	0	-	-	-	-	-
+50588244184	aotc	org.scrib.transcriber	0.38	observed	arm64-v8a	False	False	757	757	True	About	True	True	0.0	0.42455	-	click	7	10	True	0.0	True	-	-
+50588244184	aotc	org.stridetasks.stride	0.0.1	unchanged	arm64-v8a	True	False	-	-	True	Open navigation menu	True	True	0.0	0.0	-	click	0	0	-	-	-	-	-
+50588244184	aotc	pro.kwiatek.tune_tangler	1.7.5	observed	arm64-v8a	True	False	-	16311	True	Show menu	True	True	0.0	0.15776	3785	click	10	41	True	0.0	True	-	-
+50588244184	aotc	red.pictionary_generator	1.1.8	observed	arm64-v8a	True	False	-	14270	True	Easy	True	True	0.0	0.03509	-	click	2	0	True	-	-	-	-
+50588244184	aotc	ru.lksh.beret	2.0.0	unchanged	arm64-v8a	True	False	-	-	True	scroll	True	True	0.0	0.0	-	gesture	0	0	-	-	-	-	-
+50588244184	aotc	seamain.org.typhoonEye	1.3.4	observed	arm64-v8a	True	False	2158	2158	True	Settings	True	True	0.0	0.08913	-	click	19	5	True	0.0	True	-	-
+50588244184	aotc	sh.fieldsmith.app	0.19.0	unchanged	arm64-v8a	True	False	598	598	True	scroll	True	True	0.0	0.0	-	gesture	0	0	-	-	-	-	-
+50588244184	aotc	space.avinal.nikki	1.5.2	observed	arm64-v8a	True	False	462	462	True	next	True	True	0.0	0.04704	-	click	13	4	True	0.0	True	-	-
+50588244184	aotc	studio.coldstream.artificial_koi	1.2.0	observed	arm64-v8a	True	False	-	14157	True	Settings	True	True	0.0	0.90109	-	click	19	8	True	0.0	True	-	-
+50588244184	aotc	studio.germaz.lorien	0.7.5	observed	arm64-v8a	True	False	16254	16254	True	scroll	True	True	0.0	0.0206	-	gesture	0	0	-	-	-	-	-
+50588244184	aotc	tech.brianrayburn.csv_editor	1.0.0	observed	arm64-v8a	True	False	-	12599	True	Create New CSV	True	True	0.0	0.17535	-	click	12	4	True	-	-	-	-
+50589050647	aotc	tv.danmaku.bili	9.24.0	observed	arm64-v8a	True	False	2649	2649	True	Guest Mode Privacy Policy	True	True	0.0	0.76559	-	click	0	3	True	0.0	True	-	-
+50588244184	aotc	universe.constellation.orion.viewer	0.97.8	observed	arm64-v8a	False	False	1037	1037	True	NOT NOW	True	True	0.0	0.99999	870	click	10	2	True	-	-	-	-

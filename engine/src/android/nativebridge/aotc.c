@@ -1,10 +1,4 @@
-/* libaotc.so -- AOTC (ScarletNX official engine) behind Android's NativeBridgeItf.
- * Startup and the JIT cache use ONLY the official android_native_start():
- * set XDG_DATA_HOME to an app-writable folder; the official function derives
- * $XDG_DATA_HOME/scarletnx/cache/android-jit, creates it and calls bridge_init.
- * No engine logic is reimplemented here.  The JNI dispatch tables are built by
- * the official bridge_jni_bootstrap() (official make_tables()) in jni.c.
- */
+/* Android NativeBridge v3. ART owns JNI_OnLoad and supplies the class loader. */
 #include <dlfcn.h>
 #include <jni.h>
 #include <pthread.h>
@@ -40,7 +34,6 @@ static _Thread_local char g_error[1024];
  * transient failure (e.g. the cache dir not being ready yet). */
 static pthread_mutex_t g_start_lock = PTHREAD_MUTEX_INITIALIZER;
 static _Atomic bool g_started;
-static const char* g_libdir;
 static void seterr(const char* fmt, ...) {
     va_list ap; va_start(ap, fmt);
     vsnprintf(g_error, sizeof g_error, fmt, ap);
@@ -67,13 +60,13 @@ static void mkdir_p(const char* path) {
 }
 
 /* Do not put compiled code in a shared writable directory. */
-static bool pick_cache_dir(void) {
-    const char* candidates[] = {getenv("AOTC_CACHE"), g_libdir, getenv("TMPDIR")};
+static bool pick_cache_dir(const char* private_dir) {
+    const char* candidates[] = {getenv("AOTC_CACHE"), private_dir, getenv("TMPDIR")};
     for (unsigned i = 0; i < sizeof candidates / sizeof candidates[0]; ++i) {
         const char* path = candidates[i];
         if (!path || path[0] != '/' || strlen(path) >= sizeof g_cache_dir) continue;
-        mkdir_p(path);
         struct stat st;
+        if (lstat(path, &st)) mkdir_p(path);
         if (lstat(path, &st) || !S_ISDIR(st.st_mode) || st.st_uid != geteuid() ||
             (st.st_mode & S_IWOTH) || access(path, W_OK | X_OK)) continue;
         strcpy(g_cache_dir, path);
@@ -103,11 +96,7 @@ bool aotc_ensure_jni(JavaVM* vm, JNIEnv* env) {
 }
 static void start_engine(void) {
     char err[1024];
-    setenv("XDG_DATA_HOME", g_cache_dir, 1);
-    /* TMPDIR is set per-process in nb_initialize() before this runs. */
-    idiag("ENGINE", "start g_libdir=%s XDG_DATA_HOME=%s TMPDIR=%s",
-          g_libdir ? g_libdir : "(null)", g_cache_dir, getenv("TMPDIR"));
-    if (!android_native_start(g_libdir, err, sizeof err)) {
+    if (!android_native_start_cached(NULL, g_cache_dir, err, sizeof err)) {
         seterr("AOTC android_native_start: %s", err);
         idiag("ENGINE", "START_FAIL %s", err);
         return;
@@ -136,15 +125,13 @@ static bool nb_initialize(const struct NativeBridgeRuntimeCallbacks* cbs,
         pthread_mutex_unlock(&g_start_lock);
         return true;
     }
-    g_libdir = private_dir && *private_dir ? private_dir : NULL;
-    if (!pick_cache_dir() || setenv("TMPDIR", g_cache_dir, 1)) {
+    g_error[0] = 0;
+    if (!pick_cache_dir(private_dir)) {
         seterr("no writable, process-owned code cache");
-        g_libdir = NULL;
         pthread_mutex_unlock(&g_start_lock);
         return false;
     }
     start_engine();
-    g_libdir = NULL; /* ART owns private_dir only during initialize. */
     pthread_mutex_unlock(&g_start_lock);
     if (!g_started && !*g_error) seterr("AOTC failed to start");
     idiag("INIT", "result=%d err=%s", g_started ? 1 : 0, g_error);
@@ -160,22 +147,7 @@ static void* nb_load_library(const char* path, int flag) {
     GuestLibrary* lib = linker_load_app(path, err, sizeof err);
     if (!lib) { seterr("dlopen failed: %s", err); idiag("LOAD", "FAIL %s %s", err, path); return NULL; }
     idiag("LOAD", "OK %s", path);
-    /* Do NOT call JNI_OnLoad here.  AOSP's JavaVMExt::LoadNativeLibrary calls it
-     * itself, right after loadLibrary() returns, and wraps that call in
-     *   self->SetClassLoaderOverride(class_loader);   // the app's loader
-     *   jni_on_load(&vm, nullptr);                     // via getTrampoline
-     *   self->SetClassLoaderOverride(old);
-     * That override is exactly what makes JNI FindClass inside JNI_OnLoad find
-     * the app's own classes (e.g. com.dragon.read...).  Calling JNI_OnLoad from
-     * this loadLibrary callback instead runs it with no class-loader override:
-     * FindClass falls back to the system loader, fails, official jni.c throws
-     * ClassNotFoundException, the guest leaves it pending, and the next JNI
-     * call aborts in art::Thread::AssertNoPendingException.  So we only load the
-     * library here; ART invokes JNI_OnLoad in the correct context via the
-     * trampoline returned by nb_get_trampoline() below.
-     * (The official desktop path native_load() calls JNI_OnLoad itself only
-     * because there ART's LoadNativeLibrary is not involved.)
-     * Initialize guest JNI tables from ART's arguments in the trampoline. */
+    /* ART invokes JNI_OnLoad with the right class loader via nb_get_trampoline. */
     return lib;
 }
 static void* nb_get_trampoline(void* handle, const char* name,

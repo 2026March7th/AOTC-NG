@@ -109,6 +109,9 @@ static Entry entries[] = {
     {"ANativeActivity_finish", ACTIVITY}, {"ANativeActivity_setWindowFlags", ACTIVITY},
     {"ANativeActivity_setWindowFormat", ACTIVITY}, {"ANativeActivity_hideSoftInput", ACTIVITY},
     {"ANativeActivity_showSoftInput", ACTIVITY},
+    {"AndroidBitmap_getInfo", ENV}, {"AndroidBitmap_lockPixels", ENV},
+    {"AndroidBitmap_unlockPixels", ENV}, {"AndroidBitmap_getHardwareBuffer", ENV},
+    {"AndroidBitmap_getDataSpace", ENV},
     {"AAssetManager_fromJava", ENV}, {"ANativeWindow_fromSurface", ENV},
     N(AAssetManager_open), N(AAssetManager_openDir), N(AAssetDir_close), N(AAssetDir_getNextFileName),
     N(AAssetDir_rewind), N(AAsset_close), N(AAsset_getBuffer), N(AAsset_getLength), N(AAsset_getLength64),
@@ -131,6 +134,9 @@ static Entry entries[] = {
     N(AMotionEvent_getHistoricalEventTime), N(AMotionEvent_getToolType), N(AMotionEvent_getButtonState),
     F(AMotionEvent_getX), F(AMotionEvent_getY), F(AMotionEvent_getRawX), F(AMotionEvent_getRawY),
     F(AMotionEvent_getPressure), F(AMotionEvent_getOrientation), F(AMotionEvent_getSize), F(AMotionEvent_getAxisValue),
+    F(AMotionEvent_getTouchMajor), F(AMotionEvent_getTouchMinor),
+    F(AMotionEvent_getHistoricalTouchMajor), F(AMotionEvent_getHistoricalTouchMinor),
+    F(AMotionEvent_getHistoricalOrientation), F(AMotionEvent_getHistoricalSize), F(AMotionEvent_getHistoricalAxisValue),
     F(AMotionEvent_getHistoricalX), F(AMotionEvent_getHistoricalY), F(AMotionEvent_getHistoricalPressure),
     N(ANativeWindow_acquire), N(ANativeWindow_release), N(ANativeWindow_getWidth), N(ANativeWindow_getHeight),
     N(ANativeWindow_getFormat), N(ANativeWindow_setBuffersTransform), N(ANativeWindow_setBuffersDataSpace),
@@ -148,9 +154,12 @@ static Entry entries[] = {
 
 static void initialize_entries(void) {
     void* android = dlopen("libandroid.so", RTLD_NOW | RTLD_LOCAL);
+    void* bitmap = dlopen("libjnigraphics.so", RTLD_NOW | RTLD_LOCAL);
     void* midi = dlopen("libamidi.so", RTLD_NOW | RTLD_LOCAL);
     for (size_t i = 0; i < sizeof entries / sizeof *entries; ++i) {
-        void* lib = !strncmp(entries[i].name, "AMidi", 5) ? midi : android;
+        const char* name = entries[i].name;
+        void* lib = !strncmp(name, "AndroidBitmap_", 14) ? bitmap :
+                    !strncmp(name, "AMidi", 5) ? midi : android;
         if (lib) entries[i].fn = dlsym(lib, entries[i].name);
     }
 }

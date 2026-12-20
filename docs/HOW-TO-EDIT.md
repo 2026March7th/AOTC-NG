@@ -15,7 +15,11 @@
 | 文件或计时器行为不符 | `bridge/hle_posix.c`、`hle_libc.c` | 检查 open 标志、文件长度、线程错误码和 Android API 级别 |
 | 首次执行慢或跳到未编译地址 | `bridge/bridge.c`、`fault.c` | 检查可执行区间、首次编译、分发表命中和信号日志 |
 
-`hle.c` 中的 `system_libraries` 决定哪些裸库名由桥处理。更改时同步 `prebuilt/guest/system_libraries.txt`。直接执行的 ARM64 `svc` 仍返回 `-ENOSYS`。部分缺失接口会返回零，应用可能继续运行但结果错误。
+`hle.c` 中的 `system_libraries` 决定哪些裸库名由桥处理。更改时同步 `prebuilt/guest/system_libraries.txt`。ARM64 的 `svc` 按 x8 和 x0–x5 调用客体内核，未支持的调用返回原始 `-ENOSYS`。部分缺失接口会返回零，应用可能继续运行但结果错误。
+
+`scripts/recompiler.patch` 仅应用于固定版本的 ScarletNX 构建副本。Android x86-64 进程中的翻译模块共享一块代码区。桥只发布描述表中实际存在的入口，用 `.x64.objs` 缓存可重定位对象。首次运行仍需按需编译。共享区无法装入对象时，尝试单独链接并加载模块，两种缓存格式分开处理。
+
+虚拟机生成的代码按 4 KiB 页编译。整个区间取消执行权限时，桥先撤销入口。恢复执行权限后，桥比较该单元的原始字节，仅重新发布未变更的单元。部分重映射会撤销相交的单元。旧机器码保留给正在执行的线程，因此反复重写代码仍可能增加内存占用。
 
 `scripts/graphics_api.py` 利用 NDK 头文件生成 `gfx_abi.inc`。新增图形接口时核对参数和返回值类型，尤其是函数指针、回调、可变参数和跨栈参数。不得把宿主函数地址当作 ARM64 入口返回。
 

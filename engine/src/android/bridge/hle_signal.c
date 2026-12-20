@@ -31,6 +31,7 @@
 #endif
 #if defined(__linux__)
 #include <sys/syscall.h>
+#include <poll.h>
 #elif defined(__FreeBSD__)
 #include <sys/thr.h>
 #endif
@@ -515,6 +516,23 @@ static void g_pthread_sigmask(CPU* c, void* data) {
     (void)data;
     X(0) = (uint64_t)-call6(c, 135, X(0), X(1), X(2), 8);
 }
+#ifdef __ANDROID__
+/* ppoll waits on host fds, but its temporary mask concerns guest signals.
+   Passing it to the host could block the bridge's own wakeup signal. */
+static void g_ppoll(CPU* c, void* data) {
+    (void)data;
+    uint64_t original;
+    uint64_t mask = X(3);
+    if (mask) {
+        int64_t rc = call6(c, 135, SIG_SETMASK, mask, (uintptr_t)&original, 8);
+        if (rc) { result(c, rc); return; }
+    }
+    int ready = ppoll(PTR(0), (nfds_t)X(1), PTR(2), NULL);
+    int error = errno;
+    if (mask) call6(c, 135, SIG_SETMASK, (uintptr_t)&original, 0, 8);
+    result(c, ready < 0 ? -error : ready);
+}
+#endif
 static void g_sigpending(CPU* c, void* data) {
     (void)data;
     result(c, call6(c, 136, X(0), 8, 0, 0));
@@ -629,6 +647,9 @@ const HleSymbol hle_signal[] = {
     {"sigprocmask64", g_sigprocmask, NULL},
     {"pthread_sigmask", g_pthread_sigmask, NULL},
     {"pthread_sigmask64", g_pthread_sigmask, NULL},
+#ifdef __ANDROID__
+    {"ppoll", g_ppoll, NULL}, {"ppoll64", g_ppoll, NULL},
+#endif
     {"sigpending", g_sigpending, NULL},
     {"sigpending64", g_sigpending, NULL},
     {"sigsuspend", g_sigsuspend, NULL},

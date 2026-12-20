@@ -78,6 +78,8 @@
 #include <sys/eventfd.h>
 #ifdef __ANDROID__
 #include <sys/timerfd.h>
+#include <mntent.h>
+#include <sys/syscall.h>
 #endif
 #include <sys/inotify.h>
 #include <sys/signalfd.h>
@@ -370,6 +372,14 @@ static void g_fdopen(CPU* c, void* data) {
     char mode[16];
     X(0) = (uint64_t)(uintptr_t)fdopen((int)X(0), file_mode(STR(1), mode));
 }
+#ifdef __ANDROID__
+/* Bionic only exports renameat2 from API 30. Use the host number with the
+   Linux arguments on older bionic versions too. */
+static void g_renameat2(CPU* c, void* data) {
+    (void)data;
+    X(0) = wide_int(syscall(SYS_renameat2, (int)X(0), STR(1), (int)X(2), STR(3), (unsigned)X(4)));
+}
+#endif
 static void g_rename(CPU* c, void* data) {
     (void)data;
 #ifdef _WIN32
@@ -1283,6 +1293,11 @@ static void* host_mmap(void* hint, size_t size, int prot, int flags, int fd, uin
 static int host_access(int prot) {
     return (prot & 1 ? HOST_READ : 0) | (prot & 2 ? HOST_READ | HOST_WRITE : 0);
 }
+/* Linux applies mapping changes to whole pages, even for a short final page. */
+static void mapping_changed(CPU* c, uint64_t address, uint64_t size, bool executable, bool protect) {
+    if (address < c->code_lo || address >= c->code_hi || size > c->code_hi - address) return;
+    bridge_remap_code(address, (size + 4095) & ~(uint64_t)4095, executable, protect);
+}
 static void g_mmap(CPU* c, void* data) {
     (void)data;
     int prot = (int)X(2), flags = (int)X(3);
@@ -1313,7 +1328,7 @@ static void g_mmap(CPU* c, void* data) {
     /* mmap does not extend files. In particular MAP_PRIVATE must leave the
        backing file intact. Callers needing more space must allocate it first. */
     void* r = host_mmap(hint, X(1), host_prot, flags, (int)X(4), X(5));
-    if (r != map_failed() && (prot & L_PROT_EXEC)) bridge_add_code((uint64_t)(uintptr_t)r, X(1) & ~(uint64_t)3);
+    if (r != map_failed()) mapping_changed(c, (uintptr_t)r, X(1), (prot & L_PROT_EXEC) != 0, false);
     /* a private anonymous mapping is recorded for MADV_DONTNEED (host.h), any other forgotten over its range */
     if (r != map_failed()) {
         if ((flags & L_MAP_ANONYMOUS) && !(flags & L_MAP_SHARED))
@@ -1328,7 +1343,7 @@ static void g_mprotect(CPU* c, void* data) {
     int prot = (int)X(2);
     int access = (prot & 1 || prot & L_PROT_EXEC ? HOST_READ : 0) | (prot & 2 ? HOST_READ | HOST_WRITE : 0);
     if (!plat_mem_protect(PTR(0), X(1), (unsigned)access)) {
-        if (prot & L_PROT_EXEC) bridge_add_code(X(0), X(1) & ~(uint64_t)3);
+        mapping_changed(c, X(0), X(1), (prot & L_PROT_EXEC) != 0, true);
         host_anon_protect(X(0), X(1), access);
         X(0) = 0;
     } else {
@@ -1337,13 +1352,17 @@ static void g_mprotect(CPU* c, void* data) {
 }
 static void g_munmap(CPU* c, void* data) {
     (void)data;
-    host_anon_unmap(X(0), X(1));
+    uint64_t address = X(0);
 #ifdef _WIN32
     if (win_munmap(PTR(0), X(1))) fail_errno(c, GNU_EINVAL);
     else X(0) = 0;
 #else
     X(0) = wide_int(munmap(PTR(0), X(1)));
 #endif
+    if (!X(0)) {
+        mapping_changed(c, address, X(1), false, false);
+        host_anon_unmap(address, X(1));
+    }
 }
 /* msync: Linux's MS_ASYNC 1, MS_INVALIDATE 2, MS_SYNC 4 */
 static void g_msync(CPU* c, void* data) {
@@ -2528,17 +2547,19 @@ const HleSymbol hle_posix[] = {
     {"environ", NULL, &g_posix.environment},
     FILE_CALLS(FILE_CALL_ENTRY)
     A(__fread_chk, g_fread_chk), A(__fwrite_chk, g_fwrite_chk), A(__fgets_chk, g_fgets_chk), A(mkdtemp, g_mkdtemp), A(getdelim, g_getdelim), A(getline, g_getline),
-    A(fopen, g_fopen), A(fdopen, g_fdopen), A(rename, g_rename), A(setvbuf, g_setvbuf), P(tmpfile), P(remove),
+    A(fopen, g_fopen), A(fopen64, g_fopen), A(fdopen, g_fdopen), A(rename, g_rename), A(setvbuf, g_setvbuf), P(tmpfile), P(remove),
     A(tmpnam, refused), A(putchar, g_putchar), A(puts, g_puts), A(perror, g_perror), A(popen, g_popen),
     A(open, g_open), A(__open_2, g_open_2), A(fcntl, g_fcntl), A(ioctl, g_ioctl),
     A(open64, g_open), A(openat, g_openat), A(__openat_2, g_openat_2), A(creat, g_creat), A(pwrite, g_pwrite),
     A(pwrite64, g_pwrite), A(pipe2, g_pipe2), A(umask, g_umask_set), A(faccessat, g_faccessat),
     A(unlinkat, g_unlinkat), A(getpriority, g_getpriority), A(mkstemp, g_mkstemp), ABSENT_ENTRY(setsid),
 #if defined(__linux__)
-    A(eventfd, g_eventfd),
+    A(eventfd, g_eventfd), P(eventfd_read), P(eventfd_write), P(mlock), P(munlock),
 #ifdef __ANDROID__
     /* CLOCK_*, TFD_* and struct itimerspec match between the LP64 ABIs. */
-    P(timerfd_create), P(timerfd_settime), P(timerfd_gettime), P(mkdirat), P(renameat), P(fdopendir),
+    P(statvfs), P(fstatvfs), P(timerfd_create), P(timerfd_settime), P(timerfd_gettime), P(mkdirat), P(renameat), P(fdopendir),
+    P(__sched_cpucount), P(getprogname), P(mkostemp), A(renameat2, g_renameat2),
+    P(setmntent), P(getmntent), P(endmntent),
     P(rewinddir), P(seekdir), P(telldir),
     P(posix_openpt), P(grantpt), P(unlockpt), P(ptsname), P(ptsname_r),
     /* Both ABIs use 64-bit off_t. A missing preallocation call must not
@@ -2570,7 +2591,7 @@ const HleSymbol hle_posix[] = {
     A(access, g_access_proc), P(fchmod), P(flock), P(fsync), P(ftruncate), P(lseek), P(mkdir), P(pipe), P(pread), P(read),
     A(readlink, g_readlink_proc), P(realpath), P(truncate), P(utime), P(write), P(getcwd), P(dirfd),
 #if defined(__linux__)
-    P(statfs), P(lseek64), P(readdir), P(posix_fallocate),
+    P(statfs), P(fstatfs), PH(statfs64, statfs), PH(fstatfs64, fstatfs), P(lseek64), P(readdir), P(posix_fallocate),
 #else
     A(statfs, g_statfs), PH(lseek64, lseek), A(readdir, g_readdir),
 #endif
@@ -2617,7 +2638,7 @@ const HleSymbol hle_posix[] = {
     A(setenv, g_setenv), A(openlog, nothing), A(closelog, nothing),
 #else
     P(gmtime), P(gmtime_r), P(localtime), P(localtime_r), P(mktime), P(strftime), PH(strftime_l, strftime), P(alarm),
-    P(setenv), P(openlog), P(closelog),
+    P(setenv), P(putenv), P(unsetenv), P(openlog), P(closelog),
 #endif
     K(getpid, 172), K(getppid, 173), K(gettid, 178), K(getuid, 174), K(geteuid, 175), K(getgid, 176),
     K(getegid, 177), K(getrlimit, 163), K(setrlimit, 164), K(prlimit, 261), K(getrusage, 165), K(sysinfo, 179),
@@ -2625,7 +2646,7 @@ const HleSymbol hle_posix[] = {
     K(sched_get_priority_max, 125), K(sched_get_priority_min, 126), K(sched_getscheduler, 120),
     K(sched_getparam, 121), K(sched_setscheduler, 119), K(sched_setparam, 118), K(getrandom, 278), P(getenv),
 #if defined(__linux__)
-    P(getpwuid), P(getpwuid_r),
+    P(if_indextoname), P(sched_getaffinity), P(getpwuid), P(getpwuid_r),
 #else
     A(getpwuid, g_getpwuid), A(getpwuid_r, g_getpwuid_r),
 #endif

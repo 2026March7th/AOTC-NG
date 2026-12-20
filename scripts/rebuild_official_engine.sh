@@ -38,7 +38,7 @@ if printf '%s' "$BASE" | LC_ALL=C grep -q '[^ -~]'; then
     [ -d "$BASE/gfx-deps" ] && cp -a "$BASE/gfx-deps" "$WORK/"
     cp "$(cd "$(dirname "$0")" && pwd)/$(basename "$0")" "$WORK/rebuild_official_engine.sh"
     chmod +x "$WORK/rebuild_official_engine.sh"
-    cp "$SCRIPT_DIR/graphics_api.py" "$WORK/"
+    cp "$SCRIPT_DIR/graphics_api.py" "$SCRIPT_DIR/recompiler.patch" "$WORK/"
     AOTC_ORIG_BASE="$BASE" exec bash "$WORK/rebuild_official_engine.sh" "$WORK"
   fi
 fi
@@ -61,7 +61,7 @@ die(){ echo -e "\033[1;31mERROR: $*\033[0m" >&2; exit 1; }
 
 # ---------------------------------------------------------------------------
 log "0. 前置工具检查"
-for t in git cmake ninja python3; do
+for t in git cmake ninja python3 patch; do
   command -v "$t" >/dev/null 2>&1 || die "缺少 $t，请先安装"
 done
 [ -x "$CC24" ] || die "找不到 NDK clang: $CC24（用 NDK=/path/to/ndk 指定）"
@@ -177,7 +177,7 @@ echo "configure 完成，检查 build.ninja:"
 ls -la "$BUILD/build.ninja"
 
 log "4. 编译 recompiler jit target（产出 libsnx_recompiler_jit.a）"
-cmake --build "$BUILD" --target snx_recompiler_jit -j2 > "$BASE/build-jit.log" 2>&1 \
+cmake --build "$BUILD" --target snx_recompiler_jit -j"${AOTC_JOBS:-4}" > "$BASE/build-jit.log" 2>&1 \
   || { tail -40 "$BASE/build-jit.log"; die "jit target 构建失败"; }
 JIT_A="$BUILD/recompiler/libsnx_recompiler_jit.a"
 # 兼容查找（不同 cmake 版本产物层级可能不同）
@@ -191,8 +191,11 @@ log "5. 用 NDK 重编 recompiler core（33 个 .o，改 TLS 模型）→ ar 打
 CORE_PREFIX="recompiler/CMakeFiles/snx_recompiler_core.dir/"
 CORE_OUT="$NB/android_objs"
 mkdir -p "$CORE_OUT"
+# Ignore objects left by an older Ninja graph.
+rm -f "$CORE_OUT"/*.o
 python3 - "$BUILD/build.ninja" "$CC24" "$CORE_OUT" "$CORE_PREFIX" <<'PY_CORE'
 import os, re, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
 ninja, cc, out, CORE_PREFIX = sys.argv[1:5]
 os.makedirs(out, exist_ok=True)
 lines = open(ninja, encoding="utf-8", errors="ignore").read().splitlines()
@@ -209,8 +212,8 @@ while i < len(lines):
     i += 1
 print("found", len(builds), "core objects", flush=True)
 EXTRA = "-fPIC -ftls-model=global-dynamic -Wno-error -Wno-unused-parameter"
-fail = []; ok = 0
-for o, info in builds.items():
+def compile_core(item):
+    o, info = item
     a = info["attrs"]
     flags = re.sub(r"-Werror=\S+", "", a.get("FLAGS", ""))
     flags = flags.replace("-std=gnu23", "-std=gnu2x").replace("-std=c23", "-std=gnu2x")
@@ -219,8 +222,12 @@ for o, info in builds.items():
     cmd = [cc, *a.get("DEFINES","").split(), *flags.split(), *a.get("INCLUDES","").split(),
            *EXTRA.split(), "-c", info["src"], "-o", dst]
     r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    if r.returncode == 0: ok += 1
-    else: fail.append((name, r.stdout.strip().splitlines()[:4]))
+    return (name, r.stdout.strip().splitlines()[:4]) if r.returncode else None
+if not builds:
+    sys.exit("empty recompiler core target")
+with ThreadPoolExecutor(max_workers=min(os.cpu_count() or 1, 4)) as pool:
+    fail = [err for err in pool.map(compile_core, builds.items()) if err]
+ok = len(builds) - len(fail)
 print("compiled", ok, "/", len(builds))
 for n, e in fail:
     print("FAIL", n); [print("   ", x) for x in e]
@@ -263,7 +270,7 @@ for f in src/common/utilities/base.c src/common/cpu/aarch64/a64_decoder.c \
 # B. common
 for f in src/common/utilities/common.c src/common/utilities/zip.c src/common/utilities/process.c \
          src/common/utilities/ini_lines.c src/common/utilities/config_file.c \
-         src/common/utilities/old_llvm_caches.c src/common/platform/time.c; do comp "$f" "common2_$(basename $f .c)"; done
+         src/common/platform/time.c; do comp "$f" "common2_$(basename $f .c)"; done
 # C. platform
 for f in src/common/platform/thread.c src/common/platform/thread_spawn.c \
          src/common/platform/sleep.c src/common/platform/file.c src/common/platform/file_map.c \
@@ -338,16 +345,18 @@ for f in src/common/cpu/arm/*.c src/common/cpu/aarch64/cpu_helpers.c src/common/
 done
 comp src/common/runtime/linux_signal.c lsig_linux_signal
 # H3. recompiler API + runtime
-comp src/common/cpu/recompiler/library.c lib_snx
+# Build the Android loader in a scratch file. Keep the pinned checkout intact.
+patch --batch --fuzz=0 -o "$NB/library.c" src/common/cpu/recompiler/library.c < "$SCRIPT_DIR/recompiler.patch"
+comp "$NB/library.c" lib_snx
 comp src/android/runtime/jvm.c rt_jvm
 # H4. 真实 HLE 表（用 API 26 编译器：hle_libm 的 clog 等函数 API 24 不可用）
-for f in hle_libm hle_sync hle_android; do
+for f in hle_libm hle_sync hle_android hle_libc; do
   if "$CC26" "${COMMON[@]}" -c "src/android/bridge/$f.c" -o "$FULL/hleextra_$f.o" 2>"$FULL/hleextra_$f.o.err"; then
     OK=$((OK+1))
   else echo "FAIL $f: $(head -1 "$FULL/hleextra_$f.o.err")"; FAIL=$((FAIL+1)); fi
 done
 # H6. bridge 核心（从官方源码现编，无 prebuilt 二进制外挂）
-for name in activity args bionic_sync bridge fault hle_code hle_dl hle_icu hle_libc hle_media hle_posix \
+for name in activity args bionic_sync bridge fault hle_code hle_dl hle_icu hle_media hle_posix \
             hle_proc hle_signal hle_sles hle_thread hle_zlib host jni linker native; do comp "src/android/bridge/$name.c" "bridge_$name"; done
 # H5. 适配层 .o（含汇编器生成的 trampoline 桩，杜绝手写机器码偏移错误）
 for f in aotc trampoline; do
@@ -390,7 +399,7 @@ done
 echo "libdeflate 3 个目标符号: OK"
 
 log "链接 libaotc.so"
-"$CC24" -shared -o "$OUT/libaotc.so" \
+"$CC24" -shared -Wl,--strip-debug,-Bsymbolic-functions -o "$OUT/libaotc.so" \
   "$OUT/aotc.o" "$OUT/trampoline.o" "$OUT/aotc_stub.o" "$OUT/glibc_compat.o" "$FULL"/*.o \
   "$LDEF_OBJS"/*.o \
   "$CORE_A" "$JIT_A" -lm -ldl -lz || die "链接失败"
@@ -463,7 +472,7 @@ sym=subprocess.check_output(["readelf","-sW",so],text=True)
 addr=size=None
 for ln in sym.splitlines():
     if "NativeBridgeItf" in ln and "OBJECT" in ln:
-        f=ln.split(); addr=int(f[1],16); size=int(f[2],16); break
+        f=ln.split(); addr=int(f[1],16); size=int(f[2],10); break
 if addr is None: sys.exit(1)
 sec=subprocess.check_output(["readelf","-SW",so],text=True); lo=hi=0
 for ln in sec.splitlines():
@@ -475,7 +484,10 @@ for ln in ph.splitlines():
         f=ln.split(); v=int(f[2],16); fo=int(f[1],16); fs=int(f[4],16)
         if v<=addr<v+fs: off=fo+(addr-v); break
 if off is None: sys.exit(1)
-f=open(so,"rb"); f.seek(off); data=f.read(size or 144); f.close()
+if size != 144: sys.exit("wrong NativeBridgeItf size")
+with open(so,"rb") as f:
+    f.seek(off)
+    data=f.read(size)
 ptrs=list(struct.unpack("<18Q",data[:144]))
 rel=subprocess.check_output(["readelf","-rW",so],text=True); add={}
 for ln in rel.splitlines():

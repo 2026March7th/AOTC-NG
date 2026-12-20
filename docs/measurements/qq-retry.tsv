@@ -1,0 +1,5 @@
+mode	package	version	status	abi	loaded	mapped	cold_ms	display_ms	opened	target	tapped	same_process	idle_delta	tap_delta	restart_ms	action	new_labels	removed_labels	back_sent	back_delta	restored	assertion	move
+aotc	com.xs.fm	6.8.6.32	crash-log	arm64-v8a	True	-	3088	3088	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-
+aotc	tv.danmaku.bili	9.24.0	observed	arm64-v8a	True	False	2981	2981	True	Guest Mode Privacy Policy	True	True	0.0	0.76559	-	click	0	3	True	0.0	True	-	-
+ndk	com.xs.fm	6.8.6.32	observed	arm64-v8a	False	True	2901	2901	True	scroll	True	True	0.0	0.06955	-	gesture	-	-	-	-	-	-	-
+ndk	tv.danmaku.bili	9.24.0	observed	arm64-v8a	False	True	2463	2463	True	Guest Mode Privacy Policy	True	True	0.0	0.76559	-	click	-	-	-	-	-	-	-

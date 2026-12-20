@@ -34,6 +34,11 @@
 #define R_AARCH64_TLS_DTPREL64 1029
 #define R_AARCH64_TLSDESC      1031
 #endif
+/* LLD --use-android-relr-tags, used by Android 9/10 binaries. */
+#ifndef DT_ANDROID_RELR
+#define DT_ANDROID_RELR 0x6fffe000
+#define DT_ANDROID_RELRSZ 0x6fffe001
+#endif
 #ifndef DT_RELR
 #define DT_RELR   36
 #define DT_RELRSZ 35
@@ -42,13 +47,12 @@
 struct GuestLibrary {
     char* name; /* its soname, or its file's name */
     char* path;
-    uint64_t base, size; /* the guest address of its first byte (vaddr 0) and its span */
+    uint64_t base, start, size; /* load bias, mapped start and mapped length */
     const Elf64_Dyn* dynamic;
     const Elf64_Sym* symbols;
     const char* strings;
     const uint32_t* hash;     /* DT_HASH */
     const uint32_t* gnu_hash; /* DT_GNU_HASH */
-    uint32_t symbol_count;
     GuestLibrary** needed;
     size_t needed_count;
     GuestLibrary* next;
@@ -129,7 +133,7 @@ static const Elf64_Sym* defined(const GuestLibrary* l, const char* name) {
     if (l->gnu_hash) {
         const uint32_t* h = l->gnu_hash;
         uint32_t buckets = h[0], offset = h[1], bloom_size = h[2], shift = h[3];
-        if (!buckets || !bloom_size) return NULL; /* a table of no bucket or no filter word holds no symbol */
+        if (!buckets || !bloom_size || shift >= 32) return NULL; /* a table of no bucket or no filter word holds no symbol */
         const uint64_t* bloom = (const uint64_t*)(h + 4);
         const uint32_t* bucket = (const uint32_t*)(bloom + bloom_size);
         const uint32_t* chain = bucket + buckets;
@@ -158,7 +162,7 @@ static const Elf64_Sym* defined(const GuestLibrary* l, const char* name) {
 }
 
 static uint64_t symbol_address(const GuestLibrary* l, const Elf64_Sym* s) {
-    return l->base + s->st_value;
+    return s->st_shndx == SHN_ABS ? s->st_value : l->base + s->st_value;
 }
 
 /* a library and its DT_NEEDED tree, breadth first, as dlsym of a handle searches */
@@ -234,16 +238,21 @@ static void tls_thread_free(void* p) {
     for (unsigned i = 0; i < TLS_MODULES; ++i) free(t->raw[i]);
     free(t);
 }
-static void tls_init(void) { pthread_key_create(&tls_key, tls_thread_free); }
+static int tls_error;
+static void tls_init(void) { tls_error = pthread_key_create(&tls_key, tls_thread_free); }
 
 uint64_t linker_tls_address(unsigned module, uint64_t offset) {
     if (!module || module > atomic_load_explicit(&tls_count, memory_order_acquire)) return 0;
     pthread_once(&tls_once, tls_init);
+    if (tls_error) return 0;
     TlsThread* t = pthread_getspecific(tls_key);
     if (!t) {
         t = calloc(1, sizeof *t);
         if (!t) return 0;
-        pthread_setspecific(tls_key, t);
+        if (pthread_setspecific(tls_key, t)) {
+            free(t);
+            return 0;
+        }
     }
     if (!t->blocks[module - 1]) {
         const TlsModule* m = &tls_modules[module - 1];
@@ -295,12 +304,22 @@ static void store64(uint64_t at, uint64_t value) {
     memcpy((void*)(uintptr_t)at, &value, 8);
 }
 
+static bool contains(const GuestLibrary* l, uint64_t at, size_t size) {
+    return size <= l->size && at - l->start <= l->size - size;
+}
+
 static void apply(Relocating* r, uint64_t offset, uint64_t info, int64_t addend) {
     GuestLibrary* l = r->l;
     uint64_t at = l->base + offset;
     uint32_t type = (uint32_t)ELF64_R_TYPE(info), sym = (uint32_t)ELF64_R_SYM(info);
+    if (type == R_AARCH64_NONE) return;
+    if (!contains(l, at, type == R_AARCH64_TLSDESC ? 16 : 8) ||
+        (sym && !contains(l, (uintptr_t)l->symbols + sizeof(Elf64_Sym) * sym, sizeof(Elf64_Sym)))) {
+        snprintf(r->error, r->error_size, "%s: relocation outside mapped image", l->name);
+        r->failed = true;
+        return;
+    }
     switch (type) {
-    case R_AARCH64_NONE: break;
     case R_AARCH64_RELATIVE: store64(at, l->base + (uint64_t)addend); break;
     case R_AARCH64_GLOB_DAT:
     case R_AARCH64_JUMP_SLOT:
@@ -376,9 +395,11 @@ static void apply_packed(Relocating* r, const unsigned char* p, size_t size) {
     p += 4;
     int64_t count = sleb(&p, end);
     uint64_t offset = (uint64_t)sleb(&p, end), info = 0;
-    int64_t addend = 0;
+    uint64_t addend = 0;
+    if (count < 0 || (uint64_t)count > r->l->size) goto invalid;
     while (count > 0 && p < end && !r->failed) {
         int64_t group = sleb(&p, end), flags = sleb(&p, end);
+        if (group <= 0 || group > count || flags < 0 || flags > 15) goto invalid;
         int64_t offset_delta = flags & BY_OFFSET_DELTA ? sleb(&p, end) : 0;
         if (flags & BY_INFO) info = (uint64_t)sleb(&p, end);
         if ((flags & HAS_ADDEND) && (flags & BY_ADDEND)) addend += sleb(&p, end);
@@ -387,32 +408,36 @@ static void apply_packed(Relocating* r, const unsigned char* p, size_t size) {
             offset += flags & BY_OFFSET_DELTA ? (uint64_t)offset_delta : (uint64_t)sleb(&p, end);
             if (!(flags & BY_INFO)) info = (uint64_t)sleb(&p, end);
             if ((flags & HAS_ADDEND) && !(flags & BY_ADDEND)) addend += sleb(&p, end);
-            apply(r, offset, info, addend);
+            apply(r, offset, info, (int64_t)addend);
+            if (r->failed) return;
         }
     }
+    if (!count) return;
+invalid:
+    snprintf(r->error, r->error_size, "%s: invalid APS2 group", r->l->name);
+    r->failed = true;
 }
 
-/* DT_RELR: relative relocations as an address, then bitmaps of the words after it */
-static void apply_relr(GuestLibrary* l, const uint64_t* relr, size_t count) {
+/* A direct entry sets the cursor. Each following bitmap describes 63 words. */
+static bool apply_relr(GuestLibrary* l, const uint64_t* relr, size_t count) {
     uint64_t where = 0;
     for (size_t i = 0; i < count; ++i) {
         uint64_t e = relr[i];
-        if (!(e & 1)) {
-            where = l->base + e;
+        bool bitmap = e & 1;
+        if (!bitmap) where = l->base + e;
+        else if (!where) return false;
+        uint64_t bits = bitmap ? e >> 1 : 1;
+        while (bits) {
+            uint64_t at = where + 8 * (unsigned)__builtin_ctzll(bits);
+            if (!contains(l, at, 8)) return false;
             uint64_t v;
-            memcpy(&v, (void*)(uintptr_t)where, 8);
-            store64(where, v + l->base);
-            where += 8;
-            continue;
+            memcpy(&v, (const void*)(uintptr_t)at, 8);
+            store64(at, v + l->base);
+            bits &= bits - 1;
         }
-        for (uint64_t bits = e >> 1, at = where; bits; bits >>= 1, at += 8)
-            if (bits & 1) {
-                uint64_t v;
-                memcpy(&v, (void*)(uintptr_t)at, 8);
-                store64(at, v + l->base);
-            }
-        where += 63 * 8;
+        where += bitmap ? 63 * 8 : 8;
     }
+    return true;
 }
 
 /* ---- loading ---- */
@@ -541,20 +566,13 @@ static GuestLibrary* load_needed(const char* name, bool* hle, char* error, size_
         l = try_load_path(copy(name), &tried, error, error_size);
         if (tried) return l;
     } else {
-        /* AOTC-NG: system libraries MUST come from HLE. Their guest .so bodies
-         * are full of raw svc instructions the engine deliberately does not
-         * answer (bridge.c svc() -> -ENOSYS); HLE is the complete, kernel-backed
-         * substitute for libc/libm/EGL/... . Never load a real file for one. */
+        /* Route platform sonames to the guest ABI adapters. */
         if (hle_is_system_library(name)) {
             *hle = true;
             return NULL;
         }
 
-        /* Non-system libraries: the app's own dir first (private NDK libs and
-         * sibling DT_NEEDED), then AOTC-NG's guest root (Google-official
-         * libsqlite.so, libc++_shared.so, ...). Everything loaded here is
-         * recompiled by the official engine, so imports bind to real code.
-         * `name` is bare, so hle_is_system_library(name) == base_name(name). */
+        /* Prefer the app over the optional system guest directory. */
         const char* roots[] = {g.library_dir, g.extra_dir};
         for (size_t i = 0; i < sizeof roots / sizeof *roots; ++i) {
             if (!roots[i]) continue;
@@ -591,12 +609,22 @@ static GuestLibrary* load_file(const char* path, const LibraryFile* file, char* 
         if (ph[i].p_vaddr + ph[i].p_memsz > hi) hi = ph[i].p_vaddr + ph[i].p_memsz;
         if (ph[i].p_align > align) align = ph[i].p_align;
     }
-    if (!dyn || lo >= hi || hi > UINT64_MAX - 0xffff) {
+    if (!dyn || lo >= hi || hi > UINT64_MAX - 0xffff || dyn->p_vaddr < lo ||
+        dyn->p_vaddr >= hi || dyn->p_memsz > hi - dyn->p_vaddr || dyn->p_memsz < sizeof(Elf64_Dyn)) {
         snprintf(error, error_size, "\"%s\": missing PT_DYNAMIC or invalid load range", path);
         return NULL;
     }
     lo &= ~(uint64_t)0xfff;
     hi = (hi + 0xffff) & ~(uint64_t)0xffff;
+    for (unsigned i = 0; i < eh.e_phnum; ++i) {
+        if (ph[i].p_type != PT_TLS) continue;
+        if (ph[i].p_filesz > ph[i].p_memsz || ph[i].p_vaddr < lo || ph[i].p_vaddr > hi ||
+            ph[i].p_filesz > hi - ph[i].p_vaddr || ph[i].p_align > SIZE_MAX - ph[i].p_memsz ||
+            ph[i].p_memsz > SIZE_MAX - 16 || (ph[i].p_align & (ph[i].p_align - 1))) {
+            snprintf(error, error_size, "invalid TLS segment in %s", path);
+            return NULL;
+        }
+    }
     uint64_t span = hi - lo, at = bridge_window_reserve(span, align);
     if (!at || plat_mem_commit((void*)(uintptr_t)at, span)) {
         snprintf(error, error_size, "\"%s\": no room in the code window", path);
@@ -605,6 +633,7 @@ static GuestLibrary* load_file(const char* path, const LibraryFile* file, char* 
     GuestLibrary* l = snx_alloc(sizeof *l);
     memset(l, 0, sizeof *l);
     l->base = at - lo;
+    l->start = at;
     l->size = span;
     /* the program headers in its image: PT_PHDR's, else where the first segment, read from offset 0, holds them */
     l->phnum = eh.e_phnum;
@@ -634,6 +663,17 @@ static GuestLibrary* load_file(const char* path, const LibraryFile* file, char* 
 
     /* the dynamic section */
     l->dynamic = (const Elf64_Dyn*)(uintptr_t)(l->base + dyn->p_vaddr);
+    size_t entries = dyn->p_memsz / sizeof(Elf64_Dyn);
+    if (l->dynamic[entries - 1].d_tag != DT_NULL) {
+        size_t i = 0;
+        while (i < entries && l->dynamic[i].d_tag != DT_NULL) ++i;
+        if (i == entries) {
+            snprintf(error, error_size, "unterminated dynamic section in %s", path);
+            free(l->path);
+            free(l);
+            return NULL;
+        }
+    }
     const Elf64_Rela *rela = NULL, *jmprel = NULL;
     const unsigned char* packed = NULL;
     const uint64_t* relr = NULL;
@@ -652,7 +692,9 @@ static GuestLibrary* load_file(const char* path, const LibraryFile* file, char* 
         case DT_PLTRELSZ: jmprel_size = v; break;
         case DT_ANDROID_RELA: packed = (const unsigned char*)(uintptr_t)p; break;
         case DT_ANDROID_RELASZ: packed_size = v; break;
+        case DT_ANDROID_RELR:
         case DT_RELR: relr = (const uint64_t*)(uintptr_t)p; break;
+        case DT_ANDROID_RELRSZ:
         case DT_RELRSZ: relr_size = v; break;
         case DT_INIT: init = p; break;
         case DT_INIT_ARRAY: init_array = p; break;
@@ -664,6 +706,17 @@ static GuestLibrary* load_file(const char* path, const LibraryFile* file, char* 
         case DT_FLAGS: if (v & DF_SYMBOLIC) l->symbolic = true; break;
         default: break;
         }
+    }
+    if ((relr_size && (!relr || relr_size % 8 || !contains(l, (uintptr_t)relr, relr_size))) ||
+        (rela_size && (!rela || rela_size % sizeof *rela || !contains(l, (uintptr_t)rela, rela_size))) ||
+        (jmprel_size && (!jmprel || jmprel_size % sizeof *jmprel || !contains(l, (uintptr_t)jmprel, jmprel_size))) ||
+        (packed_size && (!packed || !contains(l, (uintptr_t)packed, packed_size))) ||
+        (init_size && (init_size % 8 || !contains(l, init_array, init_size))) ||
+        (preinit_size && (preinit_size % 8 || !contains(l, preinit_array, preinit_size)))) {
+        snprintf(error, error_size, "invalid relocation or constructor table in %s", path);
+        free(l->path);
+        free(l);
+        return NULL;
     }
     l->name = copy(soname && l->strings ? l->strings + soname : base_name(path));
     if (!l->symbols || !l->strings || (!l->hash && !l->gnu_hash)) {
@@ -688,7 +741,10 @@ static GuestLibrary* load_file(const char* path, const LibraryFile* file, char* 
     error[0] = 0;
     Relocating r = {l, error, error_size, false};
     if (packed) apply_packed(&r, packed, packed_size);
-    if (relr) apply_relr(l, relr, relr_size / 8);
+    if (!r.failed && relr && !apply_relr(l, relr, relr_size / 8)) {
+        snprintf(error, error_size, "%s: invalid RELR entry", l->name);
+        r.failed = true;
+    }
     if (rela) apply_rela(&r, rela, rela_size / sizeof *rela);
     if (jmprel) apply_rela(&r, jmprel, jmprel_size / sizeof *jmprel);
     if (r.failed) {
@@ -778,7 +834,7 @@ GuestLibrary* linker_owner(uint64_t address) {
     GuestLibrary* owner = NULL;
     group_lock();
     for (GuestLibrary* l = g.first; l && !owner; l = l->next)
-        if (address >= l->base && address < l->base + l->size + 0x10000) owner = l;
+        if (address - l->start < l->size) owner = l;
     group_unlock();
     return owner;
 }

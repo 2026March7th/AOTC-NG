@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -23,7 +23,7 @@ jobs:
       - name: Fetch pinned store APKs
         env:
           SHARD: ${{ matrix.shard }}
-          TOTAL: 12
+          TOTAL: 16
         run: |
           set -eu
           cp tests/store/{*.py,*.tsv,*.sh} smoke/
@@ -62,7 +62,7 @@ jobs:
           docker run --rm --network none --device=/dev/kvm --shm-size=1g \
             -v "$ANDROID_HOME:$ANDROID_HOME:ro" -e ANDROID_HOME \
             -v "$PWD/smoke:$PWD/smoke" -w "$PWD/smoke" -e ANDROID_AVD_HOME="$PWD/smoke/avd" \
-            bridge-ci bash run.sh
+            bridge-ci bash -c 'python3 test_driver.py && bash run.sh'
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -635,33 +635,23 @@ static void fd_isset_chk(CPU* c, void* data) {
 
 /* ---- the guest's printf family ---- */
 
-static void format_args(CPU* c, unsigned first, char** text) {
-    GuestArgs a;
-    args_from_registers(&a, c, first + 1, 0);
+/* Consume a copy of the argument cursor for the sizing pass. */
+static int format_text(CPU* c, unsigned first, bool va, char** text) {
+    GuestArgs args;
+    if (va) args_from_va_list(&args, X(first + 1));
+    else args_from_registers(&args, c, first + 1, 0);
+    GuestArgs trial = args;
     char small[1024];
-    int n = guest_format(small, sizeof small, STR(first), &a);
-    *text = malloc((size_t)n + 1);
-    if (!*text) return;
-    if ((size_t)n < sizeof small) {
-        memcpy(*text, small, (size_t)n + 1);
-        return;
+    int n = guest_format(small, sizeof small, STR(first), &trial);
+    *text = n < 0 ? NULL : malloc((size_t)n + 1);
+    if (!*text) return -1;
+    if ((size_t)n < sizeof small) memcpy(*text, small, (size_t)n + 1);
+    else if (guest_format(*text, (size_t)n + 1, STR(first), &args) != n) {
+        free(*text);
+        *text = NULL;
+        return -1;
     }
-    args_from_registers(&a, c, first + 1, 0);
-    guest_format(*text, (size_t)n + 1, STR(first), &a);
-}
-static void format_va(CPU* c, unsigned first, char** text) {
-    GuestArgs a;
-    args_from_va_list(&a, X(first + 1));
-    char small[1024];
-    int n = guest_format(small, sizeof small, STR(first), &a);
-    *text = malloc((size_t)n + 1);
-    if (!*text) return;
-    if ((size_t)n < sizeof small) {
-        memcpy(*text, small, (size_t)n + 1);
-        return;
-    }
-    args_from_va_list(&a, X(first + 1));
-    guest_format(*text, (size_t)n + 1, STR(first), &a);
+    return n;
 }
 static void g_snprintf(CPU* c, void* data) {
     (void)data;
@@ -704,49 +694,25 @@ static void g_vsprintf_chk(CPU* c, void* data) {
     if ((uint64_t)n >= X(2)) fortify_fail("vsprintf");
     X(0) = (uint64_t)(int64_t)n;
 }
-static void g_vasprintf(CPU* c, void* data) {
-    (void)data;
+static void g_asprintf(CPU* c, void* data) {
     char* text;
-    format_va(c, 1, &text);
+    int n = format_text(c, 1, data != NULL, &text);
     memcpy(PTR(0), &text, sizeof text);
-    X(0) = text ? strlen(text) : (uint64_t)-1;
+    X(0) = (uint64_t)(int64_t)n;
 }
 static void g_printf(CPU* c, void* data) {
-    (void)data;
+    unsigned flags = (unsigned)(uintptr_t)data;
+    FILE* file = flags & 1 ? hle_file(X(0)) : stdout;
     char* text;
-    format_args(c, 0, &text);
-    X(0) = text ? (uint64_t)fputs(text, stdout) : (uint64_t)-1;
-    if (text) X(0) = strlen(text);
+    int n = format_text(c, flags & 1, (flags & 2) != 0, &text);
+    if (n > 0 && fwrite(text, 1, (size_t)n, file) != (size_t)n) n = -1;
     free(text);
-}
-static void g_vprintf(CPU* c, void* data) {
-    (void)data;
-    char* text;
-    format_va(c, 0, &text);
-    if (text) fputs(text, stdout);
-    X(0) = text ? strlen(text) : (uint64_t)-1;
-    free(text);
-}
-static void g_fprintf(CPU* c, void* data) {
-    (void)data;
-    char* text;
-    format_args(c, 1, &text);
-    if (text) fputs(text, hle_file(X(0)));
-    X(0) = text ? strlen(text) : (uint64_t)-1;
-    free(text);
-}
-static void g_vfprintf(CPU* c, void* data) {
-    (void)data;
-    char* text;
-    format_va(c, 1, &text);
-    if (text) fputs(text, hle_file(X(0)));
-    X(0) = text ? strlen(text) : (uint64_t)-1;
-    free(text);
+    X(0) = (uint64_t)(int64_t)n;
 }
 static void g_syslog(CPU* c, void* data) {
     (void)data;
     char* text;
-    format_args(c, 1, &text);
+    format_text(c, 1, false, &text);
     if (text) fprintf(stderr, "syslog: %s\n", text);
     free(text);
 }
@@ -1060,23 +1026,56 @@ static const struct {
     {"ro.kernel.qemu", ""},                  {"ro.boot.qemu", ""},
 #endif
 };
-/* __system_property_get(name, value): the value's length, "" (0) for one the device doesn't have */
+#if defined(__linux__)
+static void guest_drand48(CPU* c, void* data) {
+    (void)data;
+    c->v[0].df[0] = drand48();
+}
+#endif
+
+static const char* translated_property(const char* name) {
+    for (size_t i = 0; i < sizeof properties / sizeof *properties; ++i)
+        if (!strcmp(properties[i].name, name)) return properties[i].value;
+    return NULL;
+}
+
 static void system_property_get(CPU* c, void* data) {
     (void)data;
     char* out = PTR(1);
-    out[0] = 0;
-    for (size_t i = 0; i < sizeof properties / sizeof *properties; ++i)
-        if (!strcmp(properties[i].name, STR(0))) {
-            snprintf(out, 92, "%s", properties[i].value); /* PROP_VALUE_MAX */
-            X(0) = strlen(out);
-            return;
-        }
+    const char* value = translated_property(STR(0));
+    if (value) {
+        snprintf(out, 92, "%s", value); /* PROP_VALUE_MAX */
+        X(0) = strlen(out);
+        return;
+    }
 #ifdef __ANDROID__
     X(0) = __system_property_get(STR(0), out);
 #else
+    out[0] = 0;
     X(0) = 0;
 #endif
 }
+
+#ifdef __ANDROID__
+/* Keep prop_info opaque. Bionic calls back synchronously, with a value
+   which may be longer than PROP_VALUE_MAX on newer Android releases. */
+typedef struct {
+    uint64_t fn, cookie;
+} PropertyRead;
+
+static void report_property(void* context, const char* name, const char* value, uint32_t serial) {
+    PropertyRead* read = context;
+    const char* override = translated_property(name);
+    uint64_t args[] = {read->cookie, (uintptr_t)name, (uintptr_t)(override ? override : value), serial};
+    bridge_call(read->fn, args, 4);
+}
+
+static void property_read_callback(CPU* c, void* data) {
+    (void)data;
+    PropertyRead read = {X(1), X(2)};
+    __system_property_read_callback(PTR(0), report_property, &read);
+}
+#endif
 
 /* LP64 ldiv_t and lldiv_t are two words, returned in x0 and x1. */
 static void g_lldiv(CPU* c, void* data) {
@@ -1554,7 +1553,8 @@ static void g_malloc_usable_size(CPU* c, void* data) {
 /* bionic's rand() is random(): 31 bits, where Windows' RAND_MAX is 32767 */
 #endif
 
-/* ---- rand and random: bionic's sequence on every host ----
+#ifndef __ANDROID__
+/* ---- rand and random: bionic's sequence on other hosts ----
    bionic's rand() is random(), the BSD additive feedback generator: 31 words of state, the feedback 3 words apart,
    seeded by the Park-Miller recurrence (16807 x mod 2^31 - 1) and run 310 times. glibc's rand() is the same, but
    FreeBSD's and macOS's are other generators, and a game that seeds it with a constant to make a key (a decryption's
@@ -1601,6 +1601,8 @@ static void g_srandom(CPU* c, void* data) {
     seed_random((uint32_t)X(0));
     pthread_mutex_unlock(&g_random_state.lock);
 }
+
+#endif
 
 /* the bridge's own forms of bionic's functions (above), each called with its own type: hle_pass calls through a type
    of eight integers, which only the host C library's functions, built without -fsanitize=function, can take */
@@ -1692,6 +1694,10 @@ const HleSymbol hle_libc[] = {
     {"android_get_device_api_level", get_device_api_level, NULL},
     {"android_set_abort_message", set_abort_message, NULL},
     {"__system_property_get", system_property_get, NULL},
+#ifdef __ANDROID__
+    P(__system_property_find),
+    {"__system_property_read_callback", property_read_callback, NULL},
+#endif
     /* the C++ runtime's hooks */
     {"__cxa_atexit", cxa_atexit, NULL},
     {"qsort", g_qsort, NULL},
@@ -1735,11 +1741,12 @@ const HleSymbol hle_libc[] = {
     {"vsnprintf", g_vsnprintf, NULL},
     {"sprintf", g_sprintf, NULL},
     {"vsprintf", g_vsprintf, NULL},
-    {"vasprintf", g_vasprintf, NULL},
+    {"asprintf", g_asprintf, NULL},
+    {"vasprintf", g_asprintf, (void*)1},
     {"printf", g_printf, NULL},
-    {"vprintf", g_vprintf, NULL},
-    {"fprintf", g_fprintf, NULL},
-    {"vfprintf", g_vfprintf, NULL},
+    {"fprintf", g_printf, (void*)1},
+    {"vprintf", g_printf, (void*)2},
+    {"vfprintf", g_printf, (void*)3},
     {"syslog", g_syslog, NULL},
     {"sscanf", g_sscanf, NULL},
     {"vsscanf", g_vsscanf, NULL},
@@ -1747,11 +1754,16 @@ const HleSymbol hle_libc[] = {
     /* ctype */
     {"_ctype_", NULL, &ctype_pointer},
     {"__ctype_get_mb_cur_max", ctype_get_mb_cur_max, NULL},
-    P(isspace), CTYPE_L(CTYPE_L_ENTRY)
+    P(isalnum), P(isalpha), P(isblank), P(iscntrl), P(isdigit), P(isgraph), P(islower),
+    P(isprint), P(ispunct), P(isspace), P(isupper), P(isxdigit), P(toupper), P(tolower),
+    CTYPE_L(CTYPE_L_ENTRY)
+#if defined(__linux__)
+    P(strcasestr), P(srand48), T(drand48, guest_drand48), P(lrand48), P(mrand48),
+#endif
     /* memory */
     {"reallocarray", g_reallocarray, NULL},
 #if defined(__linux__)
-    P(malloc), P(calloc), P(realloc), P(free), P(memalign), P(posix_memalign), P(malloc_usable_size),
+    P(memrchr), P(malloc), P(calloc), P(realloc), P(free), P(memalign), P(posix_memalign), P(malloc_usable_size),
 #elif defined(_WIN32)
     P(malloc), P(calloc), {"realloc", g_realloc, NULL}, {"free", g_free, NULL}, {"memalign", g_memalign, NULL},
     {"posix_memalign", g_posix_memalign, NULL}, {"malloc_usable_size", g_malloc_usable_size, NULL},
@@ -1775,6 +1787,9 @@ const HleSymbol hle_libc[] = {
     P(strtol), P(strtoul), P(atol), PH(strtoll_l, strtoll), PH(strtoull_l, strtoull), /* a locale_t is bionic's */
 #endif
 #if defined(__linux__)
+    /* bionic uses 32-bit wchar_t on both 64-bit architectures. */
+    P(wcscat), P(wcsncat), P(wcscpy), P(wcsncpy), P(wcschr), P(wcsrchr), P(wcsstr),
+    P(wcscmp), P(wcsncmp), P(wcsnlen), P(wmemset), P(wmemmove),
     P(wcslen), P(wmemchr), P(wmemcmp), P(wmemcpy), P(mbrlen), P(mbrtowc), P(mbsnrtowcs), P(mbsrtowcs), P(mbtowc),
     P(wcrtomb), P(wcsnrtombs), P(towlower), PH(iswlower_l, iswlower), P(mbstowcs), P(wcstombs),
 #else
@@ -1785,7 +1800,12 @@ const HleSymbol hle_libc[] = {
     {"freelocale", g_freelocale, NULL}, {"uselocale", g_uselocale, NULL}, P(localeconv),
     /* numbers (libm is hle_libm.c) */
     T(atof, d_p), T(strtod, d_pp), T(strtof, f_pp), {"difftime", difftime_, NULL},
+#ifdef __ANDROID__
+    /* All six calls must operate on the same bionic random state. */
+    P(rand), P(random), P(srand), P(srandom), P(initstate), P(setstate),
+#else
     {"rand", g_random, NULL}, {"random", g_random, NULL}, {"srand", g_srandom, NULL}, {"srandom", g_srandom, NULL},
+#endif
     P(div), {"ldiv", g_lldiv, NULL}, {"lldiv", g_lldiv, NULL},
     {"", NULL, NULL},
 };

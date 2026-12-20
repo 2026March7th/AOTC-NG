@@ -23,6 +23,8 @@ uint64_t bridge_window_reserve(size_t size, size_t align);
 void bridge_map_code(uint64_t address, const void* code, size_t size);
 /* code that a library maps at [address, address + size): compiled when first reached */
 void bridge_add_code(uint64_t address, size_t size);
+/* Replace/remove pages of guest-generated code after a successful mapping change. */
+void bridge_remap_code(uint64_t address, size_t size, bool executable, bool protect);
 
 /* A host function that guest code calls: handler runs with the caller's CPU (its arguments in the registers), then
    the call returns to x30. data is the handler's own. The same name gives the same address */

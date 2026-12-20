@@ -1,0 +1,81 @@
+"""Offline checks for the store driver. No emulator or account needed."""
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from PIL import Image
+import drive
+import report
+
+
+class DriverTest(unittest.TestCase):
+    def test_control_selection(self):
+        xml = """<hierarchy>
+          <node package="org.other" enabled="true" text="Play" bounds="[0,0][30,60]"/>
+          <node package="org.test" enabled="false" text="Start" bounds="[0,0][40,60]"/>
+          <node package="org.test" enabled="true" text="Play" bounds="[-20,0][0,60]"/>
+          <node package="org.test" enabled="true" text="Agree" bounds="[2,4][68,84]"/>
+          <node package="org.test" enabled="true" content-desc="Settings" bounds="[2,4][30,60]"/>
+        </hierarchy>"""
+        with TemporaryDirectory() as root, patch.object(drive, "sh", return_value=xml):
+            self.assertEqual(drive.target("org.test", Path(root)), ("Settings", 16, 32))
+        with TemporaryDirectory() as root, patch.object(drive, "sh", return_value="TIMEOUT"):
+            self.assertIsNone(drive.target("org.test", Path(root)))
+            self.assertFalse((Path(root) / "labels.json").exists())
+
+    def test_tab_and_policy_target(self):
+        with patch.object(drive, "labels", return_value=[("Planned\nTab 2 of 3", 360, 84)]):
+            self.assertEqual(drive.target("com.tracker.momentum", None), ("Planned Tab 2 of 3", 360, 84))
+        prompt = [("Welcome to bilibili", 359, 444), ("Accept", 359, 733)]
+        image = Image.new("RGB", (720, 1280), "white")
+        self.assertIsNone(drive.policy_link(image, prompt))
+        image.paste("blue", (355, 596, 535, 609))
+        self.assertIsNone(drive.policy_link(image, []))
+        self.assertIsNone(drive.policy_link(image, [prompt[0], ("Accept", 359, 605)]))
+        self.assertEqual(drive.policy_link(image, prompt)[1:], (445, 602))
+
+    def test_board_requires_known_controls(self):
+        board = [("Undo", 382, 1070), ("Moves", 205, 250)]
+        with patch.object(drive, "sh") as sh:
+            self.assertIsNone(drive.puzzle_move("game", None, []))
+            self.assertIsNone(drive.puzzle_move("game", None, board + [("1", 111, 397)]))
+            sh.assert_not_called()
+        with TemporaryDirectory() as root, patch.object(drive, "foreground", return_value=True), \
+                patch.object(drive, "sh", return_value="") as sh, patch.object(drive, "shot"), \
+                patch.object(drive.time, "sleep"), patch.object(drive, "labels") as labels:
+            labels.return_value = [("0", 111, 397), ("1", 205, 218)]
+            self.assertTrue(drive.puzzle_move("game", Path(root), board))
+            sh.assert_called_once_with("input tap 111 397")
+            labels.return_value = [("0", 111, 397)]
+            self.assertFalse(drive.puzzle_move("game", Path(root), board))
+
+    def test_frame_difference(self):
+        before = Image.new("L", (10, 10))
+        after = before.copy()
+        after.putpixel((5, 4), 11)
+        self.assertEqual(drive.changed_pixels(before, after), 0)
+        after.putpixel((5, 4), 12)
+        self.assertEqual(drive.changed_pixels(before, after), 0.01)
+
+    def test_evidence(self):
+        with TemporaryDirectory() as root:
+            path = Path(root) / "store-0" / "aotc" / "results.jsonl"
+            path.parent.mkdir(parents=True)
+            rows = [dict(mode="aotc", package="a", status="unavailable"),
+                    dict(mode="aotc", package="b", status="left-app", tapped=True,
+                         tap=["scroll", 1, 2, 3, 4]),
+                    dict(mode="aotc", package="c", status="observed", tapped=True,
+                         tap=["Settings", 10, 20])]
+            path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+            self.assertEqual([r["action"] for r in report.read_results(Path(root)).values()],
+                             ["none", "gesture", "click"])
+            with path.open("a") as out:
+                print(json.dumps(rows[2]), file=out)
+            with self.assertRaises(ValueError):
+                report.read_results(Path(root))
+
+
+if __name__ == "__main__":
+    unittest.main()

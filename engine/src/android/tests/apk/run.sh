@@ -19,13 +19,23 @@ cd "$tmp"
     "$here/probe.c" -ldl -llog -o "$host/libprobe.so"
 cc=("$tc/aarch64-linux-android26-clang" -fPIC -shared -O2 "-Wl,-z,max-page-size=16384")
 "${cc[@]}" -fno-builtin "$here/activity.c" -landroid -o "$arm/libactivity.so"
-"${cc[@]}" -Wl,-soname,libsibling.so -x c - -o "$arm/libsibling.so" <<'C'
+"${cc[@]}" -Wl,--pack-dyn-relocs=relr,--use-android-relr-tags,-soname,libsibling.so -x c - -o "$arm/libsibling.so" <<'C'
 static int bias;
 __attribute__((constructor)) static void init(void) { bias = 6; }
 int twice(int n) { return 2 * n + bias; }
 C
-"${cc[@]}" -Wl,-soname,libanswer.so -x c - -L"$arm" -lsibling -o "$arm/libanswer.so" <<'C'
+"${cc[@]}" -Wl,-soname,libanswer.so -x c - -L"$arm" -lsibling -ljnigraphics -o "$arm/libanswer.so" <<'C'
 #include <jni.h>
+#include <stdint.h>
+#include <android/bitmap.h>
+static jint inspect(JNIEnv* env, jclass cls, jobject image) {
+    AndroidBitmapInfo info;
+    void* pixels = NULL;
+    if (AndroidBitmap_getInfo(env, image, &info) || info.format != ANDROID_BITMAP_FORMAT_RGBA_8888 ||
+        !info.width || !info.height || AndroidBitmap_lockPixels(env, image, &pixels)) return -1;
+    *(uint32_t*)pixels = 0xffff0000;
+    return AndroidBitmap_unlockPixels(env, image) ? -1 : (jint)(info.width * info.height);
+}
 extern int twice(int);
 static jint plus_one(JNIEnv* env, jclass cls, jint n) { return n + 1; }
 static jlong plus_two(JNIEnv* env, jclass cls, jlong n) { return n + 2; }
@@ -41,12 +51,13 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
     JNIEnv* env = NULL;
     if ((*vm)->GetEnv(vm, (void**)&env, JNI_VERSION_1_6) != JNI_OK || !env) return JNI_ERR;
     JNINativeMethod methods[] = {
+        {"inspect", "(Landroid/graphics/Bitmap;)I", (void*)inspect},
         {"overloaded", "(I)I", (void*)plus_one},
         {"overloaded", "(J)J", (void*)plus_two},
         {"mixed", "(DDDDDDDDIIIIIDIIIIIIIIIID)D", (void*)mixed}
     };
     jclass cls = (*env)->FindClass(env, "org/aotc/probe/Probe");
-    if (!cls || (*env)->RegisterNatives(env, cls, methods, 3) != JNI_OK) return JNI_ERR;
+    if (!cls || (*env)->RegisterNatives(env, cls, methods, sizeof methods / sizeof methods[0]) != JNI_OK) return JNI_ERR;
     return (*env)->GetVersion(env);
 }
 JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_answer(JNIEnv* env, jclass cls, jint n) { return twice(n); }
@@ -72,13 +83,18 @@ keytool -genkeypair -alias test -keyalg RSA -keystore test.jks -storepass androi
 "$bt/apksigner" sign --ks test.jks --ks-pass pass:android --out probe.apk aligned.apk
 timeout 40 adb install probe.apk
 trap 'timeout 15 adb uninstall org.aotc.probe >/dev/null || true; rm -rf "$tmp"' EXIT
-since="$(adb shell "date '+%m-%d %H:%M:%S.%3N'" | tr -d '\r')"
-# The probe finishes in onCreate, before there is a first frame for am -W to observe.
-timeout 15 adb shell am start -n org.aotc.probe/.Probe
-for _ in {1..30}; do
-    timeout 8 adb logcat -t "$since" -s AotcProbe:I aotc-diag:I aotc-fatal:I > run.log
-    if grep -Eq 'AotcProbe.*(PASS|FAIL)' run.log; then break; fi
-    sleep 1
+for pass in cold warm; do
+    echo "Testing $pass code cache"
+    adb shell am force-stop org.aotc.probe
+    since="$(adb shell "date '+%m-%d %H:%M:%S.%3N'" | tr -d '\r')"
+    # The probe finishes in onCreate, before there is a first frame for am -W to observe.
+    timeout 15 adb shell am start -n org.aotc.probe/.Probe
+    for _ in {1..30}; do
+        timeout 8 adb logcat -t "$since" -s AotcProbe:I aotc-diag:I aotc-fatal:I aotc-guest:I > run.log
+        if grep -Eq 'AotcProbe.*(PASS|FAIL)' run.log; then break; fi
+        sleep 1
+    done
+    cat run.log
+    grep -q 'AotcProbe.*PASS arm64 result=42' run.log
+    if grep -Fq '[missing]' run.log; then exit 1; fi
 done
-cat run.log
-grep -q 'AotcProbe.*PASS arm64 result=42' run.log

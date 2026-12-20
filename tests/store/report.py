@@ -8,7 +8,8 @@ import re
 from statistics import median
 
 FIELDS = ("mode", "package", "version", "status", "abi", "loaded", "mapped", "cold_ms", "display_ms",
-          "opened", "target", "tapped", "same_process", "idle_delta", "tap_delta", "restart_ms")
+          "opened", "target", "tapped", "same_process", "idle_delta", "tap_delta", "restart_ms",
+          "action", "new_labels", "removed_labels", "back_sent", "back_delta", "restored", "assertion", "move")
 STABLE = {"observed", "unchanged"}
 
 
@@ -43,7 +44,10 @@ def read_results(folder):
                 key = row["mode"], row["package"]
                 if key in records or row["mode"] != log.parent.name:
                     raise ValueError(f"duplicate or inconsistent result {key}")
-                row["target"] = row.get("tap", [""])[0]
+                tap = row.get("tap", [])
+                row["target"] = tap[0] if tap else "-"
+                row["action"] = ("none" if not row.get("tapped") else
+                                 "gesture" if len(tap) == 5 else "canvas" if row.get("canvas") else "click")
                 records[key] = row
     if not records:
         raise ValueError("no store-N/MODE/results.jsonl files found")
@@ -62,6 +66,9 @@ def summarize(records):
               "changed", sum(r["status"] == "observed" for r in confirmed))
         if mode == "aotc":
             loaded = [r for r in confirmed if r.get("loaded")]
+            print("clicks", sum(len(r.get("tap", [])) == 3 and bool(r.get("tapped")) for r in rows),
+                  "stable with new labels", sum(bool(r.get("new_labels")) for r in live),
+                  "returned", sum(bool(r.get("restored")) for r in live))
             print("stable with load", sum(bool(r.get("loaded")) for r in live),
                   "with load and first frame", len(loaded), "changed", sum(r["status"] == "observed" for r in loaded))
         else:
