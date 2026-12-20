@@ -17,6 +17,17 @@ import report
 
 
 class DriverTest(unittest.TestCase):
+    def test_anr_stack_requires_current_process_and_package(self):
+        part = ('----- pid 17 at 2026-12-20 -----\nCmd line: org.sample:media\n'
+                '"main" prio=5 tid=1 Blocked\n  at com.example.Player.load(Player.java:13)\n\n'
+                '"RenderThread" prio=5 tid=2 Native\n  native: worker\n\n')
+        all_traces = part.replace("org.sample", "org.other") + part + part.replace("17 at", "27 at")
+        stack = drive.anr_main_threads(all_traces, "org.sample", {"17"})
+        self.assertIn("Player.load", stack)
+        for wrong in ("RenderThread", "org.other", "pid 27"):
+            self.assertNotIn(wrong, stack)
+        self.assertFalse(drive.anr_main_threads("TIMEOUT", "org.sample", {"17"}))
+
     def test_tombstone_parent_never_belongs_to_app(self):
         log = ("F DEBUG: pid: 5538, ppid: 2395, tid: 5538, name: app  >>> org.sample <<<\n"
                "F DEBUG: pid: 123, tid: 456, name: media  >>> org.sample:media <<<\n"
@@ -157,6 +168,24 @@ class DriverTest(unittest.TestCase):
         self.assertIsNone(choose("购买", "同意"))
         self.assertIsNone(choose("登录", "同意并登录"))
         self.assertIsNone(choose("隐私政策", "确定"))
+
+    def test_reject_ambiguous_and_checkable_actions(self):
+        node = '<node package="org.sample" enabled="true" clickable="true" text="Play" bounds="[1,2][31,42]"/>'
+        for other in (node.replace("[1,2]", "[11,2]") + node,
+                      node.replace("text=", 'checkable="true" text='),
+                      node.replace("text=", 'visible-to-user="false" text=')):
+            action, _ = yingyongbao.choose("<hierarchy>" + other + "</hierarchy>", "org.sample", False, set())
+            self.assertIsNone(action)
+
+    def test_discard_coordinates_when_app_restarts_in_foreground(self):
+        row = {"package": "org.sample"}
+        with TemporaryDirectory() as folder, patch("time.sleep"), \
+                patch.object(drive, "sh", return_value="8") as shell, \
+                patch.object(drive, "foreground", return_value=True), \
+                patch.object(yingyongbao, "deny_optional_prompt", return_value=False):
+            status = yingyongbao.exercise(row, Path(folder), "org.sample/.Main", ["7"])
+        self.assertEqual(status, "lost-focus")
+        self.assertFalse(any(call.args[0].startswith("input tap") for call in shell.call_args_list))
 
     def test_playback_evidence(self):
         first = "Session #0:\n package=org.player\n state=PlaybackState {state=PAUSED(2)}\n"

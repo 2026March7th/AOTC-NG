@@ -478,6 +478,22 @@ def process_ids(log, name, launched):
     return pids
 
 
+def anr_main_threads(dump, pkg, pids):
+    """Keep the app's main stack from this launch, never a previous AVD app."""
+    stacks = []
+    for process in re.split(r"(?m)(?=^----- pid \d+ at )", dump):
+        match = re.match(r"----- pid (\d+) at ", process)
+        if not match or match[1] not in pids:
+            continue
+        cmd = re.search(r"(?m)^Cmd line: ([^\n]+)", process)
+        if not cmd or cmd[1].strip().partition(":")[0] != pkg:
+            continue
+        stack = re.search(r'(?ms)^"main" [^\n]*\n.*?(?=\n\n|^"|^-----|\Z)', process)
+        if stack:
+            stacks.append("\n".join((process.splitlines()[0], cmd[0], stack[0].rstrip())))
+    return "\n\n".join(stacks)
+
+
 def run(pkg, version, paired, attempt=0, repeats=0):
     out = OUT.parent / f"restart-{attempt}" / MODE if attempt else OUT
     folder = out / pkg
@@ -518,6 +534,10 @@ def run(pkg, version, paired, attempt=0, repeats=0):
             row["status"] = "missing-log"
         elif row["anr"]:
             row["status"] = "anr"
+            trace = anr_main_threads(sh("dumpsys activity lastanr-traces", seconds=12), pkg, pids)
+            row["anr_main_stack"] = bool(trace)
+            if trace:
+                (folder / "anr-main.txt").write_text(trace + "\n", encoding="utf-8")
         elif row["crash"]:
             row["status"] = "crash-log"
     again = bool(row.get("abi")) and attempt < repeats

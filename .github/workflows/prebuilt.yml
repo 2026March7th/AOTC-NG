@@ -55,23 +55,58 @@ jobs:
             out/aotc-prepare
             out/SHA256SUMS
           if-no-files-found: error
+      - name: Analyze all maintained C translation units
+        run: |
+          bash scripts/analyze.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: staged-prebuilt
+          path: out/prebuilt.zip
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: audit
+          path: audit/**/*.txt
+          retention-days: 4
+  probe:
+    needs: android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ['30', '36.1', '37.0']
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: aotc-x86_64
+          path: out
+      - name: Select the pinned NDK
+        run: echo "NDK=$ANDROID_HOME/ndk/26.3.11579264" >> "$GITHUB_ENV"
       - name: Exercise APK, JNI and NativeActivity on Android x86_64
         run: |
           set -eu
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
-          image='system-images;android-30;google_apis;x86_64'
-          sdkmanager --install "platforms;android-34" "build-tools;34.0.0" "emulator" "$image" >sdk.log 2>&1 || { tail -c 1200 sdk.log; exit 1; }
+          target=android-${{ matrix.api }}
+          image="system-images;$target;google_apis;x86_64"
+          (cd out && sha256sum -c SHA256SUMS)
+          sdkmanager --install "ndk;26.3.11579264" "platforms;android-34" "build-tools;34.0.0" "emulator" "$image" >sdk.log 2>&1 || { tail -c 1200 sdk.log; exit 1; }
           sudo setfacl -m "u:$USER:rw" /dev/kvm
           export ANDROID_USER_HOME="$HOME/.android"
           export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd -f -n aotc -k "$image" -d pixel_2 -p "$ANDROID_AVD_HOME/aotc.avd"
           if ! test -s "$ANDROID_AVD_HOME/aotc.ini"; then
-            printf 'avd.ini.encoding=UTF-8\npath=%s/aotc.avd\ntarget=android-30\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/aotc.ini"
+            printf 'avd.ini.encoding=UTF-8\npath=%s/aotc.avd\ntarget=%s\n' "$ANDROID_AVD_HOME" "$target" > "$ANDROID_AVD_HOME/aotc.ini"
           fi
-          ls -l "$ANDROID_AVD_HOME/"
-          emulator -list-avds
           adb start-server
+          trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
+          emulator -list-avds
           nohup emulator -avd aotc -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -cores 2 -memory 3072 >emulator.log 2>&1 </dev/null &
           pid=$!
           for i in {1..90}; do
@@ -85,17 +120,30 @@ jobs:
           timeout 10 adb logcat -c
           trap 'timeout 8 adb logcat -d -s AndroidRuntime:E DEBUG:E AotcProbe:I aotc-diag:I aotc-fatal:I | tail -50' ERR
           timeout 180 bash engine/src/android/tests/apk/run.sh out/libaotc.so
-      - name: Analyze all maintained C translation units
+
+  package:
+    needs: probe
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: staged-prebuilt
+          path: out
+      - uses: actions/download-artifact@v5
+        with:
+          name: aotc-x86_64
+          path: tested
+      - name: Verify the entire package against the tested binaries
         run: |
-          bash scripts/analyze.sh
+          set -eu
+          unzip -q out/prebuilt.zip -d reviewed
+          (cd reviewed && sha256sum -c SHA256SUMS)
+          (cd tested && sha256sum -c SHA256SUMS)
+          cmp tested/libaotc.so reviewed/libaotc.so
+          cmp tested/aotc-prepare reviewed/bin/aotc-prepare
       - uses: actions/upload-artifact@v4
         with:
           name: full-prebuilt
           path: out/prebuilt.zip
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: audit
-          path: audit/**/*.txt
-          retention-days: 4
