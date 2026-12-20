@@ -16,7 +16,12 @@ class EvidenceTest(unittest.TestCase):
         self.digest = "1" * 64
         (self.path / "mount.txt").write_text("Bridge mounted in emulator: " + self.digest)
         (self.path / "order.txt").write_text("\n".join(reversed(suite.MODES)))
+        (self.path / "houdini-mount.txt").write_text("Bridge mounted in emulator: " + suite.HOUDINI)
+        for stage in ("bench", "suite"):
+            (self.path / f"{stage}-aotc.log").write_text("[LOAD] OK /app/lib/arm64/librender.so\n")
         for mode in suite.MODES:
+            (self.path / f"crash-{mode}.txt").touch()
+            (self.path / f"suite-crash-{mode}.log").touch()
             (self.path / f"props-{mode}.txt").write_text("fingerprint\n37\n17\nx86_64,arm64-v8a\n")
             (self.path / f"before-{mode}.txt").write_text("stock\n")
             for name in ("cpu", "timing"):
@@ -59,6 +64,12 @@ class EvidenceTest(unittest.TestCase):
         path = self.path / "suite-ndk.txt"
         path.write_text(path.read_text().replace("jni 4 4 101 99\n", ""))
         self.assertIn("jni incomplete", self.collect())
+        self.assertNotIn("AOTC /", self.log.getvalue())
+
+    def test_failed_run_is_ineligible(self):
+        (self.path / "suite-crash-aotc.log").write_text("Fatal signal")
+        (self.path / "bench-aotc.log").write_text("[LOAD] OK /app/lib/x86_64/librender.so")
+        self.assertEqual(len(self.collect()), 2)
         self.assertNotIn("AOTC /", self.log.getvalue())
 
     def test_duplicate(self):

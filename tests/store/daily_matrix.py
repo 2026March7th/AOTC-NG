@@ -11,7 +11,8 @@ from report import read_results
 
 APIS = ("36", "37")
 COLUMNS = ("api", "package", "version", "status", "opened", "background", "resumed", "same_process",
-           "crash", "anr", "recovered", "tapped", "feature_changed", "playback", "arm64_executed",
+           "crash", "anr", "recovered", "tapped", "feature_changed", "playback", "audio_active", "paused",
+           "played_again", "background_playing", "background_audio", "arm64_executed",
            "prepared", "prepare_ms", "aot_dispatches", "jit_dispatches", "jit_percent", "jit_fills", "object_hits", "backend_calls",
            "static_build_ms", "static_load_ms", "jit_ms", "compile_wait_ms", "cold_ms", "display_ms", "fault_blocks",
            "fault_instructions", "bridge_errors", "shard", "bridge_sha256")

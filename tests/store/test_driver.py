@@ -316,6 +316,18 @@ class DriverTest(unittest.TestCase):
         self.assertTrue(yingyongbao.is_playing(first.replace("PAUSED(2)", "3"), "org.player"))
         self.assertFalse(yingyongbao.is_playing("", "org.player"))
 
+    def test_media_session_without_headers(self):
+        log = (" package=org.player\n state=PlaybackState {state=PAUSED(2)}\n"
+               " package=org.player.other\n state=PlaybackState {state=PLAYING(3)}\n")
+        self.assertFalse(yingyongbao.is_playing(log, "org.player"))
+        self.assertTrue(yingyongbao.media_state(log, "org.player", 2))
+        self.assertTrue(yingyongbao.is_playing(log, "org.player.other"))
+        audio = " piid:345 u/pid:10123/552 state:started\n piid:346 u/pid:10124/400 state:paused"
+        self.assertTrue(yingyongbao.audio_active(audio, "10123"))
+        self.assertFalse(yingyongbao.audio_active(audio, "10124"))
+        self.assertFalse(yingyongbao.audio_active(audio, "1012"))
+        self.assertFalse(yingyongbao.audio_active(audio, "TIMEOUT"))
+
     def test_deny_button(self):
         owner = "com.android.permissioncontroller"
         focus = f"mCurrentFocus=Window{{123 u0 {owner}/.GrantPermissionsActivity}}"

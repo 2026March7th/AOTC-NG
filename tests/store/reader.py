@@ -12,6 +12,13 @@ from drive import foreground, profiles, sh, shot
 PKG = "org.koreader.launcher"
 APK = "89cecbe06eacd2ff7d91e37152d6beeb52809f2ca38060b6515ed8b00d152412"
 OUT = Path("evidence/reader")
+# Body digests from the original 15-page fixture on both pinned images.
+PAGES = {
+    "first": "174348023227e6a8c5119a7b486b22837bd01fe098b55f6270236a87fc77e25e",
+    "second": "395fb2fdcf5c97aa113690ddb6c42a84e8d90e4ba1a30d6664e37507eba0042a",
+    "third": "329467c5911715d54270652ab506d369d1b70088026f6da25e12da6a86a16740",
+    "menu": "6877e950f063dfbb951e6c5420ec013b7534c0b59e8de90fd2ad499cb7b88331",
+}
 
 
 def checked(command):
@@ -86,9 +93,8 @@ def navigate():
             pages[label] = step(label, x, y)
             print(label, pages[label][:16], flush=True)
         (OUT / "pages.json").write_text(json.dumps(pages, indent=2))
-        if (len(set(pages.values())) != 4 or pages["first"] != pages["back1"]
-                or pages["second"] != pages["back2"]):
-            raise RuntimeError("distinct pages, matching returns and menu required")
+        if pages != dict(PAGES, back1=PAGES["first"], back2=PAGES["second"]):
+            raise RuntimeError("expected pages 1-2-3-2-1 and the verified menu")
         checked("input keyevent KEYCODE_HOME")
         time.sleep(3)
         if foreground(PKG):
@@ -97,7 +103,10 @@ def navigate():
                 f"-f 0x10200000 -n {PKG}/.MainActivity")
         time.sleep(4)
         current()
-        shot(OUT / "resume.png")
+        resumed = shot(OUT / "resume.png")
+        digest = hashlib.sha256(resumed.crop((45, 140, 1035, 1570)).tobytes()).hexdigest()
+        if digest not in (PAGES["menu"], PAGES["first"]):
+            raise RuntimeError("reader resumed on an unexpected screen")
         log = checked("logcat -d")
         if re.search(r"ANR in " + re.escape(PKG) + r"|aotc-fatal:|Fatal signal \d+|FATAL EXCEPTION:", log):
             raise RuntimeError("review crash or ANR evidence")

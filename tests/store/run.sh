@@ -57,8 +57,10 @@ benchmark() {
 }
 benchmark native x86_64
 benchmark ndk arm64-v8a
-python3 -u drive.py native
-if [[ ${AOTC_ONLY:-0} != 1 ]]; then python3 -u drive.py ndk; fi
+if [[ ${AOTC_READER:-0} != 1 ]]; then
+  python3 -u drive.py native
+  if [[ ${AOTC_ONLY:-0} != 1 ]]; then python3 -u drive.py ndk; fi
+fi
 # Only the private, throwaway AVD is changed. A bind mount disappears on shutdown.
 adb push libaotc.so /data/local/tmp/libaotc.so
 adb shell chmod 755 /data/local/tmp/libaotc.so
@@ -92,6 +94,10 @@ adb shell wm size
 adb logcat -d >evidence/restart.log
 grep -iE 'nativebridge|native.bridge|aotc|ndk_translation|CANNOT LINK' evidence/restart.log | tail -20 || true
 benchmark aotc arm64-v8a
+if [[ ${AOTC_READER:-0} == 1 ]]; then exec python3 -u reader.py; fi
+if [[ ${AOTC_QQ:-0} == 1 ]]; then
+  adb shell dumpsys connectivity | grep -i VALIDATED | head -c 900 >evidence/network.txt || true
+fi
 if [[ ${AOTC_PROFILE:-0} == 1 ]]; then
   test "$(adb shell getprop ro.debuggable | tr -d '\r')" = 1
   # Profiling is only enabled for the selected package by drive.py.

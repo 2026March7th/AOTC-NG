@@ -6,6 +6,8 @@ import re
 from statistics import geometric_mean, median
 import sys
 
+# From the pinned comparison package. The runner verifies its input commit.
+HOUDINI = "5c4f83b03b6f5b1159fe19d32a65677e6529b02e866f154d59d28df48da8ec7c"
 MODES = ("native", "ndk", "aotc", "houdini")
 WORK = ("smooth", "integer", "fp64", "vector128", "memory", "zlib", "mulaw", "threads", "jni")
 SAMPLES = range(12)
@@ -78,6 +80,8 @@ def compare(folder, write, digest):
         raise ValueError("source platform or stock bridge changed")
     if (folder / "mount.txt").read_text().strip() != "Bridge mounted in emulator: " + digest:
         raise ValueError("wrong AOTC binary")
+    if (folder / "houdini-mount.txt").read_text().strip() != "Bridge mounted in emulator: " + HOUDINI:
+        raise ValueError("wrong Houdini binary")
     props = props.pop().splitlines()
     api = props[1]
     if not images.pop().strip() or not props[0] or "x86_64" not in props[3].split(","):
@@ -85,6 +89,14 @@ def compare(folder, write, digest):
     groups = {}
     errors = []
     for n, mode in enumerate(order):
+        for file in (f"crash-{mode}.txt", f"suite-crash-{mode}.log"):
+            if (folder / file).read_text().strip():
+                errors.append(f"{mode} nonempty crash log")
+        if mode == "aotc":
+            for stage in ("bench", "suite"):
+                log = (folder / f"{stage}-aotc.log").read_text()
+                if "aotc-fatal:" in log or not re.search(r"\[LOAD\] OK .*?/arm64/librender\.so", log):
+                    errors.append(f"{stage} missing clean ARM64 bridge load")
         def repeated(*values):
             write((api, n + 1, mode, "smooth", *values))
         data, problems = measurements(folder, mode, repeated)

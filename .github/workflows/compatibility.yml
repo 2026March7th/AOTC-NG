@@ -5,7 +5,7 @@ on:
       corpus:
         description: Test set and emulator images
         type: choice
-        options: [android11, yingyongbao, daily120]
+        options: [android11, yingyongbao, daily120, koreader]
         default: android11
       prepare:
         description: Precompile observed startup libraries before cold launch (daily120 only)
@@ -15,8 +15,12 @@ on:
         description: Count AOT and JIT dispatches in the disposable AVD (diagnostic runs only)
         type: boolean
         default: false
+      online:
+        description: Allow public DNS and web requests from disposable daily120 AVDs
+        type: boolean
+        default: false
       offline_dialogs:
-        description: Allow ordinary privacy prompts in disposable offline YingYongBao tests
+        description: Allow ordinary privacy prompts for the selected store apps (including online tests)
         type: boolean
         default: false
 permissions:
@@ -29,14 +33,16 @@ jobs:
       AOTC_PREPARE: ${{ inputs.prepare && inputs.corpus == 'daily120' && '1' || '0' }}
       AOTC_PROFILE: ${{ inputs.profile && '1' || '0' }}
       AOTC_DAILY: ${{ inputs.corpus == 'daily120' && '1' || '0' }}
-      AOTC_QQ_OFFLINE: ${{ inputs.corpus != 'android11' && '1' || '0' }}
+      AOTC_QQ: ${{ inputs.corpus == 'daily120' && inputs.online && '1' || '0' }}
+      AOTC_QQ_OFFLINE: ${{ (inputs.corpus == 'yingyongbao' || (inputs.corpus == 'daily120' && !inputs.online)) && '1' || '0' }}
+      AOTC_READER: ${{ inputs.corpus == 'koreader' && '1' || '0' }}
       AOTC_QQ_DIALOGS: ${{ inputs.offline_dialogs && '1' || '0' }}
     timeout-minutes: 65
     strategy:
       fail-fast: false
       matrix:
-        system: ${{ fromJSON(inputs.corpus == 'daily120' && '["36.1","37.0"]' || '["auto"]') }}
-        shard: ${{ fromJSON(inputs.corpus != 'android11' && '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]' || '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]') }}
+        system: ${{ fromJSON((inputs.corpus == 'daily120' || inputs.corpus == 'koreader') && '["36.1","37.0"]' || '["auto"]') }}
+        shard: ${{ fromJSON(inputs.corpus == 'koreader' && '[0]' || inputs.corpus != 'android11' && '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]' || '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]') }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -52,10 +58,15 @@ jobs:
           TOTAL: 16
         run: |
           set -euo pipefail
-          cp tests/store/{*.py,*.tsv,*.sh} smoke/
+          cp tests/store/{*.py,*.tsv,*.sh,*.c} smoke/
           cd smoke
           mkdir evidence
           sha256sum libaotc.so
+          if [[ "$CORPUS" == koreader ]]; then
+            curl -fsSL --retry 2 https://github.com/koreader/koreader/releases/download/v2026.07.1/koreader-android-arm64-v2026.07.1.apk -o reader.apk
+            echo "89cecbe06eacd2ff7d91e37152d6beeb52809f2ca38060b6515ed8b00d152412  reader.apk" | sha256sum -c -
+            exit 0
+          fi
           if [[ "$CORPUS" != android11 ]]; then
             ISOLATE=com.microsoft.emmx python3 -u fetch_qq.py | tee evidence/fetch.log
           else
@@ -63,7 +74,7 @@ jobs:
           fi
           cp selection.tsv evidence/
       - name: Build timing probes on a matched sample
-        if: matrix.shard == 0 || matrix.shard == 1
+        if: inputs.corpus != 'koreader' && (matrix.shard == 0 || matrix.shard == 1)
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-34" "build-tools;34.0.0" >bt.log 2>&1 || { tail -c 600 bt.log; exit 1; }
           cd smoke && bash benchmark.sh
@@ -72,7 +83,7 @@ jobs:
           set -eu
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           target=android-30
-          if [[ "$CORPUS" == daily120 ]]; then
+          if [[ "$CORPUS" == daily120 || "$CORPUS" == koreader ]]; then
             target=android-${{ matrix.system }}
           elif [[ "$CORPUS" == yingyongbao ]]; then
             if (( ${{ matrix.shard }} % 2 )); then target=android-37.0; else target=android-36.1; fi
@@ -90,20 +101,28 @@ jobs:
           cat >Dockerfile <<'DOCKER'
           ARG BASE
           FROM ${BASE}
-          RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 python3-pil libpulse0 libnss3 libgl1 libx11-6 libxcb1 libxcomposite1 libxkbcommon0 libxdamage1 libxfixes3 libxrandr2 libasound2t64 libdbus-1-3 libfontconfig1 libxext6 libxrender1 libxshmfence1 libxkbcommon-x11-0 libx11-xcb1 libxtst6 libxi6 libsm6 libusb-1.0-0 libvulkan1
+          RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends iptables util-linux python3 python3-pil libpulse0 libnss3 libgl1 libx11-6 libxcb1 libxcomposite1 libxkbcommon0 libxdamage1 libxfixes3 libxrandr2 libasound2t64 libdbus-1-3 libfontconfig1 libxext6 libxrender1 libxshmfence1 libxkbcommon-x11-0 libx11-xcb1 libxtst6 libxi6 libsm6 libusb-1.0-0 libvulkan1
           DOCKER
           mkdir -p empty-context
           for base in ubuntu:24.04 mirror.gcr.io/library/ubuntu:24.04 public.ecr.aws/ubuntu/ubuntu:24.04; do
             timeout 190 docker build --build-arg "BASE=$base" -t bridge-ci empty-context -f Dockerfile && break
           done
           docker image inspect bridge-ci >/dev/null
-      - name: Compare the stock bridge and AOTC without external networking
+      - name: Exercise the selected corpus in a disposable AVD
         run: |
-          docker run --rm --network none -e AOTC_PREPARE -e AOTC_PROFILE -e AOTC_QQ_OFFLINE -e AOTC_QQ_DIALOGS \
+          network=(--network none)
+          command=(bash -c 'python3 test_driver.py && bash run.sh')
+          if [[ "$AOTC_QQ" == 1 ]]; then
+            docker network create --ipv6=false avd-web
+            network=(--network avd-web --cap-add NET_ADMIN)
+            command=(bash network.sh)
+          fi
+          docker run --rm "${network[@]}" -e AOTC_PREPARE -e AOTC_PROFILE -e AOTC_QQ_OFFLINE -e AOTC_QQ_DIALOGS \
+            -e AOTC_READER -e AOTC_DAILY -e AOTC_QQ \
             -e AOTC_ONLY=${{ matrix.shard == 16 && '1' || '0' }} --device=/dev/kvm --shm-size=1g \
             -v "$ANDROID_HOME:$ANDROID_HOME:ro" -e ANDROID_HOME \
             -v "$PWD/smoke:$PWD/smoke" -w "$PWD/smoke" -e ANDROID_AVD_HOME="$PWD/smoke/avd" \
-            bridge-ci bash -c 'python3 test_driver.py && bash run.sh'
+            bridge-ci "${command[@]}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

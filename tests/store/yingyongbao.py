@@ -108,21 +108,54 @@ def deny_optional_prompt(sh):
     return False
 
 
-def is_playing(media, package):
-    """Require the player identity and active state in the same session."""
-    sessions = re.split(r"(?m)^\s*Session #\d+", media)[1:]
+def media_state(media, package, state):
+    """Check an exact package and state in the same Android session.
+
+    Some versions omit Session #N. A second package always ends a record.
+    """
+    records = re.split(r"(?m)^\s*Session #\d+|(?=^\s*package=)", media)
     return any(
-        re.search(r"\bpackage=" + re.escape(package) + r"(?=\s|$)", session)
-        and re.search(r"state=PlaybackState \{state=(?:PLAYING\()?3\b", session)
-        for session in sessions
+        re.search(r"(?m)^\s*package=" + re.escape(package) + r"(?=\s|$)", session)
+        and re.search(r"state=PlaybackState \{state=(?:[A-Z_]+\()?" + str(state) + r"\b", session)
+        for session in records
     )
 
 
-def reader_dismiss(frame, labels):
-    """Only the two observed optional overlays on the pinned 720x1280 image.
+def is_playing(media, package):
+    return media_state(media, package, 3)
+
+
+def audio_active(audio, uid):
+    return uid.isdigit() and any(
+        re.search(r"\bu/pid:\s*" + uid + r"/\d+\b", line)
+        and re.search(r"\bstate:\s*started\b", line, re.I)
+        for line in audio.splitlines() if "piid:" in line
+    )
+
+
+def check_player(sh, row, folder, pkg, current):
+    uid = sh(f"stat -c %u /data/user/0/{pkg}")
+    row["audio_active"] = audio_active(sh("dumpsys audio"), uid)
+    # Use media keys only while the verified player owns the foreground.
+    # Record incomplete steps rather than inferring success from a visible UI.
+    for tag, key, before, after in (("paused", "PAUSE", 3, 2), ("played_again", "PLAY", 2, 3)):
+        if not current() or not media_state(sh("dumpsys media_session"), pkg, before):
+            return
+        if sh("input keyevent KEYCODE_MEDIA_" + key):
+            return
+        time.sleep(2)
+        session = sh("dumpsys media_session")
+        (folder / f"{tag}.txt").write_text(session)
+        row[tag] = media_state(session, pkg, after)
+        if not row[tag]:
+            return
+
+
+def reader_control(frame, labels):
+    """Two optional overlays and a mini-player on the pinned 720x1280 image.
 
     UIAutomator can time out while a banner animates. Match the actual close
-    glyph or both the heading and Cancel, never a consent or rewards button.
+    glyph, the heading and Cancel, or the entire play glyph on a known tab.
     The frame from drive.shot excludes 80 pixels above and 100 below.
     """
     if frame.size != (720, 1100) or frame.mode != "L" or RESTRICTED.search("\n".join(labels)):
@@ -140,6 +173,9 @@ def reader_dismiss(frame, labels):
     if (match((201, 858, 273, 908), 128, "a22d070d2048340ac261fe91")
             and match((263, 692, 460, 742), 128, "a7f2f3596a30426fb4ecee15")):
         return "dismiss", "取消推送通知", 237, 883
+    if ({"音乐", "听书", "首页", "推荐"}.issubset(labels)
+            and match((588, 909, 666, 981), 180, "d390f66f8aab46a60c984f60")):
+        return "feature", "播放", 625, 945
     return None
 
 
@@ -185,12 +221,12 @@ def exercise(row, folder, component, pid):
         (folder / f"screen-{step}.json").write_text(json.dumps(labels, ensure_ascii=False))
         before = shot(folder / f"screen-{step}.png")
         if reader:
-            dismiss = reader_dismiss(before, labels)
+            dismiss = reader_control(before, labels)
             if dismiss:
                 if any(a["label"] == dismiss[1] for a in actions):
                     break
                 confirm = shot(folder / f"confirm-{step}.png")
-                if reader_dismiss(confirm, labels) != dismiss:
+                if reader_control(confirm, labels) != dismiss:
                     continue
                 choice = dismiss
         if not choice:
@@ -227,6 +263,8 @@ def exercise(row, folder, component, pid):
                     (folder / f"media-{attempt}.txt").write_text(media)
                     row["playback"] = is_playing(media, pkg)
                     if row["playback"]:
+                        if reader:
+                            check_player(sh, row, folder, pkg, has_focus)
                         break
             elif sum(a["role"] == "feature" for a in actions) < (4 if reader else 2):
                 # A category or library can reveal a separate playback control.
@@ -239,6 +277,9 @@ def exercise(row, folder, component, pid):
     row["background"] = bool(re.search(r"mCurrentFocus=Window\{[^}]+ [\w.]+/", focused)) and (
         " " + pkg + "/" not in focused and not foreground(pkg)
         and bool(pid) and pid == sh("pidof " + pkg).split())
+    if reader and row["background"] and row.get("played_again"):
+        row["background_playing"] = is_playing(sh("dumpsys media_session"), pkg)
+        row["background_audio"] = audio_active(sh("dumpsys audio"), sh(f"stat -c %u /data/user/0/{pkg}"))
     out = sh("am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "
              "-f 0x10200000 -n " + component, seconds=24)
     (folder / "resume.txt").write_text(out)
