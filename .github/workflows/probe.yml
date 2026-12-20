@@ -29,8 +29,9 @@ jobs:
           mkdir -p smoke/evidence
           cp tests/store/{*.py,*.sh,*.tsv} smoke/
           cd smoke
+          printf 'cn.ledongli.ldl\tmmkv sgmainso-6.8.260602 leveldb runner runnerutil fulltrace zcachecore pexapng pexwebp pexgif pexcore tnet zstd LedongliCPP\n' >> startup.tsv
           sha256sum -c SHA256SUMS
-          export AOTC_DAILY=1 AOTC_PACKAGES="com.xs.fm"
+          export AOTC_DAILY=1 AOTC_PACKAGES="cn.ledongli.ldl"
           n=${{ matrix.shard }}
           SHARD=$((n/2)) TOTAL=1 python3 -u fetch_qq.py | tee evidence/fetch.log
           cp selection.tsv evidence/
@@ -88,6 +89,19 @@ jobs:
           exec setpriv --no-new-privs --bounding-set=-net_admin,-net_raw bash -c 'python3 test_driver.py && bash run.sh'
           WEB
           sed -i '/^python3 -u drive.py aotc/i adb shell dumpsys connectivity | grep -i VALIDATED | head -c 900 >evidence/network.txt || true' smoke/run.sh
+          test "$(tail -1 smoke/run.sh)" = "python3 -u drive.py aotc"
+          sed -i '$d' smoke/run.sh
+          cat >>smoke/run.sh <<'PAIR'
+          order="0 1"
+          if [[ $(adb shell getprop ro.build.version.sdk | tr -d '\r') == 37 ]]; then order="1 0"; fi
+          echo "$order" > evidence/order.txt
+          for prepare in $order; do
+            if adb shell pm list packages | grep -Fxq 'package:cn.ledongli.ldl'; then exit 1; fi
+            AOTC_PREPARE="$prepare" python3 -u drive.py aotc
+            mv evidence/aotc "evidence/prepared-$prepare"
+            sleep 4
+          done
+          PAIR
           docker run --rm --network avd-web --cap-add NET_ADMIN -e AOTC_QQ=1 -e AOTC_QQ_DIALOGS=1 -e AOTC_ONLY=1 -e AOTC_PROFILE=1 -e AOTC_PREPARE=1 --device=/dev/kvm --shm-size=1g \
             -v "$ANDROID_HOME:$ANDROID_HOME:ro" -e ANDROID_HOME \
             -v "$PWD/smoke:$PWD/smoke" -w "$PWD/smoke" -e ANDROID_AVD_HOME="$PWD/smoke/avd" \
