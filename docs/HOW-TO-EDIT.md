@@ -13,6 +13,8 @@
 | 单个库初始化成功，组合加载崩溃 | `bridge/linker.c`、`bridge/hle_dl.c` | 交换加载顺序。检查全局组、`DT_NEEDED` 依赖树和重定位目标。`RTLD_LOCAL` 库的同名导出不能覆盖无关库的符号 |
 | JNI 参数或返回值错误 | `bridge/jni.c`、`nativebridge/trampoline.c` 和 `aotc_stub.S` | 检查 ART 注册签名、整数及浮点寄存器、溢出到栈上的参数、线程的 `JNIEnv` |
 | 窗口或输入异常 | `bridge/activity.c`、`graphics.h`、`hle.c` | 窗口来自 libandroid。EGL/GLES 按 NDK 原型转发。回调需要桥接桩 |
+| 解码器不可用或音轨为空 | `bridge/hle_media.c` | 按设备实际导出解析同步 API。格式键是指针变量，浮点参数来自向量寄存器。携带回调或 JNI 环境的方法需单独适配 |
+| 线程身份不一致 | `bridge/bridge.c`、`bridge/hle_thread.c` | 对照 [bionic 的 ARM64 TLS 槽位](https://android.googlesource.com/platform/bionic/%2B/refs/heads/main/libc/platform/bionic/tls_defines.h)。槽 1 存放 `pthread_t`，系统线程号由 `pthread_gettid_np` 返回 |
 | 文件或计时器行为不符 | `bridge/hle_posix.c`、`hle_libc.c` | 检查 open 标志、文件长度、线程错误码和 Android API 级别 |
 | 首次执行慢或跳到未编译地址 | `bridge/bridge.c`、`fault.c` | 检查可执行区间、首次编译、分发表命中和信号日志 |
 

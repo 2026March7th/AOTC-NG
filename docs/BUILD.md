@@ -48,6 +48,7 @@ bash engine/src/android/tests/apk/run.sh out/libaotc.so
 - 加载与调用覆盖 APK 条目校验、依赖库构造、Android RELR 重定位、JNI 重载、v8 跳板复用、CriticalNative 的 9 个整数参数、25 个混合参数、位图像素读写和 NativeActivity 生命周期。
 - `libanswer.so` 调用依赖库，再由依赖库回调 `libanswer.so`。另一个独立加载的库导出同名函数。测试检查局部重定位、按句柄查询、`RTLD_DEFAULT` 和显式提升至 `RTLD_GLOBAL` 后的结果。静态分派同时验证半字索引和带符号的 32 位跳转偏移。
 - 运行时检查覆盖系统属性回调、设备 API 级别、ARM64 直接系统调用、线程清理、宽字符、格式化输出、文件错误码、timerfd、eventfd、ppoll 和 Looper。
+- ARM64 测试库生成 12 帧静音 MP3，调用 Android 的 [Media NDK](https://developer.android.com/ndk/reference/group/media) 提取音轨并用同步解码器读回 PCM。日志 `media track=1 started=1` 后的 `pcm` 必须大于 0。无需联网、麦克风或音频输出。此项不验证第三方播放器、异步回调或受保护内容。
 - 静态路径测试覆盖 256 个无导出名称、无展开表提示的间接回调。动态代码测试改为验证匿名映射申请执行权限时得到 `EACCES`，不会在未准备的地址运行代码。
 - 事件循环检查覆盖 `epoll_create1`、`epoll_ctl`、`epoll_pwait`、64 位事件数据、临时信号掩码恢复和无效掩码长度。属性读取对比旧接口与回调接口。
 - `syscall` 测试覆盖 timerfd 创建、设置、读取和失败时的错误码。直接 `svc` 必须返回原始负错误码并保留 libc 的 `errno`。
