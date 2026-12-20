@@ -32,6 +32,7 @@
 #if defined(__linux__)
 #include <sys/syscall.h>
 #ifdef __ANDROID__
+#include <sys/epoll.h>
 #include <sys/timerfd.h>
 #include <sys/eventfd.h>
 #endif
@@ -385,6 +386,46 @@ void signals_leave(void) {
 
 /* ---- the kernel's system calls from an HLE call ---- */
 
+#ifdef __ANDROID__
+/* AArch64 pads epoll_event before the 64-bit payload. The x86-64 kernel
+   packs it, so neither the event array nor a guest sigset can be passed
+   through to the host. Keep the guest mask until kernel_deliver returns
+   or constructs the handler frame. */
+typedef struct {
+    uint32_t events, padding;
+    uint64_t data;
+} ArmEpollEvent;
+
+static int64_t wait_events(GuestSignals* t, const uint64_t a[6]) {
+    int max = (int)a[2];
+    if (max <= 0 || max > INT32_MAX / (int)sizeof(ArmEpollEvent)) return -GNU_EINVAL;
+    if (!a[1]) return -GNU_EFAULT;
+    int64_t error = gnu_signal_call_mask(&t->k, 22, a);
+    if (error) return error;
+
+    /* Avoid losing a wakeup between checking the guest queue and sleeping.
+       Only change the host carrier. The guest's mask belongs to the VM. */
+    sigset_t block, original;
+    sigemptyset(&block);
+    sigaddset(&block, s.carrier);
+    int rc = pthread_sigmask(SIG_BLOCK, &block, &original);
+    if (rc) return -rc;
+    sigset_t during = original;
+    sigdelset(&during, s.carrier);
+    struct epoll_event events[64];
+    int n = -EINTR;
+    if (!gnu_signal_wanted(&t->k)) {
+        n = epoll_pwait((int)a[0], events, max < 64 ? max : 64, (int)a[3], &during);
+        if (n < 0) n = -errno;
+    }
+    pthread_sigmask(SIG_SETMASK, &original, NULL);
+    if (n <= 0) return n;
+    ArmEpollEvent out[64];
+    for (int i = 0; i < n; ++i) out[i] = (ArmEpollEvent){events[i].events, 0, events[i].data.u64};
+    return gnu_kernel_write(t->k.kernel, a[1], out, (size_t)n * sizeof *out) ? -GNU_EFAULT : n;
+}
+#endif
+
 /* number with arguments a (guest addresses are host ones), with the signals that stop it: their handlers run in the
    bridge's loop on c, and Linux's restart rules give the result, EINTR or the call again */
 static int64_t kernel_call(CPU* c, uint64_t number, const uint64_t a[6], bool* known_out) {
@@ -396,11 +437,19 @@ static int64_t kernel_call(CPU* c, uint64_t number, const uint64_t a[6], bool* k
     for (;;) {
         int64_t r;
         t_signal.in_kernel++;
-        bool known = gnu_kernel_syscall(&t->k, number, a, &r);
+        bool known = true;
+#ifdef __ANDROID__
+        if (number == 22) {
+            int saved = errno;
+            r = wait_events(t, a);
+            errno = saved;
+        } else
+#endif
+            known = gnu_kernel_syscall(&t->k, number, a, &r);
         t_signal.in_kernel--;
         if (known_out) *known_out = known;
         if (!known) return -GNU_ENOSYS;
-        if (!is_restart(r) && !gnu_signal_maybe(&t->k)) return r;
+        if (!t->k.saved_mask_valid && !is_restart(r) && !gnu_signal_maybe(&t->k)) return r;
         /* the HLE call's own registers: the handler's frame keeps them, with the pc 4 back for a restart */
         CPU saved = *c;
         int d = kernel_deliver(t, &r, a[0]);
@@ -430,10 +479,21 @@ long hle_kernel_syscall(long number, const uint64_t a[6], CPU* c, bool* known) {
     /* AArch64 Linux numbers, shared by bionic syscall() and raw SVC.
        Bionic LP64 uses the same itimerspec layout on both architectures.
        Return raw -errno and leave libc errno conversion to kernel_result. */
-    if (number == 19 || (number >= 85 && number <= 87)) {
+    if ((number >= 19 && number <= 21) || (number >= 85 && number <= 87)) {
         int saved = errno, rc;
         switch (number) {
         case 19: rc = eventfd((unsigned)a[0], (int)a[1]); break;
+        case 20: rc = epoll_create1((int)a[0]); break;
+        case 21: {
+            ArmEpollEvent e = {0};
+            if ((int)a[1] != EPOLL_CTL_DEL && !host_copy_checked(&e, (const void*)(uintptr_t)a[3], sizeof e)) {
+                errno = EFAULT;
+                rc = -1;
+            } else {
+                rc = host_epoll_ctl((int)a[0], (int)a[1], (int)a[2], e.events, e.data);
+            }
+            break;
+        }
         case 85: rc = timerfd_create((int)a[0], (int)a[1]); break;
         case 86: rc = timerfd_settime((int)a[0], (int)a[1], (const struct itimerspec*)(uintptr_t)a[2],
                                       (struct itimerspec*)(uintptr_t)a[3]); break;
@@ -538,6 +598,12 @@ static void g_pthread_sigmask(CPU* c, void* data) {
     X(0) = (uint64_t)-call6(c, 135, X(0), X(1), X(2), 8);
 }
 #ifdef __ANDROID__
+static void g_epoll_pwait(CPU* c, void* data) {
+    (void)data;
+    const uint64_t args[6] = {X(0), X(1), X(2), X(3), X(4), 8};
+    result(c, kernel_call(c, 22, args, NULL));
+}
+
 /* ppoll waits on host fds, but its temporary mask concerns guest signals.
    Passing it to the host could block the bridge's own wakeup signal. */
 static void g_ppoll(CPU* c, void* data) {
@@ -670,6 +736,7 @@ const HleSymbol hle_signal[] = {
     {"pthread_sigmask64", g_pthread_sigmask, NULL},
 #ifdef __ANDROID__
     {"ppoll", g_ppoll, NULL}, {"ppoll64", g_ppoll, NULL},
+    {"epoll_pwait", g_epoll_pwait, NULL}, {"epoll_pwait64", g_epoll_pwait, NULL},
 #endif
     {"sigpending", g_sigpending, NULL},
     {"sigpending64", g_sigpending, NULL},

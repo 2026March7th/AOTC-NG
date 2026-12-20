@@ -110,7 +110,7 @@
 -        return;
 +        return 0;
      }
-@@ -875,5 +862,6 @@
+@@ -875,5 +862,24 @@
      free(temporary);
 -}
 -
@@ -119,8 +119,26 @@
 +}
 +
 +#if defined(SNX_OBJECT_ARENA)
++/* Keep the existing object format. Stream units to a unique sibling so a
++   reader always sees one complete generation, even across app processes. */
++static int save_objects(const char* path, const SnxLinkInput* inputs, size_t count) {
++    char* tmp = snx_format("%s.XXXXXX", path);
++    int fd = mkstemp(tmp);
++    int rc = -1;
++    if (fd >= 0) {
++        close(fd);
++        size_t bytes;
++        char error[256];
++        if (!snx_objects_pack_write(inputs, count, tmp, &bytes, NULL, NULL, NULL, error, sizeof error))
++            rc = plat_replace_file(tmp, path);
++        if (rc) unlink(tmp);
++    }
++    free(tmp);
++    return rc;
++}
++
  /* The module's objects (its descriptor and units, not the runtime library), loaded into the recompiler's arena: made
-@@ -899,5 +887,6 @@
+@@ -899,5 +905,6 @@
      }
 +    if (load_descriptor(r, m, (const Descriptor*)(uintptr_t)address)) return -1;
      m->arena_owner = r;
@@ -128,12 +146,27 @@
 -    return load_descriptor(r, m, (const Descriptor*)(uintptr_t)address);
 +    return 0;
  }
-@@ -913,3 +902,3 @@
+@@ -906,5 +913,6 @@
+ static int load_cached_objects(struct snx_recompiler* r, struct snx_recompiled* m, const char* path) {
+-    size_t size = 0, count = 0;
+-    unsigned char* data = snx_read_file(path, &size);
+-    SnxLinkInput* inputs = data ? snx_objects_unpack(data, size, "cached object", &count) : NULL;
++    size_t count = 0;
++    PFileMap file;
++    if (plat_file_map(&file, path)) return -1;
++    SnxLinkInput* inputs = snx_objects_unpack(file.data, (size_t)file.size, "cached object", &count);
+     int rc = -1;
+@@ -913,3 +921,3 @@
      if (rc) {
 -        free(m->dispatch);
 +        if (m->dispatch) free((void**)m->dispatch - 1);
          m->dispatch = NULL;
-@@ -943,5 +932,7 @@
+@@ -918,3 +926,3 @@
+     free(inputs);
+-    free(data);
++    plat_file_unmap(&file);
+     r->error[0] = 0;
+@@ -943,5 +951,7 @@
      }
 -    if (r->cache) {
 +    if (r->static_path) {
@@ -143,17 +176,22 @@
 -#if defined(__powerpc64__)
 +#if defined(SNX_OBJECT_ARENA)
          if (!load_cached_objects(r, m, cached)) {
-@@ -954,2 +945,3 @@
+@@ -954,2 +964,3 @@
      }
 +    ++r->backend_runs;
      units = chunks(codegen, r->jobs, &count);
-@@ -1039,6 +1031,17 @@
+@@ -1039,11 +1050,20 @@
      exports[0] = DESCRIPTOR_SYMBOL;
 -#if defined(__powerpc64__)
 +#if defined(SNX_OBJECT_ARENA)
      /* into the arena instead of a module file of its own (arena_load): the cache keeps the objects */
      (void)exports;
 -    if (arena_load(r, m, inputs + 1, n - 1)) goto done;
+-    if (cached) {
+-        size_t packed_size;
+-        unsigned char* packed = snx_objects_pack(inputs + 1, n - 1, &packed_size);
+-        if (packed) save_cached(cached, packed, packed_size);
+-        free(packed);
 +    if (arena_load(r, m, inputs + 1, n - 1)) {
 +#if defined(__ANDROID__) && defined(__x86_64__)
 +        if (r->require_save) goto done;
@@ -166,24 +204,17 @@
 +        goto done;
 +#endif
 +    }
-     if (cached) {
-@@ -1046,4 +1049,8 @@
-         unsigned char* packed = snx_objects_pack(inputs + 1, n - 1, &packed_size);
--        if (packed) save_cached(cached, packed, packed_size);
-+        int failed = !packed || save_cached(cached, packed, packed_size);
-         free(packed);
-+        if (failed && r->require_save) {
-+            fail(r, "cannot save static module");
-+            goto done;
-+        }
++    if (cached && save_objects(cached, inputs + 1, n - 1) && r->require_save) {
++        fail(r, "cannot save static module");
++        goto done;
      }
-@@ -1051,2 +1058,5 @@
+@@ -1051,2 +1071,5 @@
      goto done;
 +#if defined(__ANDROID__) && defined(__x86_64__)
 +link_image:
 +#endif
  #endif
-@@ -1277,3 +1287,9 @@
+@@ -1277,3 +1300,9 @@
      m->features = r->features;
 -    if (keep_code(r, m, ranges, range_count)) {
 +    if (r->static_prefix && range_count == 1) {
@@ -194,14 +225,14 @@
 +    }
 +    if (!r->sparse && keep_code(r, m, ranges, range_count)) {
          free(views);
-@@ -1345,6 +1361,2 @@
+@@ -1345,6 +1374,2 @@
      }
 -    if (atomic_load_explicit(&m->jit, memory_order_relaxed) &&
 -        atomic_load_explicit(&m->jit, memory_order_relaxed) != JIT_NONE)
 -        snx_jit_service_free(
 -            atomic_load_explicit(&m->jit, memory_order_relaxed)); /* its threads stop before the code they read goes */
      destroy_code_update_lock(m);
-@@ -1363,2 +1375,11 @@
+@@ -1363,2 +1388,11 @@
      if (code_hi) *code_hi = m->code_hi;
 +}
 +
@@ -213,7 +244,7 @@
 +    *functions = m->entry_functions;
 +    return m->entry_count;
  }
-@@ -1478,7 +1499,2 @@
+@@ -1478,7 +1512,2 @@
      }
 -    /* Invalidate overlapping lazy JIT units */
 -    {

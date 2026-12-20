@@ -43,9 +43,12 @@ bash engine/src/android/tests/apk/run.sh out/libaotc.so
 
 The probe starts four processes. An empty cache must fail in `load-only` mode. `prepare` must save objects with zero guest executions. The next `load-only` and default runs must each produce `PASS arm64 result=42` with zero backend calls and zero dispatch misses. The APK is uninstalled afterward.
 
+With `aotc-prepare` beside the input bridge, the script also runs the CLI four times in a separate temporary cache. It truncates one object before the third run. Expect 4, 0, 1 and 0 builds, with 0, 4, 3 and 4 hits respectively. Every run must report `misses=0 guest=0`.
+
 - Loading and calls cover APK validation, sibling constructors, Android RELR relocations, overloaded JNI methods, v8 trampoline reuse, nine CriticalNative integer arguments, 25 mixed arguments, bitmap pixel access and NativeActivity callbacks.
 - Runtime checks exercise property callbacks, the device API level, raw ARM64 system calls, thread cleanup, wide strings, formatting, file errors, timerfd, eventfd, ppoll and the looper.
 - The static test calls 256 hidden functions through relocated pointers without unwind table hints. The dynamic test checks that an anonymous executable mapping is rejected with `EACCES`.
+- Event loop checks cover `epoll_create1`, `epoll_ctl`, `epoll_pwait`, 64-bit payloads, temporary signal mask restoration and an invalid mask size. Property tests compare the legacy and callback APIs.
 - The timerfd tests verify creation, setting, reading and errors through `syscall`. Raw `svc` must return negative error numbers and preserve libc `errno`.
 
 Run the [store application tests](../tests/store/README.md) to exercise the system bridge. See the [README](../README.en.md) for device scripts and ROM properties.

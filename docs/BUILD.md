@@ -43,9 +43,12 @@ bash engine/src/android/tests/apk/run.sh out/libaotc.so
 
 脚本用独立进程验证四种情况。空缓存下 `load-only` 必须拒绝启动。`prepare` 生成对象，来宾执行次数必须为 0。再次启动的 `load-only` 和默认模式都要输出 `PASS arm64 result=42`，后端调用和分派缺失均为 0。测试结束后卸载 APK。
 
+当输入的桥接库与 `aotc-prepare` 位于同一目录时，脚本还会在独立的临时缓存中连续运行四次预编译。第三次前会截断其中一个文件。应依次看到 4、0、1、0 次编译，命中数为 0、4、3、4，全部满足 `misses=0 guest=0`。
+
 - 加载与调用覆盖 APK 条目校验、依赖库构造、Android RELR 重定位、JNI 重载、v8 跳板复用、CriticalNative 的 9 个整数参数、25 个混合参数、位图像素读写和 NativeActivity 生命周期。
 - 运行时检查覆盖系统属性回调、设备 API 级别、ARM64 直接系统调用、线程清理、宽字符、格式化输出、文件错误码、timerfd、eventfd、ppoll 和 Looper。
 - 静态路径测试覆盖 256 个无导出名称、无展开表提示的间接回调。动态代码测试改为验证匿名映射申请执行权限时得到 `EACCES`，不会在未准备的地址运行代码。
+- 事件循环检查覆盖 `epoll_create1`、`epoll_ctl`、`epoll_pwait`、64 位事件数据、临时信号掩码恢复和无效掩码长度。属性读取对比旧接口与回调接口。
 - `syscall` 测试覆盖 timerfd 创建、设置、读取和失败时的错误码。直接 `svc` 必须返回原始负错误码并保留 libc 的 `errno`。
 
 通过系统桥启动完整应用的步骤见[商店应用测试](../tests/store/README.md)。设备脚本和 ROM 属性见[首页](../README.md)。

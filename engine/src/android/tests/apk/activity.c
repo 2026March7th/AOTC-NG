@@ -17,6 +17,7 @@
 #include <signal.h>
 #include <sys/ucontext.h>
 #include <sys/eventfd.h>
+#include <sys/epoll.h>
 #include <sys/statfs.h>
 #include <sys/system_properties.h>
 #include <sched.h>
@@ -72,6 +73,26 @@ static int check_timer_syscalls(void) {
 
 static void increment(void* arg) { ++*(int*)arg; }
 
+static int check_epoll(void) {
+    int queue = (int)syscall(20, EPOLL_CLOEXEC);
+    if (queue < 0) return 0;
+    int fd = eventfd(1, EFD_NONBLOCK);
+    struct epoll_event in = {.events = EPOLLIN, .data.u64 = UINT64_C(0x9988776655443322)}, out = {0};
+    sigset_t before = {0}, mask = {0}, after = {0};
+    int ok = fd >= 0 && !sigprocmask(SIG_SETMASK, NULL, &before) &&
+             !sigaddset(&mask, SIGUSR1) && !syscall(21, queue, EPOLL_CTL_ADD, fd, &in) &&
+             epoll_pwait(queue, &out, 1, 0, &mask) == 1 && out.events == EPOLLIN &&
+             out.data.u64 == in.data.u64 && !sigprocmask(SIG_SETMASK, NULL, &after) &&
+             !memcmp(&before, &after, sizeof before);
+    out.data.u64 = 0;
+    ok = ok && syscall(22, queue, &out, 1, 0, &mask, 4) == -1 && errno == EINVAL &&
+         syscall(22, queue, &out, 1, 0, NULL, 8) == 1 && out.data.u64 == in.data.u64 &&
+         !syscall(21, queue, EPOLL_CTL_DEL, fd, NULL) && !epoll_pwait(queue, &out, 1, 0, NULL);
+    if (fd >= 0) close(fd);
+    close(queue);
+    return ok;
+}
+
 static void check_abi(void* cookie, const char* name, const char* value, uint32_t serial) {
     *(int*)cookie = !strcmp(name, "ro.product.cpu.abi") && !strcmp(value, "arm64-v8a");
 }
@@ -81,6 +102,12 @@ static int check_runtime(void) {
     const prop_info* prop = __system_property_find("ro.product.cpu.abi");
     if (!prop) return 0;
     __system_property_read_callback(prop, check_abi, &abi);
+    char key[PROP_NAME_MAX], property[PROP_VALUE_MAX];
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+    if (__system_property_read(prop, key, property) != 9 || strcmp(key, "ro.product.cpu.abi") ||
+        strcmp(property, "arm64-v8a") || __system_property_read(prop, NULL, property) != 9) return 0;
+#pragma clang diagnostic pop
     cpu_set_t set;
     if (!abi || sched_getaffinity(0, sizeof set, &set) || !CPU_COUNT(&set)) return 0;
     char state[128] __attribute__((aligned(8)));
@@ -203,7 +230,7 @@ static int check_io(ANativeActivity* activity) {
     if (table_switch(0) != 40 || table_switch(1) != 43 || table_switch(96) != 42 || table_switch(97) != 0) return 0;
     if (link_offset() != 42) return 0;
     if (hidden_switch(0) != 39 || hidden_switch(1) != 40 || hidden_switch(3) != 42) return 0;
-    if (!check_timer_syscalls()) return 0;
+    if (!check_timer_syscalls() || !check_epoll()) return 0;
     errno = ERANGE;
     if (raw_syscall(-1) != -ENOSYS || errno != ERANGE ||
         raw_syscall(172) != getpid() || raw_syscall(178) != gettid()) return 0;
