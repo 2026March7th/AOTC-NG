@@ -62,7 +62,6 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
 }
 JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_answer(JNIEnv* env, jclass cls, jint n) { return twice(n); }
 C
-"$tc/llvm-nm" --dynamic --undefined-only "$arm/libactivity.so"
 head -c 64 "$arm/libanswer.so" > assets/truncated.bin
 cp "$arm/libanswer.so" assets/compressed.bin
 cat > AndroidManifest.xml <<'XML'
@@ -97,4 +96,5 @@ for pass in cold warm; do
     done
     cat run.log
     grep -q 'AotcProbe.*PASS arm64 result=42' run.log
+    if grep -Fq '[missing]' run.log; then exit 1; fi
 done

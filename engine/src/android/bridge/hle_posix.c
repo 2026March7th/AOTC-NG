@@ -79,6 +79,7 @@
 #ifdef __ANDROID__
 #include <sys/timerfd.h>
 #include <mntent.h>
+#include <sys/syscall.h>
 #endif
 #include <sys/inotify.h>
 #include <sys/signalfd.h>
@@ -371,6 +372,14 @@ static void g_fdopen(CPU* c, void* data) {
     char mode[16];
     X(0) = (uint64_t)(uintptr_t)fdopen((int)X(0), file_mode(STR(1), mode));
 }
+#ifdef __ANDROID__
+/* Bionic only exports renameat2 from API 30. Use the host number with the
+   Linux arguments on older bionic versions too. */
+static void g_renameat2(CPU* c, void* data) {
+    (void)data;
+    X(0) = wide_int(syscall(SYS_renameat2, (int)X(0), STR(1), (int)X(2), STR(3), (unsigned)X(4)));
+}
+#endif
 static void g_rename(CPU* c, void* data) {
     (void)data;
 #ifdef _WIN32
@@ -2549,6 +2558,7 @@ const HleSymbol hle_posix[] = {
 #ifdef __ANDROID__
     /* CLOCK_*, TFD_* and struct itimerspec match between the LP64 ABIs. */
     P(statvfs), P(fstatvfs), P(timerfd_create), P(timerfd_settime), P(timerfd_gettime), P(mkdirat), P(renameat), P(fdopendir),
+    P(__sched_cpucount), P(getprogname), P(mkostemp), A(renameat2, g_renameat2),
     P(setmntent), P(getmntent), P(endmntent),
     P(rewinddir), P(seekdir), P(telldir),
     P(posix_openpt), P(grantpt), P(unlockpt), P(ptsname), P(ptsname_r),

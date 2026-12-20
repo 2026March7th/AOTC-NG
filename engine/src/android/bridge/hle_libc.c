@@ -1553,7 +1553,8 @@ static void g_malloc_usable_size(CPU* c, void* data) {
 /* bionic's rand() is random(): 31 bits, where Windows' RAND_MAX is 32767 */
 #endif
 
-/* ---- rand and random: bionic's sequence on every host ----
+#ifndef __ANDROID__
+/* ---- rand and random: bionic's sequence on other hosts ----
    bionic's rand() is random(), the BSD additive feedback generator: 31 words of state, the feedback 3 words apart,
    seeded by the Park-Miller recurrence (16807 x mod 2^31 - 1) and run 310 times. glibc's rand() is the same, but
    FreeBSD's and macOS's are other generators, and a game that seeds it with a constant to make a key (a decryption's
@@ -1600,6 +1601,8 @@ static void g_srandom(CPU* c, void* data) {
     seed_random((uint32_t)X(0));
     pthread_mutex_unlock(&g_random_state.lock);
 }
+
+#endif
 
 /* the bridge's own forms of bionic's functions (above), each called with its own type: hle_pass calls through a type
    of eight integers, which only the host C library's functions, built without -fsanitize=function, can take */
@@ -1797,7 +1800,12 @@ const HleSymbol hle_libc[] = {
     {"freelocale", g_freelocale, NULL}, {"uselocale", g_uselocale, NULL}, P(localeconv),
     /* numbers (libm is hle_libm.c) */
     T(atof, d_p), T(strtod, d_pp), T(strtof, f_pp), {"difftime", difftime_, NULL},
+#ifdef __ANDROID__
+    /* All six calls must operate on the same bionic random state. */
+    P(rand), P(random), P(srand), P(srandom), P(initstate), P(setstate),
+#else
     {"rand", g_random, NULL}, {"random", g_random, NULL}, {"srand", g_srandom, NULL}, {"srandom", g_srandom, NULL},
+#endif
     P(div), {"ldiv", g_lldiv, NULL}, {"lldiv", g_lldiv, NULL},
     {"", NULL, NULL},
 };

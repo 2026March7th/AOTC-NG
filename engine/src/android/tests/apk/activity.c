@@ -59,6 +59,13 @@ static int check_runtime(void) {
     __system_property_read_callback(prop, check_abi, &abi);
     cpu_set_t set;
     if (!abi || sched_getaffinity(0, sizeof set, &set) || !CPU_COUNT(&set)) return 0;
+    char state[128] __attribute__((aligned(8)));
+    char* previous = initstate(123, state, sizeof state);
+    if (!previous) return 0;
+    long first = random();
+    srandom(123);
+    long second = random();
+    if (!setstate(previous) || first != second || !getprogname()) return 0;
     int count = 0;
     pthread_cleanup_push(increment, &count);
     pthread_cleanup_push(increment, &count);

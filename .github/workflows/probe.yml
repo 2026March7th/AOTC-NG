@@ -4,7 +4,6 @@ on:
     branches: [verify/arm64-apk]
 permissions:
   contents: read
-  actions: read
 jobs:
   android:
     if: github.repository == '2026March7th/AOTC-NG'
@@ -14,17 +13,44 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v5
+      - name: Prepare pinned sources and check scripts
+        run: |
+          set -euxo pipefail
+          python3 scripts/verify_logic.py
+          bash tests/device-fixture.sh
+          git init -q ScarletNX
+          git -C ScarletNX fetch -q --depth=1 https://github.com/scarletnx/ScarletNX.git 0f247545850ba123ba0e30045d08fa2c74bbc99e
+          git -C ScarletNX checkout -q FETCH_HEAD
+          for f in scripts/*.sh engine/src/android/tests/apk/*.sh; do bash -n "$f"; done
+          echo "AOTC_WORK=$PWD" >> "$GITHUB_ENV"
+          echo "NDK=$ANDROID_HOME/ndk/26.3.11579264" >> "$GITHUB_ENV"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;26.3.11579264' >sdk.log 2>&1 || { tail -c 900 sdk.log; exit 1; }
+      - name: Build graphics inputs and all engine objects
+        run: |
+          set -eu
+          clang --version
+          cmake --version
+          bash scripts/prepare_gfx.sh
+          if ! bash scripts/build.sh; then
+            tail -90 scripts/build.log
+            for err in official/nb/full_objs/*.o.err official/nb/out/*.o.err; do
+              if [ -s "$err" ]; then echo "$err"; head -10 "$err"; fi
+            done
+            exit 1
+          fi
+          tail -36 scripts/build.log
+          bash scripts/package.sh
+          cd out
+          sha256sum libaotc.so | tee SHA256SUMS
+          readelf -d libaotc.so | grep NEEDED
+          nm -D --defined-only libaotc.so | grep -E ' (NativeBridgeItf|linker_load_app|snx_zip_stored_at)$'
+      - uses: actions/upload-artifact@v4
         with:
           name: aotc-x86_64
-          run-id: 50586473364
-          github-token: ${{ github.token }}
-          path: out
-      - run: |
-          echo "NDK=$ANDROID_HOME/ndk/26.3.11579264" >> "$GITHUB_ENV"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;26.3.11579264' >sdk.log 2>&1
-          cd "$ANDROID_HOME/ndk/26.3.11579264/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include"
-          grep -nE 'sched_cpucount|CPU_COUNT|sched_getaffinity|getprogname|initstate|setstate|mkostemp|renameat2' sched.h stdlib.h stdio.h
+          path: |
+            out/libaotc.so
+            out/SHA256SUMS
+          if-no-files-found: error
       - name: Exercise APK, JNI and NativeActivity on Android x86_64
         run: |
           set -eu
@@ -53,5 +79,19 @@ jobs:
           adb shell getprop ro.product.cpu.abilist
           set -exo pipefail
           timeout 10 adb logcat -c
-          trap 'timeout 8 adb logcat -d -s AndroidRuntime:E DEBUG:E AotcProbe:I aotc-diag:I aotc-fatal:I aotc-guest:I | tail -50' ERR
+          trap 'timeout 8 adb logcat -d -s AndroidRuntime:E DEBUG:E AotcProbe:I aotc-diag:I aotc-fatal:I | tail -50' ERR
           timeout 120 bash engine/src/android/tests/apk/run.sh out/libaotc.so
+      - name: Analyze all maintained C translation units
+        run: |
+          bash scripts/analyze.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: full-prebuilt
+          path: out/prebuilt.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: audit
+          path: audit/**/*.txt
+          retention-days: 4
