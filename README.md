@@ -1,68 +1,28 @@
 # AOTC-NG
 
-**Android x86-64 平台上的 ARM64 → x86-64 静态翻译系统层（NativeBridge）。**
+中文 · [English](README.en.md)
 
-> 中文 | [English](README.en.md)
+AOTC-NG 是 Android x86-64 的实验性 NativeBridge。ART 通过 `libaotc.so` 加载应用的 ARM64 原生库。ScarletNX 按需把可达函数编译成 x86-64 代码，并在应用私有目录缓存编译结果。Java 和 Kotlin 代码仍由 ART 执行。
 
-## 简介
+**先看[兼容性和性能实测](docs/RESULTS.md)**。首次启动可能需要编译代码。部分应用在初始化、图形渲染或后台线程中失败。选择了 ARM64、进入启动页、完成功能操作是三个独立的检查项。
 
-AOTC-NG 通过标准 `NativeBridgeItf` 由 ART/zygote 透明加载 `libaotc.so`，将 ARM64 应用的 `.so` 一次性重编译为 x86-64（带磁盘 JIT 缓存）。运行时无解释器、无指令分发。
+## 试用
 
-系统层基于官方 ScarletNX 重编译器，遵循 GPLv3 授权。哔哩哔哩车机版已验证可正常启动运行。
+建议先在可丢弃的 x86-64 模拟器上运行[测试 APK](docs/BUILD.md)或[商店应用测试](tests/store/README.md)。测试 APK 可直接调用桥，无需写入系统分区。
 
-## 快速开始
+`prebuilt/` 包含桥接库、ARM64 依赖和设备脚本。可在该目录执行 `sha256sum -c SHA256SUMS` 核对文件。设备脚本仅适用于已启用 ARM64 ABI、具备 root 权限且允许重新挂载 `/system` 的测试镜像。请先保存可恢复的整机快照。更换系统桥可能导致应用或系统无法启动。
 
-`prebuilt/` 目录包含开箱即用的编译产物：
+1. 将 `prebuilt/` 的**内容**复制到设备的 `/sdcard/aotc-ng/`。
+2. 在设备终端执行 `su -c 'sh /sdcard/aotc-ng/scripts/install.sh'`，成功后重启。
+3. 打开含 ARM64 库的应用，执行 `su -c 'sh /sdcard/aotc-ng/scripts/verify.sh'`。结果保存在 `/sdcard/aotc-ng-verify.txt`。
+4. 回退时执行 `su -c 'sh /sdcard/aotc-ng/scripts/restore.sh'` 并重启。脚本恢复首次安装前的 `build.prop`，仅清理清单中摘要仍一致的库。没有备份时会停止。
 
-```
-prebuilt/
-├── libaotc.so          # NativeBridge 核心库（md5 2688622aa99e31618654545d1462e681）
-├── guest/              # Google 官方 ARM64 库（翻译素材）
-└── scripts/            # 设备安装 / 恢复 / 验证脚本
-```
+若重启后 `getprop ro.dalvik.vm.native.bridge` 仍显示旧桥，请检查 ROM 启动时的属性来源。脚本不改写 ramdisk。
 
-设备需 root（无需 ADB）：
+## 开发
 
-```bash
-# 将 prebuilt/ 拷贝至设备 /sdcard/aotc-ng/
-su -c 'sh /sdcard/aotc-ng/scripts/install.sh'   # 安装
-reboot                                           # 重启
-su -c 'sh /sdcard/aotc-ng/scripts/verify.sh'    # 验证并回传日志
-```
+- [构建和验证](docs/BUILD.md)包含固定版本的 ScarletNX、NDK 和测试命令。
+- [源码导览](docs/HOW-TO-EDIT.md)介绍 APK 加载、JNI、窗口、编译缓存和故障定位。
+- [测试样本](tests/store/apps.tsv)按包名、版本、来源和 SHA-256 固定。
 
-卸载：`su -c 'sh /sdcard/aotc-ng/scripts/restore.sh'` 后重启。
-
-> 集成到 ROM 时，`build.prop` 与 ramdisk 的 `default.prop` 均须写入 `ro.dalvik.vm.native.bridge=libaotc.so`，否则后者覆盖前者导致加载旧 bridge。
-
-## 架构
-
-| 库类型 | 处理方式 | 代码位置 |
-|---|---|---|
-| 系统库（libc/libm/libEGL/libz/...） | 走 HLE，经 `open_host()` / `hle_kernel_syscall()` 调用真内核 | `engine/src/android/bridge/hle_*.c` |
-| 非系统库（app 私有 NDK 库、libsqlite/libc++/libicu...） | 由重编译器真实翻译为 x86-64 | `engine/src/android/bridge/linker.c` 的 `load_needed` |
-
-NativeBridge 接口实现位于 `engine/src/android/nativebridge/`（`aotc.c`、`trampoline.c` 等）。
-
-## 目录
-
-```
-.
-├── engine/src/android/   # 系统层源码（bridge + nativebridge）
-├── prebuilt/             # 编译产物与设备侧脚本（开箱即用）
-├── scripts/              # 开发侧构建与校验脚本
-├── docs/                 # 源码修改指南、构建说明
-├── LICENSE / CREDITS.md  # 授权与第三方许可
-└── README.md
-```
-
-## 修改源码
-
-参阅 [`docs/HOW-TO-EDIT.md`](docs/HOW-TO-EDIT.md)（英文 [`.en.md`](docs/HOW-TO-EDIT.en.md)）。所有修改仅在 `engine/src/android/` 内进行，修改后执行 `bash scripts/build.sh` 重建。
-
-## 构建
-
-参阅 [`docs/BUILD.md`](docs/BUILD.md)（英文 [`.en.md`](docs/BUILD.en.md)）。
-
-## 授权
-
-底层引擎为 GPL-3.0-or-later，源码与授权声明见 `LICENSE`、`CREDITS.md`。`prebuilt/guest/` 中的 Google 官方库按其原始许可使用。
+代码许可见 [LICENSE](LICENSE) 和 [CREDITS.md](CREDITS.md)。`prebuilt/guest/` 中的第三方二进制沿用各自的许可。

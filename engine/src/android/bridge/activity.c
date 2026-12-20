@@ -10,7 +10,6 @@
 #include <android/native_activity.h>
 #include <dlfcn.h>
 #include <pthread.h>
-#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -19,10 +18,6 @@ typedef struct {
     ANativeActivityCallbacks callbacks;
     ANativeActivity* host;
 } Activity;
-
-/* Native app glue runs its own event thread. Keep the real NDK handle domain
-   for the rest of this process, including any worker surviving an activity. */
-static _Atomic bool native_mode;
 
 static uint64_t dispatch(Activity* a, uint64_t fn, uint64_t arg, unsigned count) {
     if (!fn) return 0;
@@ -93,28 +88,10 @@ void bridge_activity_create(uint64_t fn, void* activity, void* saved_state, size
         .onContentRectChanged = onContentRectChanged, .onConfigurationChanged = onConfigurationChanged,
         .onLowMemory = onLowMemory
     };
-    atomic_store_explicit(&native_mode, true, memory_order_release);
     uint64_t args[] = {(uintptr_t)&a->guest, (uintptr_t)saved_state, size};
     bridge_jni_app_call_enter();
     bridge_call(fn, args, 3);
     bridge_jni_app_call_leave();
-}
-
-/* ALooper and AInputQueue retain callbacks. Share a stable trampoline per
-   guest address, passing the original data pointer through unchanged. */
-static void* looper_callback(uint64_t fn) {
-    typedef struct Callback { uint64_t fn; void* entry; struct Callback* next; } Callback;
-    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-    static Callback* head;
-    pthread_mutex_lock(&lock);
-    Callback* p = head;
-    while (p && p->fn != fn) p = p->next;
-    if (!p && (p = malloc(sizeof *p))) {
-        *p = (Callback){fn, aotc_make_looper_trampoline(fn), head};
-        head = p;
-    }
-    pthread_mutex_unlock(&lock);
-    return p ? p->entry : NULL;
 }
 
 enum Kind { PLAIN, FLOAT_RESULT, ACTIVITY, ENV, ADD_FD, ATTACH_QUEUE, POLL };
@@ -122,7 +99,6 @@ typedef struct {
     const char* name;
     enum Kind kind;
     void* fn;
-    const HleSymbol* fallback;
 } Entry;
 
 /* Only NDK functions with matching 64-bit data layouts. In particular do
@@ -157,31 +133,35 @@ static Entry entries[] = {
     F(AMotionEvent_getPressure), F(AMotionEvent_getOrientation), F(AMotionEvent_getSize), F(AMotionEvent_getAxisValue),
     F(AMotionEvent_getHistoricalX), F(AMotionEvent_getHistoricalY), F(AMotionEvent_getHistoricalPressure),
     N(ANativeWindow_acquire), N(ANativeWindow_release), N(ANativeWindow_getWidth), N(ANativeWindow_getHeight),
-    N(ANativeWindow_getFormat), N(ANativeWindow_setBuffersGeometry), N(ANativeWindow_lock), N(ANativeWindow_unlockAndPost)
+    N(ANativeWindow_getFormat), N(ANativeWindow_setBuffersTransform), N(ANativeWindow_setBuffersDataSpace),
+    N(AHardwareBuffer_allocate), N(AHardwareBuffer_acquire), N(AHardwareBuffer_release),
+    N(AHardwareBuffer_describe), N(AHardwareBuffer_lock), N(AHardwareBuffer_unlock),
+    N(ANativeWindow_setBuffersGeometry), N(ANativeWindow_lock), N(ANativeWindow_unlockAndPost),
+    {"AMidiDevice_fromJava", ENV}, N(AMidiDevice_release), N(AMidiDevice_getType),
+    N(AMidiDevice_getDefaultProtocol), N(AMidiDevice_getNumInputPorts), N(AMidiDevice_getNumOutputPorts),
+    N(AMidiInputPort_open), N(AMidiInputPort_close), N(AMidiInputPort_send),
+    N(AMidiInputPort_sendFlush), N(AMidiInputPort_sendWithTimestamp),
+    N(AMidiOutputPort_open), N(AMidiOutputPort_close), N(AMidiOutputPort_receive)
 };
 #undef N
 #undef F
 
 static void initialize_entries(void) {
     void* android = dlopen("libandroid.so", RTLD_NOW | RTLD_LOCAL);
-    if (!android) return;
+    void* midi = dlopen("libamidi.so", RTLD_NOW | RTLD_LOCAL);
     for (size_t i = 0; i < sizeof entries / sizeof *entries; ++i) {
-        entries[i].fn = dlsym(android, entries[i].name);
-        entries[i].fallback = hle_find(entries[i].name);
+        void* lib = !strncmp(entries[i].name, "AMidi", 5) ? midi : android;
+        if (lib) entries[i].fn = dlsym(lib, entries[i].name);
     }
 }
 
 static void call_android(CPU* c, void* data) {
     const Entry* entry = data;
-    if (!atomic_load_explicit(&native_mode, memory_order_acquire) && entry->fallback) {
-        entry->fallback->handler(c, entry->fallback->data);
-        return;
-    }
     if (entry->kind == ACTIVITY && X(0)) X(0) = (uintptr_t)((Activity*)PTR(0))->host;
     if (entry->kind == ENV && X(0)) X(0) = (uintptr_t)bridge_jni_host(X(0));
     if (entry->kind == ADD_FD || entry->kind == ATTACH_QUEUE) {
         unsigned slot = entry->kind == ADD_FD ? 4 : 3;
-        if (X(slot) && !(X(slot) = (uintptr_t)looper_callback(X(slot)))) {
+        if (X(slot) && !(X(slot) = (uintptr_t)aotc_make_looper_trampoline(X(slot)))) {
             X(0) = UINT64_MAX;
             return;
         }

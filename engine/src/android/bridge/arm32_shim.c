@@ -232,12 +232,18 @@ static Shim s_attrib_pointerv = {"glGetVertexAttribPointerv", "", NULL, false};
 /* glGetVertexAttribPointerv(index, pname, pointer): a host pointer back as the guest's, an offset as it is */
 static void gl_get_vertex_attrib_pointerv(SnxArmCPU* c, void* data) {
     (void)data;
+    if (!arm32_mem || !R(2) || R(2) > UINT32_MAX - 3) return;
+    uint8_t* base = arm32_mem;
+    uint8_t* out = base + R(2);
     const HleSymbol* fn = find(&s_attrib_pointerv);
     void* p = NULL;
     uint64_t x[3] = {R(0), R(1), (uint64_t)(uintptr_t)&p};
     if (fn) call64(fn, x, 3, NULL, 0);
-    uint8_t* b = p;
-    wr32(R(2), b >= arm32_mem && b < arm32_mem + (UINT64_C(1) << 32) ? arm32_guest(b) : (uint32_t)(uintptr_t)p);
+    /* GL can return a byte offset instead of a pointer. Compare numeric
+       addresses without ordering pointers into unrelated allocations. */
+    uintptr_t address = (uintptr_t)p;
+    uintptr_t offset = address - (uintptr_t)base;
+    snx_st_le32(out, (uint32_t)(offset <= UINT32_MAX ? offset : address));
 }
 static Shim s_choose_config = {"eglChooseConfig", "", NULL, false};
 static Shim s_get_configs = {"eglGetConfigs", "", NULL, false};
@@ -298,7 +304,7 @@ static void looper_prepare(SnxArmCPU* c, void* data) {
             pthread_cond_init(&l->cond, NULL);
             memcpy(arm32_mem + g, &l, sizeof l);
             t_looper = g;
-        }
+        } else free(l);
     }
     R(0) = t_looper;
 }

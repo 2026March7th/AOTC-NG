@@ -1,15 +1,68 @@
 /* ARM64 half of the NativeActivity test. No application-specific libraries. */
 #include <android/configuration.h>
+#include <android/looper.h>
+#include <android/api-level.h>
 #include <android/native_activity.h>
+#include <errno.h>
+#include <fcntl.h>
 #include <libgen.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/timerfd.h>
+#include <unistd.h>
+
+static int never_ready(int fd, int events, void* data) { return 0; }
+
+/* Match the checked pipe write used by the Dart event loop. */
+extern ssize_t checked_write(int, const void*, size_t, size_t) __asm__("__write_chk");
+static int check_pipe(void) {
+    int fds[2];
+    if (pipe(fds) != 0) return 0;
+    const uint64_t msg[] = {1, 2, 3};
+    uint64_t received[3];
+    int ok = checked_write(fds[1], msg, sizeof msg, sizeof msg) == sizeof msg &&
+             read(fds[0], received, sizeof received) == sizeof received &&
+             !memcmp(msg, received, sizeof received);
+    close(fds[0]);
+    close(fds[1]);
+    return ok;
+}
+
+static int check_io(ANativeActivity* activity) {
+    if (!check_pipe()) return 0;
+    char path[1024];
+    int length = snprintf(path, sizeof path, "%s/io-XXXXXX", activity->internalDataPath);
+    if (length < 0 || (size_t)length >= sizeof path) return 0;
+    int file = mkstemp(path);
+    if (file < 0) return 0;
+    unlink(path);
+    int allocated = posix_fallocate64(file, 0, 4096) == 0 && lseek(file, 0, SEEK_END) == 4096;
+    void* page = mmap64(NULL, 8192, PROT_READ | PROT_WRITE, MAP_PRIVATE, file, 0);
+    int intact = page != MAP_FAILED && lseek(file, 0, SEEK_END) == 4096;
+    if (page != MAP_FAILED) munmap(page, 8192);
+    close(file);
+    if (!allocated || !intact) return 0;
+    if (android_get_device_api_level() != activity->sdkVersion) return 0;
+    int fd = open("/proc/self/aotc-missing-file", O_RDONLY);
+    if (fd >= 0 || errno != ENOENT) return 0;
+    fd = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK | TFD_CLOEXEC);
+    if (fd < 0) return 0;
+    struct itimerspec spec = {0};
+    ALooper* loop = ALooper_forThread();
+    int ok = loop && timerfd_settime(fd, 0, &spec, NULL) == 0 &&
+             timerfd_gettime(fd, &spec) == 0 &&
+             ALooper_addFd(loop, fd, ALOOPER_POLL_CALLBACK, ALOOPER_EVENT_INPUT, never_ready, NULL) == 1 &&
+             ALooper_removeFd(loop, fd) == 1;
+    close(fd);
+    return ok;
+}
 
 static void start(ANativeActivity* activity) {
     int* state = activity->instance;
-    if (!state || *state != 1) return;
+    if (!state || *state != 1 || !check_io(activity)) return;
     char path[] = "books/one/chapter.txt";
     lldiv_t result = lldiv(-43, 7);
     if (result.quot != -6 || result.rem != -1 || strcmp(dirname(path), "books/one")) return;

@@ -3,6 +3,9 @@
 /* The HLE libraries' symbols (hle.h), found by name through one sorted index of every table */
 #include "android/bridge/hle.h"
 #include "android/bridge/activity.h"
+#ifdef __ANDROID__
+#include "android/bridge/graphics.h"
+#endif
 #include "android/bridge/gles2.h"
 #include "android/bridge/hle_vulkan.h"
 #include "common/utilities/common.h"
@@ -16,7 +19,7 @@ static const char* const system_libraries[] = {
     "libc.so",     "libm.so",       "libdl.so",      "liblog.so",       "libandroid.so",    "libz.so",
     "libEGL.so",   "libGLESv1_CM.so", "libGLESv2.so", "libGLESv3.so",    "libvulkan.so",     "libOpenSLES.so",
     "libaaudio.so", "libmediandk.so", "libjnigraphics.so", "libnativewindow.so", "libstdc++.so", "libc++.so",
-    "libsync.so",  "libbinder_ndk.so", "libcamera2ndk.so", "libOpenMAXAL.so", "libneuralnetworks.so",
+    "libsync.so",  "libbinder_ndk.so", "libcamera2ndk.so", "libOpenMAXAL.so", "libneuralnetworks.so", "libamidi.so",
 };
 
 bool hle_is_system_library(const char* name) {
@@ -99,7 +102,8 @@ static const char* const blocking[] = {
     "pthread_rwlock_wrlock", "pthread_rwlock_timedrdlock", "pthread_rwlock_timedwrlock", "pthread_join",
     "pthread_barrier_wait", "sem_wait", "sem_timedwait", "sem_clockwait", "nanosleep", "clock_nanosleep", "usleep",
     "sleep", "poll", "ppoll", "select", "pselect", "epoll_wait", "epoll_pwait", "read", "readv", "pread", "pread64",
-    "write", "writev", "recv", "recvfrom", "recvmsg", "send", "sendto", "sendmsg", "accept", "accept4", "connect",
+    "write", "writev", "__read_chk", "__write_chk", "__pread_chk", "__pread64_chk",
+    "recv", "recvfrom", "recvmsg", "send", "sendto", "sendmsg", "accept", "accept4", "connect",
     "waitpid", "wait", "wait4", "flock", "syscall", "ALooper_pollOnce", "ALooper_pollAll",
 };
 static bool blocks(const char* name) {
@@ -118,6 +122,10 @@ const HleSymbol* hle_find(const char* name) {
 
 uint64_t hle_symbol(const char* name) {
 #ifdef __ANDROID__
+    /* eglGetProcAddress itself stays on the guest-side resolver. */
+    if ((!strncmp(name, "egl", 3) && strcmp(name, "eglGetProcAddress")) ||
+        (!strncmp(name, "gl", 2) && name[2] >= 'A' && name[2] <= 'Z'))
+        return android_graphics(name);
     if (*name == 'A') {
         uint64_t activity = bridge_activity_symbol(name);
         if (activity) return activity;

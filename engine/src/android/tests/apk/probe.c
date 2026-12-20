@@ -1,6 +1,7 @@
 /* x86-64 test driver. Exercise the public callbacks without modifying the device's zygote. */
 #include "native_bridge.h"
 #include <android/log.h>
+#include <android/api-level.h>
 #include <android/native_activity.h>
 #include <dlfcn.h>
 #include <jni.h>
@@ -23,6 +24,9 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     CHECK(nb);
     setenv("AOTC_CACHE", dir, 1);
     CHECK(nb->initialize(NULL, dir, "x86_64"));
+    CHECK(!nb->isPathSupported("/product/app/WebView.apk!/lib/x86_64"));
+    CHECK(nb->isPathSupported("/data/app/a/base.apk!/lib/arm64-v8a:/system/lib64"));
+    CHECK(nb->isPathSupported("/data/app/a/lib/arm64"));
     snprintf(entry, sizeof entry, "%s!/lib/x86_64/libprobe.so", path);
     CHECK(!nb->isSupported(entry));
     snprintf(entry, sizeof entry, "%s!/lib/arm64-v8a/libmissing.so", path);
@@ -57,7 +61,8 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
         activity_lib, "ANativeActivity_onCreate", NULL, 0);
     CHECK(create);
     ANativeActivityCallbacks callbacks = {0};
-    ANativeActivity activity = {.callbacks = &callbacks, .vm = vm, .env = env};
+    ANativeActivity activity = {.callbacks = &callbacks, .vm = vm, .env = env, .internalDataPath = dir,
+                                .sdkVersion = android_get_device_api_level()};
     int state = 0;
     create(&activity, &state, sizeof state);
     CHECK(state == 1 && callbacks.onStart && callbacks.onDestroy);

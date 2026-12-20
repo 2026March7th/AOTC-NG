@@ -45,7 +45,10 @@
 #include <wchar.h>
 #include <wctype.h>
 #include <stdatomic.h>
-#include <dlfcn.h> /* AOTC-NG: dlsym __android_log_write for on-device fatal diagnostics */
+#ifdef __ANDROID__
+#include <sys/system_properties.h>
+#endif
+#include "android/bridge/log.h"
 
 /* ---- the generic adapters ---- */
 
@@ -165,8 +168,16 @@ void hle_call_wide(CPU* c, void* fn, char kind, const char* params) {
     }
     /* the integers past x7 are the guest's stack slots, in order; the host's past its sixth are its stack's, in
        order: the floating ones stay in registers on both */
-    uint64_t s[4];
-    memcpy(s, (const void*)(uintptr_t)c->x[31], sizeof s);
+    unsigned integers = 12;
+    if (params) {
+        integers = 0;
+        for (; *params; ++params) integers += *params == 'I';
+    }
+    uint64_t s[4] = {0};
+    if (integers > 8) {
+        unsigned slots = integers > 12 ? 4 : integers - 8;
+        memcpy(s, (const void*)(uintptr_t)c->x[31], slots * sizeof *s);
+    }
     double v[8];
     for (int i = 0; i < 8; ++i) memcpy(&v[i], &c->v[i].d[0], sizeof v[i]);
     X(0) = ((CallWide)fn)(X(0), X(1), X(2), X(3), X(4), X(5), X(6), X(7), s[0], s[1], s[2], s[3], v[0], v[1], v[2],
@@ -286,14 +297,7 @@ static void aotc_fatal(const char* kind, uint64_t guest_lr, const char* fmt, ...
         snprintf(where, sizeof where, " at guest 0x%llx (unresolved)", (unsigned long long)guest_lr);
     char buf[1400];
     snprintf(buf, sizeof buf, "%s%s: %s", kind, where, detail);
-    fprintf(stderr, "scarletnx-android: %s\n", buf);
-    typedef int (*logwrite_fn)(int, const char*, const char*);
-    static logwrite_fn lw = (logwrite_fn)-1;
-    if (lw == (logwrite_fn)-1) {
-        void* s = dlsym(RTLD_DEFAULT, "__android_log_write");
-        if (s) lw = (logwrite_fn)s; /* else keep -1 so a later fatal retries */
-    }
-    if (lw != (logwrite_fn)-1 && lw) lw(6 /* ANDROID_LOG_ERROR */, "aotc-fatal", buf);
+    aotc_log_line(6, "aotc-fatal", buf);
 }
 
 static uint64_t stack_chk_guard;
@@ -307,7 +311,7 @@ static void stack_chk_fail(CPU* c, void* data) {
  * a real canary failure from a guest-triggered abort. */
 static void guest_abort(CPU* c, void* data) {
     (void)data;
-    aotc_fatal("GUEST_ABORT", X(30), "guest called abort() explicitly (was mislabeled as stack corruption)");
+    aotc_fatal("GUEST_ABORT", X(30), "guest called abort()");
     abort();
 }
 static void assert2(CPU* c, void* data) {
@@ -326,17 +330,8 @@ static void guest_exit(CPU* c, void* data) {
     exit((int)X(0));
 }
 
-/* ---- errno: bionic's numbers are Linux's (hle_impl.h) ---- */
-#if defined(__linux__)
-int* hle_errno_location(void) {
-    return &errno;
-}
-void hle_errno_begin(void) {}
-void hle_errno_end(void) {}
-void hle_set_errno(int linux_error) {
-    errno = linux_error;
-}
-#else
+/* A first call to __errno can itself trigger compilation. Keep the guest's
+   errno separate so compiler and log I/O cannot clobber a failed operation. */
 int* hle_errno_location(void) {
     return &t_hle_libc.error;
 }
@@ -346,14 +341,17 @@ void hle_errno_begin(void) {
 /* what the call left in the host's errno, as the guest's number. A call that succeeds may leave one, as POSIX
    allows: the guest's errno then changes, as a host call's may */
 void hle_errno_end(void) {
+#if defined(__linux__)
+    if (errno) t_hle_libc.error = errno;
+#else
     if (errno) t_hle_libc.error = -gnu_host_errno(errno);
+#endif
     errno = 0;
 }
 void hle_set_errno(int linux_error) {
     t_hle_libc.error = linux_error;
     errno = 0; /* not the host's, which hle_errno_end would take after it */
 }
-#endif
 static void errno_location(CPU* c, void* data) {
     (void)data;
     X(0) = (uint64_t)(uintptr_t)hle_errno_location();
@@ -612,6 +610,11 @@ static void read_chk(CPU* c, void* data) {
     (void)data;
     if (X(2) > X(3)) fortify_fail("read");
     X(0) = (uint64_t)read((int)X(0), PTR(1), X(2));
+}
+static void write_chk(CPU* c, void* data) {
+    (void)data;
+    if (X(2) > X(3)) fortify_fail("write");
+    X(0) = (uint64_t)write((int)X(0), PTR(1), X(2));
 }
 /* __pread_chk(fd, buffer, count, offset, buffer_size) and __pread64_chk: pread, fortified */
 static void pread_chk(CPU* c, void* data) {
@@ -1039,6 +1042,12 @@ void hle_locale_leave(void) {
 static const struct {
     const char *name, *value;
 } properties[] = {
+#ifdef __ANDROID__
+    /* Only the translated ABI is virtual. Read device values from Bionic. */
+    {"ro.product.cpu.abi", "arm64-v8a"}, {"ro.product.cpu.abilist", "arm64-v8a"},
+    {"ro.product.cpu.abilist64", "arm64-v8a"}, {"ro.product.cpu.abilist32", ""},
+    {"ro.arch", "arm64"},
+#else
     {"ro.build.version.sdk", "37"},          {"ro.build.version.release", "17"},
     {"ro.product.cpu.abi", "arm64-v8a"},     {"ro.product.manufacturer", "ScarletNX"},
     {"ro.product.cpu.abilist", "arm64-v8a,armeabi-v7a,armeabi"},
@@ -1049,6 +1058,7 @@ static const struct {
     {"ro.debuggable", "0"},                  {"ro.secure", "1"},
     {"ro.build.tags", "release-keys"},       {"ro.board.platform", "scarletnx"},
     {"ro.kernel.qemu", ""},                  {"ro.boot.qemu", ""},
+#endif
 };
 /* __system_property_get(name, value): the value's length, "" (0) for one the device doesn't have */
 static void system_property_get(CPU* c, void* data) {
@@ -1058,9 +1068,14 @@ static void system_property_get(CPU* c, void* data) {
     for (size_t i = 0; i < sizeof properties / sizeof *properties; ++i)
         if (!strcmp(properties[i].name, STR(0))) {
             snprintf(out, 92, "%s", properties[i].value); /* PROP_VALUE_MAX */
-            break;
+            X(0) = strlen(out);
+            return;
         }
-    X(0) = strlen(out);
+#ifdef __ANDROID__
+    X(0) = __system_property_get(STR(0), out);
+#else
+    X(0) = 0;
+#endif
 }
 
 /* LP64 ldiv_t and lldiv_t are two words, returned in x0 and x1. */
@@ -1075,20 +1090,27 @@ static void g_lldiv(CPU* c, void* data) {
 /* ---- the device ---- */
 static void get_device_api_level(CPU* c, void* data) {
     (void)data;
+#ifdef __ANDROID__
+    char sdk[PROP_VALUE_MAX] = {0};
+    __system_property_get("ro.build.version.sdk", sdk);
+    X(0) = (uint64_t)atoi(sdk);
+#else
     X(0) = 37;
+#endif
 }
 
 /* ---- liblog ---- */
-static const char* priority(uint64_t p) {
-    static const char* const letters[] = {"?", "?", "V", "D", "I", "W", "E", "F", "S"};
-    return p < 9 ? letters[p] : "?";
-}
 static void log_line(uint64_t prio, const char* tag, const char* text) {
-    fprintf(stderr, "%s/%s: %s\n", priority(prio), tag ? tag : "", text ? text : "");
+    aotc_log_line((int)prio, tag ? tag : "", text ? text : "");
 }
 static void android_log_write(CPU* c, void* data) {
     (void)data;
     log_line(X(0), STR(1), STR(2));
+    X(0) = 1;
+}
+static void android_log_buf_write(CPU* c, void* data) {
+    (void)data;
+    log_line(X(1), STR(2), STR(3));
     X(0) = 1;
 }
 static void android_log_print(CPU* c, void* data) {
@@ -1666,6 +1688,7 @@ const HleSymbol hle_libc[] = {
     {"__android_log_print", android_log_print, NULL},
     {"__android_log_vprint", android_log_vprint, NULL},
     {"__android_log_write", android_log_write, NULL},
+    {"__android_log_buf_write", android_log_buf_write, NULL},
     {"android_get_device_api_level", get_device_api_level, NULL},
     {"android_set_abort_message", set_abort_message, NULL},
     {"__system_property_get", system_property_get, NULL},
@@ -1700,6 +1723,7 @@ const HleSymbol hle_libc[] = {
     {"__strchr_chk", strchr_chk, NULL},
     {"__strrchr_chk", strrchr_chk, NULL},
     {"__read_chk", read_chk, NULL},
+    {"__write_chk", write_chk, NULL},
     {"__pread_chk", pread_chk, NULL},
     {"__pread64_chk", pread_chk, NULL},
     {"__FD_SET_chk", fd_set_chk, NULL},

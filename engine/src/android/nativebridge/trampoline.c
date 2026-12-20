@@ -18,6 +18,7 @@
 #include "android/bridge/activity.h"
 #include "common/cpu/aarch64/cpu.h"
 #include <stdint.h>
+#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
@@ -34,8 +35,10 @@ typedef struct {
     void*    entry_rsp;     /* 0x10 */
     uint64_t gpr[6];        /* 0x18 rdi rsi rdx rcx r8 r9 */
     unsigned char xmm[128]; /* 0x48 .. 0xc8, 8 xmm 16B each */
-    uint64_t stack_arg[8];  /* 0xc8 */
 } AotcFrame;
+
+_Static_assert(offsetof(AotcFrame, entry_rsp) == 16 && offsetof(AotcFrame, gpr) == 24 &&
+               offsetof(AotcFrame, xmm) == 72 && sizeof(AotcFrame) == 200, "aotc_stub.S layout");
 
 /* Tags passed in the stub's private metadata slot; neither is a JNI shorty. */
 static const char activity_tag, looper_tag;
@@ -61,38 +64,30 @@ uint64_t aotc_dispatch_c(AotcFrame* f) {
     c->x[0] = bridge_jni_env(env);
     c->x[1] = f->gpr[1];
 
-    uint64_t stack[64];
-    unsigned nx = 2, nv = 0, ns = 0;
-    unsigned gi = 2, si = 0, vi = 0;
-    /* Bounds mirror the official invoke(): stop once the guest stack-argument
-     * array is full.  Additional guards keep the fixed xmm/gpr/stack slots of
-     * AotcFrame in range for pathological signatures (SysV gives at most 6
-     * integer and 8 vector register arguments; the rest live on the stack). */
-    for (const char* p = shorty ? shorty + 1 : shorty; p && *p && ns < 64; ++p) {
-        char t = *p;
+    /* SysV spills integers after six registers, AAPCS64 after eight.
+       Both spill floating point after eight. Spills of both classes share
+       one ordered sequence in each ABI. ART limits the signature to 255 slots. */
+    uint64_t stack[256];
+    const uint64_t* spill = (const uint64_t*)f->entry_rsp + 1;
+    unsigned nx = 2, nv = 0, ns = 0, gi = 2;
+    for (const char* p = shorty && *shorty ? shorty + 1 : ""; *p; ++p) {
         uint64_t v;
-        if (t == 'F' || t == 'D') {
-            if (vi < 8) {
-                const unsigned char* xp = f->xmm + vi * 16;
-                v = (t == 'F') ? (uint64_t)(uint32_t)(*(const uint32_t*)xp)
-                               : *(const uint64_t*)xp;
-                vi++;
-            } else {
-                v = 0;  /* >8 vector args: only 8 xmm slots are captured */
-            }
+        if (*p == 'F' || *p == 'D') {
             if (nv < 8) {
                 memset(&c->v[nv], 0, sizeof c->v[nv]);
-                memcpy(&c->v[nv++].df[0], &v, 8);
-            } else {
-                stack[ns++] = v;
+                memcpy(&c->v[nv], f->xmm + nv * 16, *p == 'F' ? 4 : 8);
+                ++nv;
+                continue;
             }
+            v = *spill++;
         } else {
-            if (gi < 6) v = f->gpr[gi++];
-            else if (si < 8) v = f->stack_arg[si++];
-            else v = 0;
-            if (nx < 8) c->x[nx++] = v;
-            else stack[ns++] = v;
+            v = gi < 6 ? f->gpr[gi++] : *spill++;
+            if (nx < 8) {
+                c->x[nx++] = v;
+                continue;
+            }
         }
+        stack[ns++] = v;
     }
 
     uint64_t sp = c->x[31];
@@ -122,26 +117,29 @@ uint64_t aotc_dispatch_c(AotcFrame* f) {
     return r;
 }
 
-/* ART passes shorty with an explicit length; it is neither NUL-terminated nor
- * guaranteed to outlive this call.  Keep a bounded set of stable copies. */
-#define AOTC_MAX_SHORTIES 4096
-static char* g_shorties[AOTC_MAX_SHORTIES];
-static unsigned g_nshorty;
+/* A method can be resolved repeatedly and from several threads. ART can
+   release its buffer immediately, so intern the bounded descriptor. */
 const char* aotc_save_shorty(const char* shorty, uint32_t len) {
-    if (len > 256) len = 256; /* defensive cap */
-    char* copy = (char*)malloc((size_t)len + 1);
-    if (!copy) return NULL;
-    if (len && shorty) memcpy(copy, shorty, len); /* ART passes shorty=NULL,len=0 for JNI_OnLoad */
-    copy[len] = '\0';
-    /* ART calls getTrampoline from multiple threads; claim a slot atomically
-     * so two threads never write the same entry or overrun the array. */
-    unsigned slot = (unsigned)__sync_fetch_and_add(&g_nshorty, 1);
-    if (slot < AOTC_MAX_SHORTIES) {
-        g_shorties[slot] = copy;
-    } else {
-        (void)__sync_fetch_and_sub(&g_nshorty, 1);
+    typedef struct Signature { struct Signature* next; uint32_t len; char text[]; } Signature;
+    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+    static Signature* buckets[256];
+    if (!len) return "";
+    if (!shorty || len > 256) return NULL;
+    unsigned hash = 0;
+    for (uint32_t i = 0; i < len; ++i) hash = hash * 31 + (unsigned char)shorty[i];
+    Signature** bucket = &buckets[hash & 255];
+    pthread_mutex_lock(&lock);
+    Signature* p = *bucket;
+    while (p && (p->len != len || memcmp(p->text, shorty, len))) p = p->next;
+    if (!p && (p = malloc(sizeof *p + len + 1))) {
+        p->len = len;
+        memcpy(p->text, shorty, len);
+        p->text[len] = 0;
+        p->next = *bucket;
+        *bucket = p;
     }
-    return copy;
+    pthread_mutex_unlock(&lock);
+    return p ? p->text : NULL;
 }
 
 /* JNI_OnLoad(JavaVM*, void*) is called by ART with the HOST JavaVM* in rdi,
@@ -181,12 +179,12 @@ uint64_t aotc_dispatch_onload_c(AotcFrame* f) {
     return r;
 }
 
-static void* make_stub_trampoline(uint64_t guest_fn, const char* shorty,
+static void* allocate_stub(uint64_t guest_fn, const char* shorty,
                                   void* stub_addr) {
     long ps = sysconf(_SC_PAGESIZE);
     if (ps <= 0) ps = 4096;
-    void* p = NULL;
-    if (posix_memalign(&p, (size_t)ps, (size_t)ps) != 0) return NULL;
+    void* p = mmap(NULL, ps, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (p == MAP_FAILED) return NULL;
 
     /* 32-byte stub: 49 BA [8] 49 BB [8] 48 B8 [8] FF E0 */
     unsigned char tpl[32] = {
@@ -202,9 +200,34 @@ static void* make_stub_trampoline(uint64_t guest_fn, const char* shorty,
     memcpy(tpl + 22, &stub, 8);
 
     memcpy(p, tpl, sizeof tpl);
-    if (mprotect(p, (size_t)ps, PROT_READ | PROT_EXEC) != 0) { free(p); return NULL; }
+    if (mprotect(p, (size_t)ps, PROT_READ | PROT_EXEC) != 0) { munmap(p, ps); return NULL; }
     __builtin___clear_cache((char*)p, (char*)p + sizeof tpl);
     return p;
+}
+
+/* Code pages are immutable once published. An interned shorty and function
+   identify a trampoline for the lifetime of this process. */
+static void* make_stub_trampoline(uint64_t fn, const char* shorty, void* body) {
+    typedef struct Stub {
+        uint64_t fn;
+        const char* shorty;
+        void* body;
+        void* entry;
+        struct Stub* next;
+    } Stub;
+    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+    static Stub* buckets[1024];
+    Stub** bucket = &buckets[(fn >> 2) & 1023];
+    pthread_mutex_lock(&lock);
+    Stub* p = *bucket;
+    while (p && (p->fn != fn || p->shorty != shorty || p->body != body)) p = p->next;
+    if (!p && (p = malloc(sizeof *p))) {
+        *p = (Stub){fn, shorty, body, allocate_stub(fn, shorty, body), *bucket};
+        if (p->entry) *bucket = p;
+        else { free(p); p = NULL; }
+    }
+    pthread_mutex_unlock(&lock);
+    return p ? p->entry : NULL;
 }
 
 void* aotc_make_trampoline(const char* name, uint64_t guest_fn,

@@ -33,13 +33,13 @@
 #define AOTC_GUEST_DIR "/system/lib64/aotc/guest"
 #endif
 
-static char g_error[1024];
+static _Thread_local char g_error[1024];
 /* A plain mutex, not pthread_once: pthread_once marks the init as done even
  * when start_engine() fails, permanently wedging the bridge in a failed state
  * with no in-process recovery. A mutex lets a later initialize() retry after a
  * transient failure (e.g. the cache dir not being ready yet). */
 static pthread_mutex_t g_start_lock = PTHREAD_MUTEX_INITIALIZER;
-static bool g_started;
+static _Atomic bool g_started;
 static const char* g_libdir;
 static void seterr(const char* fmt, ...) {
     va_list ap; va_start(ap, fmt);
@@ -47,35 +47,8 @@ static void seterr(const char* fmt, ...) {
     va_end(ap);
 }
 
-/* Diagnostics to logcat, tag "aotc-diag".  A file sink was removed: under an
- * app's SELinux context /data/local/tmp is not writable, so it silently died
- * after the constructor line while logcat works from every process.
- * __android_log_write is resolved lazily via dlsym (no NDK link-time liblog
- * dependency); on failure we KEEP the sentinel so a later call retries -- the
- * constructor runs before liblog may be mapped, later calls succeed. */
-typedef int (*aotc_logwrite_fn)(int, const char*, const char*);
-static aotc_logwrite_fn aotc_logwrite(void) {
-    static aotc_logwrite_fn lw = (aotc_logwrite_fn)-1;
-    if (lw == (aotc_logwrite_fn)-1) {
-        void* s = dlsym(RTLD_DEFAULT, "__android_log_write");
-        if (s) lw = (aotc_logwrite_fn)s; /* else keep -1: retry on the next call */
-    }
-    return lw == (aotc_logwrite_fn)-1 ? NULL : lw;
-}
-static void idiag(const char* tag, const char* fmt, ...) {
-    char buf[640];
-    int n = snprintf(buf, sizeof buf, "[%s] ", tag);
-    if (n < 0) n = 0;
-    va_list ap; va_start(ap, fmt);
-    int m = vsnprintf(buf + n, sizeof buf - (size_t)n, fmt, ap);
-    va_end(ap);
-    if (m > 0) n += m;
-    if (n <= 0) return;
-    if (n >= (int)sizeof buf) n = (int)sizeof buf - 1;
-
-    aotc_logwrite_fn lw = aotc_logwrite();
-    if (lw) (void)lw(4 /* ANDROID_LOG_INFO */, "aotc-diag", buf);
-}
+#include "android/bridge/log.h"
+#define idiag(...) aotc_logf(4, "aotc-diag", __VA_ARGS__)
 /* Fires on dlopen() itself -- the definitive proof the bridge .so was loaded. */
 __attribute__((constructor)) static void aotc_ctor(void) {
     idiag("SO", "LOADED (dlopen reached constructor)");
@@ -88,30 +61,25 @@ static void mkdir_p(const char* path) {
     size_t n = snprintf(buf, sizeof buf, "%s", path);
     if (n == 0 || n >= sizeof buf) return;
     for (char* p = buf + 1; *p; ++p) {
-        if (*p == '/') { char c = *p; *p = '\0'; mkdir(buf, 0777); *p = c; }
+        if (*p == '/') { char c = *p; *p = '\0'; mkdir(buf, 0700); *p = c; }
     }
-    mkdir(buf, 0777);
+    mkdir(buf, 0700);
 }
 
-/* Explicit override, ART's private code cache, then the legacy fallback for
- * callers with no private directory. Android apps cannot write /data/local/tmp. */
-static void pick_cache_dir(void) {
-    const char* env = getenv("AOTC_CACHE");
-    if (env && env[0] == '/') {
-        snprintf(g_cache_dir, sizeof g_cache_dir, "%s", env);
-        mkdir_p(g_cache_dir);
-        return;
+/* Do not put compiled code in a shared writable directory. */
+static bool pick_cache_dir(void) {
+    const char* candidates[] = {getenv("AOTC_CACHE"), g_libdir, getenv("TMPDIR")};
+    for (unsigned i = 0; i < sizeof candidates / sizeof candidates[0]; ++i) {
+        const char* path = candidates[i];
+        if (!path || path[0] != '/' || strlen(path) >= sizeof g_cache_dir) continue;
+        mkdir_p(path);
+        struct stat st;
+        if (lstat(path, &st) || !S_ISDIR(st.st_mode) || st.st_uid != geteuid() ||
+            (st.st_mode & S_IWOTH) || access(path, W_OK | X_OK)) continue;
+        strcpy(g_cache_dir, path);
+        return true;
     }
-    if (g_libdir && g_libdir[0] == '/' && strlen(g_libdir) < sizeof g_cache_dir) {
-        snprintf(g_cache_dir, sizeof g_cache_dir, "%s", g_libdir);
-        mkdir_p(g_cache_dir);
-        return;
-    }
-    snprintf(g_cache_dir, sizeof g_cache_dir, "/data/local/tmp/aotc-cache");
-    mkdir_p(g_cache_dir);
-    chmod(g_cache_dir, 0777);
-    if (access(g_cache_dir, W_OK) != 0)
-        snprintf(g_cache_dir, sizeof g_cache_dir, "/data/local/tmp");
+    return false;
 }
 
 /* The system bridge may be loaded in a namespace where RTLD_DEFAULT cannot
@@ -163,21 +131,20 @@ static bool nb_initialize(const struct NativeBridgeRuntimeCallbacks* cbs,
     /* ART passes the HOST instruction set here (e.g. "x86_64" on x86-64
      * devices), NOT the guest ISA.  Whether a bridge is needed is already
      * decided by nativeloader.  Never reject on this string. */
-    g_libdir = private_dir && *private_dir ? private_dir : NULL;
-    pick_cache_dir();
-    /* The official recompiler (API 24, no SNX_MEMFD) falls back to TMPDIR for
-     * JIT module files; Android has no /tmp.  Point it at this process's app
-     * private_dir (code_cache), the only place writable under an app's SELinux
-     * label.  Set it on EVERY initialize: the bridge is initialized once per
-     * app process, so a forked app must not inherit zygote's TMPDIR. */
-    {
-        const char* tmp = g_libdir ? g_libdir : g_cache_dir;
-        mkdir_p(tmp);
-        setenv("TMPDIR", tmp, 1);
-        idiag("INIT", "TMPDIR=%s", getenv("TMPDIR"));
-    }
     pthread_mutex_lock(&g_start_lock);
-    if (!g_started) start_engine(); /* retry on a prior failure */
+    if (g_started) {
+        pthread_mutex_unlock(&g_start_lock);
+        return true;
+    }
+    g_libdir = private_dir && *private_dir ? private_dir : NULL;
+    if (!pick_cache_dir() || setenv("TMPDIR", g_cache_dir, 1)) {
+        seterr("no writable, process-owned code cache");
+        g_libdir = NULL;
+        pthread_mutex_unlock(&g_start_lock);
+        return false;
+    }
+    start_engine();
+    g_libdir = NULL; /* ART owns private_dir only during initialize. */
     pthread_mutex_unlock(&g_start_lock);
     if (!g_started && !*g_error) seterr("AOTC failed to start");
     idiag("INIT", "result=%d err=%s", g_started ? 1 : 0, g_error);
@@ -185,6 +152,7 @@ static bool nb_initialize(const struct NativeBridgeRuntimeCallbacks* cbs,
 }
 static void* nb_load_library(const char* path, int flag) {
     (void)flag;
+    g_error[0] = 0;
     if (!path || !*path) { seterr("missing library path"); return NULL; }
     if (!g_started) { seterr("bridge not initialized"); idiag("LOAD", "NOT_STARTED %s", path); return NULL; }
     char err[1024];
@@ -250,6 +218,10 @@ static void* nb_get_trampoline(void* handle, const char* name,
      * persistent copy: ART's buffer may not outlive this call. */
     if (shorty && len == 0) len = (uint32_t)strlen(shorty);
     const char* saved = aotc_save_shorty(shorty, len);
+    if (!saved) {
+        seterr("invalid or unavailable JNI signature");
+        return NULL;
+    }
     if (vm_callback) {
         /* ART calls this as jint(JavaVM*, void*) with the HOST JavaVM in the
          * first argument slot and, crucially, with SetClassLoaderOverride(app)
@@ -281,7 +253,20 @@ static bool nb_is_compatible(uint32_t v) { return v != 0 && v <= 3; }
 static NativeBridgeSignalHandlerFn nb_get_signal_handler(int signal) { (void)signal; return NULL; }
 static int nb_unload_library(void* handle) { if (!handle) return -1; return 0; }
 static const char* nb_get_error(void) { return g_error; }
-static bool nb_is_path_supported(const char* p) { (void)p; return true; }
+/* ART also asks about class-loader search paths, including the system
+   WebView provider. Let the platform linker own explicitly host-only paths. */
+static bool nb_is_path_supported(const char* path) {
+    if (!path || !*path) return false;
+    bool host = false;
+    for (const char* p = path; *p;) {
+        p += strspn(p, "/:");
+        size_t n = strcspn(p, "/:");
+        if ((n == 5 && !memcmp(p, "arm64", 5)) || (n == 9 && !memcmp(p, "arm64-v8a", 9))) return true;
+        if ((n == 3 && !memcmp(p, "x86", 3)) || (n == 6 && !memcmp(p, "x86_64", 6))) host = true;
+        p += n;
+    }
+    return !host;
+}
 static bool nb_init_ns(const char* a, const char* b) { (void)a; (void)b; return true; }
 static struct native_bridge_namespace_t* nb_create_ns(const char* name, const char* lp, const char* dp,
                           uint64_t type, const char* pw, struct native_bridge_namespace_t* parent) {

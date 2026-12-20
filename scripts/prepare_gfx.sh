@@ -39,7 +39,7 @@ for shader in "$bridge"/*.{vert,frag,comp}; do
     cat > "spirv/$header" <<EOF
 #pragma once
 #include "common/cpu/aarch64/cpu.h"
-extern const u32 $name[];
+extern const u32 ${name}[];
 extern const u64 ${name}_size;
 EOF
     cmake -DWORDS="$tmp/shader.spv" -DOUT="$tmp/spirvsrc/$name.c" -DNAME="$name" \

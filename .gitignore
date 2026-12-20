@@ -1,0 +1,9 @@
+/out/
+/scripts/build.log
+__pycache__/
+*.py[cod]
+/tests/store/evidence/
+/tests/store/*-v8a/
+/tests/store/x86_64/
+/tests/store/selection.tsv
+/tests/store/bench-*.apk

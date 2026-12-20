@@ -17,7 +17,7 @@ cp "${1:?path to libaotc.so}" "$tmp/$host/libaotc.so"
 cd "$tmp"
 "$tc/x86_64-linux-android26-clang" -shared -fPIC -I"$here/../../nativebridge" \
     "$here/probe.c" -ldl -llog -o "$host/libprobe.so"
-cc=("$tc/aarch64-linux-android26-clang" -fPIC -shared -O2 -Wl,-z,max-page-size=16384)
+cc=("$tc/aarch64-linux-android26-clang" -fPIC -shared -O2 "-Wl,-z,max-page-size=16384")
 "${cc[@]}" -fno-builtin "$here/activity.c" -landroid -o "$arm/libactivity.so"
 "${cc[@]}" -Wl,-soname,libsibling.so -x c - -o "$arm/libsibling.so" <<'C'
 static int bias;
@@ -27,9 +27,26 @@ C
 "${cc[@]}" -Wl,-soname,libanswer.so -x c - -L"$arm" -lsibling -o "$arm/libanswer.so" <<'C'
 #include <jni.h>
 extern int twice(int);
+static jint plus_one(JNIEnv* env, jclass cls, jint n) { return n + 1; }
+static jlong plus_two(JNIEnv* env, jclass cls, jlong n) { return n + 2; }
+static jdouble mixed(JNIEnv* env, jclass cls, double a, double b, double c, double d, double e,
+    double f, double g, double h, int i, int j, int k, int l, int m, double n,
+    int o, int p, int q, int r, int s, int t, int u, int v, int w, int x, double y) {
+    const double args[] = {a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y};
+    double sum = 0;
+    for (unsigned z = 0; z < 25; ++z) sum += (z + 1) * args[z];
+    return sum;
+}
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
     JNIEnv* env = NULL;
     if ((*vm)->GetEnv(vm, (void**)&env, JNI_VERSION_1_6) != JNI_OK || !env) return JNI_ERR;
+    JNINativeMethod methods[] = {
+        {"overloaded", "(I)I", (void*)plus_one},
+        {"overloaded", "(J)J", (void*)plus_two},
+        {"mixed", "(DDDDDDDDIIIIIDIIIIIIIIIID)D", (void*)mixed}
+    };
+    jclass cls = (*env)->FindClass(env, "org/aotc/probe/Probe");
+    if (!cls || (*env)->RegisterNatives(env, cls, methods, 3) != JNI_OK) return JNI_ERR;
     return (*env)->GetVersion(env);
 }
 JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_answer(JNIEnv* env, jclass cls, jint n) { return twice(n); }
@@ -58,7 +75,7 @@ trap 'timeout 15 adb uninstall org.aotc.probe >/dev/null || true; rm -rf "$tmp"'
 since="$(adb shell "date '+%m-%d %H:%M:%S.%3N'" | tr -d '\r')"
 # The probe finishes in onCreate, before there is a first frame for am -W to observe.
 timeout 15 adb shell am start -n org.aotc.probe/.Probe
-for i in {1..30}; do
+for _ in {1..30}; do
     timeout 8 adb logcat -t "$since" -s AotcProbe:I aotc-diag:I aotc-fatal:I > run.log
     if grep -Eq 'AotcProbe.*(PASS|FAIL)' run.log; then break; fi
     sleep 1

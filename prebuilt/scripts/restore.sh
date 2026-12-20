@@ -1,58 +1,54 @@
 #!/system/bin/sh
-# ============================================================================
-# AOTC-NG 恢复脚本 —— 卸载静态翻译层，恢复原系统
-# 用法：su -c 'sh /sdcard/aotc-ng/restore.sh'
-# ============================================================================
-set -e
-TAG="AOTC-NG"
-SYS="/system"
+set -eu
+SYS=/system
 LIB="$SYS/lib64"
-GUEST="$LIB/aotc"
+GUEST="$LIB/aotc/guest"
 BP="$SYS/build.prop"
-BAK="$SYS/build.prop.aotc-ng-bak"
-MARK="# >>> AOTC-NG native bridge >>>"
+BAK="$BP.aotc-ng-bak"
+MANIFEST="$LIB/aotc/installed.sha256"
+die() { echo "AOTC-NG: $*" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || die "需要 root 权限"
+[ -s "$BAK" ] || die "没有原始 build.prop 备份，保留现有文件"
+stage=
+mount -o remount,rw "$SYS" || die "无法以读写方式挂载 /system"
+cleanup() {
+    status=$?
+    trap - EXIT
+    if [ -n "${stage:-}" ] && [ -d "$stage" ]; then
+        rm -f "$stage"/* || status=1
+        rmdir "$stage" || status=1
+    fi
+    mount -o remount,ro "$SYS" || status=1
+    exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+stage=$(mktemp -d "$SYS/.aotc.XXXXXX")
 
-log(){ echo "[$TAG] $*"; }
-die(){ echo "[$TAG][ERROR] $*"; exit 1; }
-
-log "检测 root"
-id | grep -q 'uid=0' || die "必须以 root 运行"
-
-log "remount /system 读写"
-mount -o remount,rw /system 2>/dev/null || mount -o rw,remount /system
-
-log "恢复 build.prop"
-if [ -f "$BAK" ]; then
-  cp -a "$BAK" "$BP"
-  rm -f "$BAK"
+cp -p "$BAK" "$stage/build.prop"
+mv -f "$stage/build.prop" "$BP"
+if command -v restorecon >/dev/null; then restorecon "$BP"; fi
+# Never erase an entire library directory, app cache, or changed installation.
+if [ -s "$MANIFEST" ]; then
+    while read -r digest file; do
+        file=${file#\*}
+        case "$file" in
+            "$LIB/libaotc.so") ;;
+            "$GUEST"/*.so) [ "${file%/*}" = "$GUEST" ] || continue ;;
+            *) continue ;;
+        esac
+        [ -f "$file" ] || continue
+        actual=$(sha256sum "$file")
+        if [ "${actual%% *}" = "$digest" ]; then
+            rm -f "$file"
+        else
+            echo "保留已修改的文件 $file"
+        fi
+    done < "$MANIFEST"
+    rm -f "$MANIFEST"
+    rmdir "$GUEST" "$LIB/aotc" 2>/dev/null || true
 else
-  # 与 install.sh 一致：仅删除成对闭合的 AOTC-NG 块，避免误删其它属性
-  ENDMARK="# <<< AOTC-NG native bridge <<<"
-  if grep -qF "$MARK" "$BP"; then
-    awk -v s="$MARK" -v e="$ENDMARK" '
-      BEGIN { inblk=0; buf="" }
-      {
-        if (!inblk && $0==s) { inblk=1; buf=$0; next }
-        if (inblk) {
-          buf = buf "\n" $0
-          if ($0==e) { inblk=0; buf="" }
-          next
-        }
-        print
-      }
-      END { if (inblk) print buf }
-    ' "$BP" > "$BP.aotc-ng-strip" && mv -f "$BP.aotc-ng-strip" "$BP"
-  fi
+    echo "旧安装缺少清单，保留库文件"
 fi
-
-log "删除 libaotc.so 与 guest 库"
-rm -f "$LIB/libaotc.so"
-rm -rf "$GUEST"
-
-log "清理缓存"
-rm -rf /data/local/tmp/aotc-cache /data/misc/scarletnx 2>/dev/null || true
-
-log "remount /system 只读"
-mount -o remount,ro /system 2>/dev/null || mount -o ro,remount /system
-
-log "恢复完成，重启生效"
+rm -f "$BAK"
+echo "已恢复安装前的 build.prop，重启后生效"

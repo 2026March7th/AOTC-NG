@@ -16,6 +16,7 @@
 #   Android NDK r26 (默认 /opt/android-ndk，可用 NDK= 环境变量覆盖)
 # ============================================================================
 set -euo pipefail
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 BASE="${1:-$(cd "$(dirname "$0")" && pwd)}"
 mkdir -p "$BASE"
@@ -37,6 +38,7 @@ if printf '%s' "$BASE" | LC_ALL=C grep -q '[^ -~]'; then
     [ -d "$BASE/gfx-deps" ] && cp -a "$BASE/gfx-deps" "$WORK/"
     cp "$(cd "$(dirname "$0")" && pwd)/$(basename "$0")" "$WORK/rebuild_official_engine.sh"
     chmod +x "$WORK/rebuild_official_engine.sh"
+    cp "$SCRIPT_DIR/graphics_api.py" "$WORK/"
     AOTC_ORIG_BASE="$BASE" exec bash "$WORK/rebuild_official_engine.sh" "$WORK"
   fi
 fi
@@ -275,6 +277,7 @@ for f in src/gnuabi/kernel/*.c; do comp "$f" "k2_$(basename $f .c)"; done
 for f in src/android/bridge/arm32.c src/android/bridge/arm32_libc.c src/android/bridge/arm32_jni.c \
          src/android/bridge/arm32_posix.c src/android/bridge/arm32_thread.c src/android/bridge/arm32_shim.c; do comp "$f" "a32_$(basename $f .c)"; done
 # G. 编译同步后的 HLE 索引、图形表和 Android NDK 入口。
+python3 "$SCRIPT_DIR/graphics_api.py" "$SYS" > "$NB/gfx_abi.inc"
 comp src/android/bridge/hle.c hle_full
 # G2. 官方 Android bridge 的 9 个图形 HLE 中的 8 个（hle.c 已在上面 G 编译）。
 #     这 8 个此前因缺 volk/VulkanHeaders/SDL3/SPIR-V 头而 FAIL=9，现在全部编入。
@@ -329,8 +332,10 @@ for f in src/common/cpu/arm/a32.c src/common/cpu/arm/thumb.c; do
   "$CC24" "${ARMC[@]}" -c "$f" -o "$FULL/armhlp_$(basename $f .c).o" 2>"$FULL/a.err" \
     && OK=$((OK+1)) || { echo "FAIL $(basename $f)"; FAIL=$((FAIL+1)); }
 done
-for f in $(ls src/common/cpu/arm/*.c | grep -vE '/(a32|thumb)\.c$') \
-         src/common/cpu/aarch64/cpu_helpers.c src/common/utilities/c_locale.c; do comp "$f" "armhlp_$(basename $f .c)"; done
+for f in src/common/cpu/arm/*.c src/common/cpu/aarch64/cpu_helpers.c src/common/utilities/c_locale.c; do
+  case "$f" in */a32.c|*/thumb.c) continue ;; esac
+  comp "$f" "armhlp_$(basename "$f" .c)"
+done
 comp src/common/runtime/linux_signal.c lsig_linux_signal
 # H3. recompiler API + runtime
 comp src/common/cpu/recompiler/library.c lib_snx
@@ -512,146 +517,29 @@ fi
 
 echo ""
 echo "========== 结果: PASS=$PASS FAIL=$FAILV =========="
-MD5=$(md5sum "$SO" | cut -d' ' -f1)
 [ "$FAILV" -eq 0 ] || die "验证有 $FAILV 项失败"
 
 # ---------------------------------------------------------------------------
-log "8. 在官方源码树内生成 prebuilt/ 集成目录（so + mk + rc + sepolicy）"
-# v3.0：按 AOSP prebuilt 惯例，把集成产物直接放进官方树的 prebuilt/ 新增目录。
-# 官方仓库原有文件一行不改——prebuilt/ 是新增目录；so 只放一份（去重精简）。
+log "8. 发布已验证的系统桥和 ROM 配置示例"
 PREBUILT_OUT="$SRC/prebuilt"
-rm -rf "$PREBUILT_OUT"
-mkdir -p "$PREBUILT_OUT/sepolicy"
-
+mkdir -p "$PREBUILT_OUT"
 cp -f "$SO" "$PREBUILT_OUT/libaotc.so"
-
-# aotc.mk 用 $(call my-dir) 自定位：整个 prebuilt/ 拷到 ROM 树任意位置都能用。
 cat > "$PREBUILT_OUT/aotc.mk" <<'EOF_AOTC_MK'
-# ============================================================================
-# aotc.mk — ScarletNX 系统级 native bridge（ARM64-on-x86_64）ROM 集成入口
-#
-# 用法：把整个 prebuilt/ 目录拷到 ROM 源码树（例如 vendor/aotc/），然后在你的
-#       x86_64 product .mk 末尾加一行：
-#           $(call inherit-product, vendor/aotc/aotc.mk)
-#       若放到别处，把上面路径改成实际位置即可——本 mk 用 $(call my-dir) 自定位。
-#
-# 与 libndk_translation 不同：ScarletNX 自带 linker + HLE 表，不需要任何 ARM64
-# guest 库（system/lib64/arm64/*）或 *_proxy_*.so。集成只需一个 so + 属性。
-# ============================================================================
-
+# Include from an x86_64 product. The app supplies its own private code cache.
 _AOTC := $(call my-dir)
-
-# 1) 引擎装到 /system/lib64 —— zygote 从这里 dlopen native bridge
-PRODUCT_COPY_FILES += \
-    $(_AOTC)/libaotc.so:system/lib64/libaotc.so
-
-# 2) Android 12+ artifact 路径白名单（否则可能编译报 system 分区缺文件）
+PRODUCT_COPY_FILES += $(_AOTC)/libaotc.so:system/lib64/libaotc.so
 PRODUCT_ARTIFACT_PATH_REQUIREMENT_ALLOWED_LIST += system/lib64/libaotc.so
-
-# 3) 全系统启用 native bridge（等价于 libndk_translation 的三行属性）
 PRODUCT_SYSTEM_PROPERTIES += \
     ro.dalvik.vm.native.bridge=libaotc.so \
     ro.dalvik.vm.isa.arm64=x86_64 \
-    ro.enable.native.bridge.exec=1
-
-# 4) 让系统对外声明同时支持 arm64-v8a（安装器/ART 据此选择 ABI）
-PRODUCT_SYSTEM_PROPERTIES += \
+    ro.enable.native.bridge.exec=1 \
     ro.system.product.cpu.abilist=x86_64,arm64-v8a \
     ro.system.product.cpu.abilist64=x86_64,arm64-v8a
-
-# 5) init rc：由 init 以正确 SELinux label 预建缓存目录（见 prebuilt/README.md）
-PRODUCT_COPY_FILES += \
-    $(_AOTC)/aotc.rc:system/etc/init/aotc.rc
-
-# 6) 可选 sepolicy（仅 enforcing + 需要持久化缓存时启用，二选一取消注释）：
-# BOARD_VENDOR_SEPOLICY_DIRS        += $(_AOTC)/sepolicy
-# SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS  += $(_AOTC)/sepolicy
 EOF_AOTC_MK
-
-cat > "$PREBUILT_OUT/aotc.rc" <<'EOF_AOTC_RC'
-# 由 init 在 post-fs-data 建缓存目录：init 创建时会按 file_contexts 打上
-# aotc_cache_file label，之后各 app 进程即可读写翻译缓存。
-on post-fs-data
-    mkdir /data/local/tmp/aotc-cache 0777 system system
-EOF_AOTC_RC
-
-cat > "$PREBUILT_OUT/sepolicy/file_contexts" <<'EOF_AOTC_FC'
-/data/local/tmp/aotc-cache(/.*)?    u:object_r:aotc_cache_file:s0
-EOF_AOTC_FC
-
-cat > "$PREBUILT_OUT/sepolicy/aotc.te" <<'EOF_AOTC_TE'
-# 专用缓存类型：让所有 app 进程共享同一份 AOT 翻译缓存，同时不放宽
-# 整个 /data/local/tmp。仅在你启用了 sepolicy（aotc.mk 第 6 步）时生效。
-type aotc_cache_file, file_type, data_file_type, mlstrustedobject;
-
-# init（post-fs-data）创建目录
-allow init aotc_cache_file:dir { create_dir_perms setattr relabelto };
-
-# 引擎由 zygote(root) 首次初始化，需要能建目录/文件与改权限
-allow zygote aotc_cache_file:dir { create_dir_perms setattr };
-allow zygote aotc_cache_file:file { create_file_perms setattr };
-
-# 所有 app 进程读+写缓存（首次落盘、后续命中）
-allow appdomain aotc_cache_file:dir create_dir_perms;
-allow appdomain aotc_cache_file:file create_file_perms;
-EOF_AOTC_TE
-
-cat > "$PREBUILT_OUT/README.md" <<'EOF_PREBUILT_README'
-# ScarletNX native bridge — prebuilt 集成目录（v3.0）
-
-本目录是官方仓库树中**唯一新增**的内容（官方原有文件一行未改）。把整个
-`prebuilt/` 拷到你的 x86-64 ROM 源码树（例如 `vendor/aotc/`），即可作为
-**系统级 native bridge** 让所有 ARM64 应用经翻译运行——不是 APP / APK / ISO，
-也不需要 `libndk_translation` 依赖的 guest 库与 proxy so。
-
-## 目录内容
-
-```
-prebuilt/
-├── libaotc.so         引擎本体（x86-64，导出 NativeBridgeItf，唯一一份）
-├── aotc.mk            产品集成入口（用 $(call my-dir) 自定位）
-├── aotc.rc            init 预建缓存目录
-├── sepolicy/
-│   ├── file_contexts
-│   └── aotc.te
-└── README.md           本说明
-```
-
-## 集成步骤
-
-1. 把 `prebuilt/` 拷到 ROM 树（例如 `vendor/aotc/`）。
-2. 在 x86_64 product `.mk` 末尾：`$(call inherit-product, vendor/aotc/aotc.mk)`
-3. **移除旧 bridge**：删掉 ROM 中对 `ro.dalvik.vm.native.bridge` 的原有赋值
-   （`libndk_translation` / berberis 等），否则冲突。
-4. sepolicy（可选）：enforcing + 持久化缓存时，在 `aotc.mk` 第 6 步取消一行注释。
-5. 正常编译刷机。
-
-## 验证
-
-```bash
-adb shell getprop ro.dalvik.vm.native.bridge        # => libaotc.so
-adb shell getprop ro.dalvik.vm.isa.arm64            # => x86_64
-adb shell ls -l /system/lib64/libaotc.so           # 存在
-adb shell ls /data/local/tmp/aotc-cache/scarletnx/cache/android-jit | head  # 缓存落盘
-```
-
-缓存：首次 JIT 落盘，第二次冷启动命中；路径可用 `AOTC_CACHE` 覆盖。
-EOF_PREBUILT_README
-
-echo "prebuilt/ 集成目录已生成: $PREBUILT_OUT"
-echo "成品: $SO"
-echo "md5 : $MD5"
-
 if [ -n "${AOTC_ORIG_BASE:-}" ]; then
-  log "9. 同步成品回原工作路径 $AOTC_ORIG_BASE"
   ORIG_PB="$AOTC_ORIG_BASE/ScarletNX/prebuilt"
-  mkdir -p "$ORIG_PB/sepolicy"
-  cp -f "$PREBUILT_OUT/libaotc.so" "$ORIG_PB/libaotc.so"
-  cp -f "$PREBUILT_OUT/aotc.mk" "$ORIG_PB/aotc.mk"
-  cp -f "$PREBUILT_OUT/aotc.rc" "$ORIG_PB/aotc.rc"
-  cp -f "$PREBUILT_OUT/README.md" "$ORIG_PB/README.md"
-  cp -f "$PREBUILT_OUT/sepolicy/file_contexts" "$ORIG_PB/sepolicy/file_contexts"
-  [ -f "$PREBUILT_OUT/sepolicy/aotc.te" ] && cp -f "$PREBUILT_OUT/sepolicy/aotc.te" "$ORIG_PB/sepolicy/aotc.te"
-  echo "已同步 libaotc.so 与 prebuilt/ 回 $ORIG_PB"
+  mkdir -p "$ORIG_PB"
+  cp -f "$PREBUILT_OUT/libaotc.so" "$PREBUILT_OUT/aotc.mk" "$ORIG_PB/"
 fi
-log "重构完成 ✓"
+echo "prebuilt: $PREBUILT_OUT"
+sha256sum "$PREBUILT_OUT/libaotc.so"

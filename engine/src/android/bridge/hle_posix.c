@@ -76,6 +76,9 @@
 #if defined(__linux__)
 #include <malloc.h>
 #include <sys/eventfd.h>
+#ifdef __ANDROID__
+#include <sys/timerfd.h>
+#endif
 #include <sys/inotify.h>
 #include <sys/signalfd.h>
 #include <sys/statfs.h>
@@ -1307,30 +1310,8 @@ static void g_mmap(CPU* c, void* data) {
     }
     /* the guest's code is never run as it is: its pages need reading, not executing */
     int host_prot = (prot & ~L_PROT_EXEC) | (prot & L_PROT_EXEC ? 1 : 0);
-    /* A guest that maps a file writable and then writes it expects the file's backing to cover the mapping.
-       Bionic's log/ring-buffer code (e.g. bilibili's BLOG cache), preallocates with posix_fallocate/ftruncate; a
-       short host file makes the write SIGBUS (BUS_ADRERR) on the first page past EOF. Grow the backing here so a
-       mapping the guest may write is always backed. Anonymous maps and read-only/file-private maps keep as-is. */
-    int map_fd = (int)X(4);
-    uint64_t map_len = X(1);
-    if (!(flags & L_MAP_ANONYMOUS) && (prot & 2) && map_fd >= 0) {
-        uint64_t need = (uint64_t)X(5) + map_len; /* offset + length */
-        int64_t have = -1;
-#if defined(_WIN32)
-        struct _stat64 st;
-        if (_fstat64(map_fd, &st) == 0) have = (int64_t)st.st_size;
-#else
-        struct stat st;
-        if (fstat(map_fd, &st) == 0) have = (int64_t)st.st_size;
-#endif
-        if (have >= 0 && (uint64_t)have < need) {
-#if defined(_WIN32)
-            (void)_chsize_s(map_fd, (int64_t)need);
-#else
-            (void)ftruncate(map_fd, (off_t)need);
-#endif
-        }
-    }
+    /* mmap does not extend files. In particular MAP_PRIVATE must leave the
+       backing file intact. Callers needing more space must allocate it first. */
     void* r = host_mmap(hint, X(1), host_prot, flags, (int)X(4), X(5));
     if (r != map_failed() && (prot & L_PROT_EXEC)) bridge_add_code((uint64_t)(uintptr_t)r, X(1) & ~(uint64_t)3);
     /* a private anonymous mapping is recorded for MADV_DONTNEED (host.h), any other forgotten over its range */
@@ -1495,7 +1476,8 @@ void hle_set_network(bool on) {
 static bool reachable(const void* address, snx_socklen size) {
     if (g_posix.online || !address) return true;
     SnxSockAddr a;
-    struct sockaddr head;
+    struct sockaddr head = {0};
+    if (size < (snx_socklen)sizeof head.sa_family) return false;
     memcpy(&head, address, size < (snx_socklen)sizeof head ? (size_t)size : sizeof head);
 #ifdef AF_UNIX
     if (head.sa_family == AF_UNIX) return true;
@@ -2554,6 +2536,16 @@ const HleSymbol hle_posix[] = {
     A(unlinkat, g_unlinkat), A(getpriority, g_getpriority), A(mkstemp, g_mkstemp), ABSENT_ENTRY(setsid),
 #if defined(__linux__)
     A(eventfd, g_eventfd),
+#ifdef __ANDROID__
+    /* CLOCK_*, TFD_* and struct itimerspec match between the LP64 ABIs. */
+    P(timerfd_create), P(timerfd_settime), P(timerfd_gettime), P(mkdirat), P(renameat), P(fdopendir),
+    P(rewinddir), P(seekdir), P(telldir),
+    P(posix_openpt), P(grantpt), P(unlockpt), P(ptsname), P(ptsname_r),
+    /* Both ABIs use 64-bit off_t. A missing preallocation call must not
+       report success and leave a shared mapping beyond the end of its file. */
+    P(fallocate), PH(fallocate64, fallocate), PH(posix_fallocate64, posix_fallocate),
+    A(mmap64, g_mmap), A(openat64, g_openat),
+#endif
 #else
     ABSENT_ENTRY(eventfd),
 #endif

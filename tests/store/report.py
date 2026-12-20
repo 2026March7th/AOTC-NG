@@ -1,0 +1,94 @@
+"""Summarize extracted store-N artifacts, keeping a missing run distinct from a failure."""
+import argparse
+from collections import Counter
+import csv
+import json
+from pathlib import Path
+import re
+from statistics import median
+
+FIELDS = ("mode", "package", "version", "status", "abi", "loaded", "mapped", "cold_ms", "display_ms",
+          "opened", "target", "tapped", "same_process", "idle_delta", "tap_delta", "restart_ms")
+STABLE = {"observed", "unchanged"}
+
+
+def timings(shard):
+    trials = {}
+    for log in shard.glob("timing-*.txt"):
+        rows = [tuple(map(int, m.groups())) for m in re.finditer(
+            r"^(\d+) (-?\d+) (\d+)\s*$", log.read_text(), re.MULTILINE)]
+        if [r[0] for r in rows] != list(range(12)) or not all(r[2] > 0 for r in rows):
+            print(log, "incomplete")
+            continue
+        trials[log.stem[7:]] = rows
+    if "native" in trials:
+        for mode, rows in sorted(trials.items()):
+            if [r[1] for r in rows] != [r[1] for r in trials["native"]]:
+                print(shard.name, mode, "result mismatch")
+                continue
+            ns = median(r[2] for r in rows[2:])
+            print(shard.name, mode, "CPU median ms", round(ns / 1e6, 4),
+                  "time/native", round(ns / median(r[2] for r in trials["native"][2:]), 3))
+
+
+def read_results(folder):
+    records = {}
+    for shard in sorted(folder.glob("store-*")):
+        if not shard.is_dir():
+            continue
+        timings(shard)
+        for log in sorted(shard.glob("*/results.jsonl")):
+            for line in log.read_text(encoding="utf-8").splitlines():
+                row = json.loads(line)
+                key = row["mode"], row["package"]
+                if key in records or row["mode"] != log.parent.name:
+                    raise ValueError(f"duplicate or inconsistent result {key}")
+                row["target"] = row.get("tap", [""])[0]
+                records[key] = row
+    if not records:
+        raise ValueError("no store-N/MODE/results.jsonl files found")
+    return records
+
+
+def summarize(records):
+    for mode in sorted({m for m, _ in records}):
+        rows = [r for (m, _), r in records.items() if m == mode]
+        live = [r for r in rows if r["status"] in STABLE and r.get("same_process") and r.get("tapped")]
+        confirmed = [r for r in live if r.get("display_ms")]
+        print(mode, len(rows), dict(Counter(r["status"] for r in rows)))
+        for key in ("abi", "cold_ms", "display_ms", "opened", "tapped", "loaded"):
+            print(key, sum(bool(r.get(key)) for r in rows), end="  ")
+        print("\nstable", len(live), "with first frame", len(confirmed),
+              "changed", sum(r["status"] == "observed" for r in confirmed))
+        if mode == "aotc":
+            loaded = [r for r in confirmed if r.get("loaded")]
+            print("stable with load", sum(bool(r.get("loaded")) for r in live),
+                  "with load and first frame", len(loaded), "changed", sum(r["status"] == "observed" for r in loaded))
+        else:
+            for metric in ("display_ms", "cold_ms", "restart_ms"):
+                pairs = []
+                for ref in live:
+                    run = records.get(("aotc", ref["package"]))
+                    if (run and run["version"] == ref["version"] and run["status"] in STABLE
+                            and run.get("loaded") and run.get("tapped") and run.get("same_process")
+                            and run.get(metric) and ref.get(metric)):
+                        pairs.append((run[metric], ref[metric]))
+                if pairs:
+                    print("matched", metric, len(pairs), "median AOTC/" + mode,
+                          round(median(a / b for a, b in pairs), 3))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("results", type=Path)
+    parser.add_argument("--tsv", type=Path)
+    args = parser.parse_args()
+    data = read_results(args.results)
+    summarize(data)
+    if args.tsv:
+        with args.tsv.open("w", newline="", encoding="utf-8") as out:
+            writer = csv.DictWriter(out, FIELDS, delimiter="\t", lineterminator="\n", extrasaction="ignore",
+                                    restval="-")
+            writer.writeheader()
+            for key in sorted(data):
+                writer.writerow({k: v if v is not None else "-" for k, v in data[key].items()})
