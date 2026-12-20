@@ -24,6 +24,9 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     CHECK(nb);
     setenv("AOTC_CACHE", dir, 1);
     CHECK(nb->initialize(NULL, dir, "x86_64"));
+    CHECK(!nb->isPathSupported("/product/app/WebView.apk!/lib/x86_64"));
+    CHECK(nb->isPathSupported("/data/app/a/base.apk!/lib/arm64-v8a:/system/lib64"));
+    CHECK(nb->isPathSupported("/data/app/a/lib/arm64"));
     snprintf(entry, sizeof entry, "%s!/lib/x86_64/libprobe.so", path);
     CHECK(!nb->isSupported(entry));
     snprintf(entry, sizeof entry, "%s!/lib/arm64-v8a/libmissing.so", path);

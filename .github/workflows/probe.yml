@@ -18,34 +18,64 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v5
-        with:
-          name: native-objects
-          run-id: 50521516296
-          github-token: ${{ github.token }}
-      - name: Debug build
-        run: |
-          git init -q ScarletNX
-          git -C ScarletNX fetch -q --depth=1 https://github.com/scarletnx/ScarletNX.git 0f247545850ba123ba0e30045d08fa2c74bbc99e
-          git -C ScarletNX checkout -q FETCH_HEAD
-          AOTC_WORK="$PWD" NDK="$ANDROID_NDK_HOME" bash scripts/prepare_gfx.sh
-          mkdir smoke
-          tar xzf objects.tar.gz
-          bash .github/debug.sh
-          sed -i '/^python3 -u drive.py native/d; /^python3 -u drive.py ndk/d' tests/store/run.sh
+      - run: mkdir smoke && cp prebuilt/libaotc.so smoke/
       - name: Fetch pinned store APKs
         env:
           SHARD: ${{ matrix.shard }}
           TOTAL: 1
-          LIMIT: 4
+          LIMIT: 6
         run: |
           set -eu
           cp tests/store/* smoke/
           cd smoke
           mkdir evidence
           sha256sum libaotc.so
+          sed -i '2,3d' apps.tsv
           python3 fetch.py
           cp selection.tsv evidence/
+      - name: Prepare comparison libraries for disposable AVD only
+        run: |
+          set -eu
+          git init -q comparison
+          git -C comparison fetch --depth=1 https://github.com/natsumerinchan/libhoudini-package.git 4ff59840c8734603e3ebe525a6d2947bde6fef4e
+          test "$(git -C comparison rev-parse FETCH_HEAD)" = "4ff59840c8734603e3ebe525a6d2947bde6fef4e"
+          git -C comparison checkout FETCH_HEAD -- src/system/lib64 src/system/bin/arm64
+          cp -a comparison/src/system/lib64 smoke/houdini
+          test -z "$(find smoke/houdini -type l -print -quit)"
+          sha256sum smoke/houdini/libhoudini.so
+          readelf -d smoke/houdini/libhoudini.so | grep NEEDED
+          sed -i '/^benchmark aotc/,$d' smoke/run.sh
+          sed -i 's/libaotc.so/libhoudini.so/g' smoke/run.sh
+          cp smoke/houdini/libhoudini.so smoke/
+          cp comparison/src/system/bin/arm64/linker64 smoke/
+          sha256sum smoke/linker64
+          sed -i 's/-avd aotc /-avd aotc -writable-system /' smoke/run.sh
+          sed -i '/^adb shell stop/i bash linker.sh' smoke/run.sh
+          cat > smoke/linker.sh <<'SETUP'
+          set -eu
+          adb shell 'ls -ldZ /system/bin/arm64 /system/bin/arm64/linker64 /system/lib64/arm64 /system/lib64/arm64/*linker*' || true
+          adb push linker64 /data/local/tmp/houdini-linker
+          adb shell chmod 755 /data/local/tmp/houdini-linker
+          label="$(adb shell ls -ZL /system/bin/linker64 | awk '{print $1}')"
+          adb shell chcon "$label" /data/local/tmp/houdini-linker
+          if adb shell test -f /system/bin/arm64/linker64; then
+            adb shell mount -o bind /data/local/tmp/houdini-linker /system/bin/arm64/linker64
+          else
+            adb remount
+            adb shell mkdir -p /system/bin/arm64
+            adb push linker64 /system/bin/arm64/linker64
+            adb shell chmod 755 /system/bin/arm64/linker64
+            adb shell restorecon /system/bin/arm64/linker64
+          fi
+          adb shell sha256sum /proc/1/root/system/bin/arm64/linker64
+          SETUP
+          sed -i '/^  timeout 20 adb uninstall org.aotc.timing/i\  adb logcat -t "$since" > "evidence/bench-$1.log"' smoke/run.sh
+          sed -i '/^adb shell stop/i adb push houdini/arm64 /data/local/tmp/arm64\nadb shell chcon -R "$label" /data/local/tmp/arm64\nadb shell ls -ldZ /system/lib64/arm64' smoke/run.sh
+          sed -i '/^adb shell stop/a if adb shell test -d /system/lib64/arm64; then adb shell mount -o bind /data/local/tmp/arm64 /system/lib64/arm64; fi' smoke/run.sh
+          echo 'benchmark houdini arm64-v8a' >> smoke/run.sh
+          echo 'python3 -u drive.py houdini' >> smoke/run.sh
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-34" "build-tools;34.0.0" >bt.log 2>&1
+          cd smoke && bash benchmark.sh
       - name: Create a clean x86-64 AVD
         run: |
           set -eu
