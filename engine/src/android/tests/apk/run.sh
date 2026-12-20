@@ -60,6 +60,10 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
     if (!cls || (*env)->RegisterNatives(env, cls, methods, sizeof methods / sizeof methods[0]) != JNI_OK) return JNI_ERR;
     return (*env)->GetVersion(env);
 }
+JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_critical(int a, int b, int c, int d, int e, int f,
+                                                            int g, int h, int i) {
+    return a + b + c + d + e + f + g + h + i;
+}
 JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_answer(JNIEnv* env, jclass cls, jint n) { return twice(n); }
 C
 head -c 64 "$arm/libanswer.so" > assets/truncated.bin
@@ -81,20 +85,31 @@ zip -q -9 raw.apk assets/compressed.bin
 keytool -genkeypair -alias test -keyalg RSA -keystore test.jks -storepass android \
     -keypass android -dname CN=Probe -validity 2
 "$bt/apksigner" sign --ks test.jks --ks-pass pass:android --out probe.apk aligned.apk
-timeout 40 adb install probe.apk
+# Package services can appear before launcher activities are available.
+if [[ $(adb shell getprop ro.build.version.sdk) -ge 36 ]]; then
+    for _ in {1..45}; do
+        if timeout 5 adb shell 'dumpsys activity users | grep "User #0: state=RUNNING_UNLOCKED"' >/dev/null; then break; fi
+        sleep 2
+    done
+fi
+timeout 60 adb install --no-incremental probe.apk
+timeout 10 adb shell pm path org.aotc.probe | grep -F base.apk
 trap 'timeout 15 adb uninstall org.aotc.probe >/dev/null || true; rm -rf "$tmp"' EXIT
 for pass in cold warm; do
     echo "Testing $pass code cache"
     adb shell am force-stop org.aotc.probe
-    since="$(adb shell "date '+%m-%d %H:%M:%S.%3N'" | tr -d '\r')"
+    # Android 8 toybox prints a literal N for fractional seconds. Identify
+    # each launch explicitly so the warm check cannot reuse a cold result.
+    marker="$$-$RANDOM-$pass"
+    since="$(adb shell "date '+%m-%d %H:%M:%S.000'" | tr -d '\r')"
     # The probe finishes in onCreate, before there is a first frame for am -W to observe.
-    timeout 15 adb shell am start -n org.aotc.probe/.Probe
+    timeout 15 adb shell am start --user 0 -n org.aotc.probe/.Probe --es probe_run "$marker"
     for _ in {1..30}; do
         timeout 8 adb logcat -t "$since" -s AotcProbe:I aotc-diag:I aotc-fatal:I aotc-guest:I > run.log
-        if grep -Eq 'AotcProbe.*(PASS|FAIL)' run.log; then break; fi
+        if grep -Eq "AotcProbe.*(PASS|FAIL).*run=$marker" run.log; then break; fi
         sleep 1
     done
     cat run.log
-    grep -q 'AotcProbe.*PASS arm64 result=42' run.log
+    grep -q "AotcProbe.*PASS arm64 result=42 run=$marker" run.log
     if grep -Fq '[missing]' run.log; then exit 1; fi
 done

@@ -1,4 +1,6 @@
-# ARM64 app results
+# Android 11 results for the previous bridge
+
+See [Android 16 QPR2 and 17](ANDROID16-17.en.md) for the current build.
 
 [中文](RESULTS.md) · English · [Per-package records](measurements/arena.tsv) · [Reproduction](../tests/store/README.md)
 

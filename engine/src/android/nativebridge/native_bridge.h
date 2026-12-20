@@ -15,6 +15,7 @@ struct native_bridge_namespace_t;
 /* Exact AOSP signature (system/core/include/nativebridge/native_bridge.h):
  * bool (*)(int, siginfo_t*, void*). */
 typedef bool (*NativeBridgeSignalHandlerFn)(int, siginfo_t*, void*);
+typedef enum { AOTC_JNI_REGULAR = 1, AOTC_JNI_CRITICAL = 2 } AotcJniCallType;
 typedef struct NativeBridgeCallbacks {
     uint32_t version;
     bool (*initialize)(const struct NativeBridgeRuntimeCallbacks*, const char*, const char*);
@@ -34,6 +35,9 @@ typedef struct NativeBridgeCallbacks {
     struct native_bridge_namespace_t* (*getVendorNamespace)(void);
     struct native_bridge_namespace_t* (*getExportedNamespace)(const char*);
     void (*preZygoteFork)(void);
+    void* (*getTrampolineWithJNICallType)(void*, const char*, const char*, uint32_t, AotcJniCallType);
+    void* (*getTrampolineForFunctionPointer)(const void*, const char*, uint32_t, AotcJniCallType);
+    bool (*isNativeBridgeFunctionPointer)(const void*);
 } NativeBridgeCallbacks;
 #ifdef __cplusplus
 }

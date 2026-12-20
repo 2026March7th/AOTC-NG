@@ -21,7 +21,8 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     void* bridge = dlopen("libaotc.so", RTLD_NOW);
     const NativeBridgeCallbacks* nb = bridge ? dlsym(bridge, "NativeBridgeItf") : NULL;
     if (!nb) __android_log_print(ANDROID_LOG_ERROR, "AotcProbe", "%s", dlerror());
-    CHECK(nb);
+    CHECK(nb && nb->version == 8 && nb->isCompatibleWith(3) && nb->isCompatibleWith(8));
+    CHECK(!nb->isCompatibleWith(9) && !nb->isCompatibleWith(0));
     setenv("AOTC_CACHE", dir, 1);
     CHECK(nb->initialize(NULL, dir, "x86_64"));
     CHECK(!nb->isPathSupported("/product/app/WebView.apk!/lib/x86_64"));
@@ -54,6 +55,15 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     Answer answer = (Answer)nb->getTrampoline(lib, "Java_org_aotc_probe_Probe_answer", "II", 0);
     CHECK(answer);
     CHECK(answer(env, cls, 3) == 12);
+    CHECK(!nb->isNativeBridgeFunctionPointer((void*)answer));
+    CHECK(nb->getTrampolineForFunctionPointer((void*)answer, "II", 2, AOTC_JNI_REGULAR) == (void*)answer);
+    typedef jint (*Critical)(int, int, int, int, int, int, int, int, int);
+    const char* symbol = "Java_org_aotc_probe_Probe_critical";
+    Critical critical = (Critical)nb->getTrampolineWithJNICallType(lib, symbol, "IIIIIIIIII", 10, AOTC_JNI_CRITICAL);
+    CHECK(critical && critical(1, 2, 3, 4, 5, 6, 7, 8, 9) == 45);
+    void* wrapped = nb->getTrampoline(lib, symbol, "IIIIIIIIII", 10);
+    CHECK(wrapped && nb->getTrampolineForFunctionPointer(wrapped, "IIIIIIIIII", 10,
+                                                         AOTC_JNI_CRITICAL) == (void*)critical);
     snprintf(entry, sizeof entry, "%s!/lib/arm64-v8a/libactivity.so", path);
     void* activity_lib = nb->loadLibrary(entry, RTLD_NOW);
     CHECK(activity_lib);

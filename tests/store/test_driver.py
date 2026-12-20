@@ -7,10 +7,54 @@ from unittest.mock import patch
 
 from PIL import Image
 import drive
+import fetch_qq
+import yingyongbao
 import report
 
 
 class DriverTest(unittest.TestCase):
+    def test_offline_dialog(self):
+        def choose(message, label, pkg="org.test", accepted=False, clickable="true"):
+            xml = (f'<hierarchy><node package="org.test" text="{message}"/>'
+                   f'<node package="{pkg}" clickable="{clickable}" enabled="true" '
+                   f'text="{label}" bounds="[5,20][15,60]"/></hierarchy>')
+            return yingyongbao.choose(xml, "org.test", accepted, set())[0]
+
+        self.assertEqual(choose("隐私政策", "同意并继续"), ("privacy", "同意并继续", 10, 40))
+        self.assertEqual(choose("本地内容", "播放"), ("feature", "播放", 10, 40))
+        self.assertIsNone(choose("隐私政策", "同意", accepted=True))
+        self.assertIsNone(choose("隐私政策", "同意", pkg="other"))
+        self.assertIsNone(choose("隐私政策", "同意", clickable="false"))
+        self.assertIsNone(choose("隐私政策及监护人授权", "同意"))
+        self.assertEqual(choose("监护人", "不同意并进入基本功能模式")[0], "guest")
+        self.assertEqual(choose("Privacy Notice", "I Agree")[0], "privacy")
+        self.assertIsNone(choose("购买", "同意"))
+        self.assertIsNone(choose("登录", "同意并登录"))
+        self.assertIsNone(choose("隐私政策", "确定"))
+
+    def test_deny_button(self):
+        owner = "com.android.permissioncontroller"
+        focus = f"mCurrentFocus=Window{{123 u0 {owner}/.GrantPermissionsActivity}}"
+        xml = ('<hierarchy><node package="' + owner + '" enabled="true" bounds="[0,2][60,40]" '
+               'resource-id="' + owner + ':id/permission_deny_button"/></hierarchy>')
+        from unittest.mock import Mock
+        shell = Mock(side_effect=[focus, xml, focus, ""])
+        self.assertTrue(yingyongbao.deny_optional_prompt(shell))
+        shell.assert_called_with("input tap 30 21")
+        self.assertFalse(yingyongbao.deny_optional_prompt(Mock(side_effect=[focus, xml, "changed"])))
+        self.assertFalse(yingyongbao.deny_optional_prompt(Mock(side_effect=[focus, xml.replace("deny", "allow")])))
+
+    def test_separate_avd(self):
+        apps = [{"package": pkg} for pkg in ("a", "b", "c", "d", "e")]
+        self.assertEqual([fetch_qq.shard_apps(apps, i, 2, "c") for i in range(3)],
+                         [[apps[0], apps[4]], [apps[1], apps[3]], [apps[2]]])
+        with self.assertRaises(ValueError):
+            fetch_qq.shard_apps(apps, 2, 2, None)
+        with self.assertRaises(ValueError):
+            fetch_qq.shard_apps(apps + [apps[0]], 0, 2, None)
+        with self.assertRaises(ValueError):
+            fetch_qq.shard_apps(apps, 2, 2, "none")
+
     def test_control_selection(self):
         xml = """<hierarchy>
           <node package="org.other" enabled="true" text="Play" bounds="[0,0][30,60]"/>

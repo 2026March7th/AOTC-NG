@@ -1,0 +1,274 @@
+run	api	shard	mode	package	version	abi	status	display_ms	cold_ms	opened	loaded	aot_ready	privacy	guest	feature	feature_changed	background	resumed	same_process	stable	controls	native_method_null	previous_status	previous_native_method_null
+50596223502	36	store-8	aotc	cn.cntvnews	10.15.0	arm64-v8a	crash-log	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	crash-log	False
+50597657026	36	store-4	aotc	cn.wps.moffice_eng	26.12.1	arm64-v8a	tap-only	2485	2485	True	True	105	True	-	-	-	True	True	True	True	Agree	False	crash-log	True
+50596223502	37	store-7	aotc	com.UCMobile	19.3.4.1570	arm64-v8a	crash-log	-	-	-	True	24	-	-	-	-	-	-	-	False	-	False	crash-log	True
+50596223502	36	store-12	aotc	com.alibaba.android.rimet	9.0.18	arm64-v8a	crash-log	-	-	-	True	1	-	-	-	-	-	-	-	False	-	False	crash-log	True
+50596223502	36	store-4	aotc	com.alicloud.databox	6.22.0	arm64-v8a	crash-log	1459	1459	True	True	28	True	-	-	-	-	-	-	False	同意	False	crash-log	True
+50596223502	36	store-4	aotc	com.android36kr.app	11.6.8	arm64-v8a	no-control	2090	2090	True	True	3	-	-	-	-	True	True	True	True	-	False	no-control	False
+50596223502	37	store-15	aotc	com.autonavi.minimap	17.06.0.2020	arm64-v8a	resume-failed	1704	1704	True	True	850	True	-	-	-	True	False	True	False	Agree and continue	False	crash-log	True
+50596223502	36	store-14	aotc	com.baidu.BaiduMap	22.4.0	arm64-v8a	anr	2684	2684	True	True	1590	True	-	-	-	False	False	False	False	同意	False	crash-log	True
+50596223502	37	store-9	aotc	com.baidu.baidutranslate	12.7.2	arm64-v8a	crash-log	-	-	-	False	39	-	-	-	-	-	-	-	False	-	False	crash-log	False
+50596223502	36	store-6	aotc	com.baidu.duer.superapp	6.1.1	arm64-v8a	crash-log	-	-	-	False	40	-	-	-	-	-	-	-	False	-	False	crash-log	False
+50596223502	37	store-7	aotc	com.baidu.haokan	8.16.5.10	arm64-v8a	launch	2690	2690	-	True	144	-	-	-	-	-	-	-	False	-	False	crash-log	True
+50596223502	37	store-9	aotc	com.baidu.homework	14.57.0	arm64-v8a	no-control	1373	1373	True	True	3	-	-	-	-	True	True	True	True	-	False	crash-log	True
+50596223502	37	store-3	aotc	com.baidu.input	13.4.0.13	arm64-v8a	crash-log	1330	1330	True	True	105	True	-	-	-	-	-	-	False	同意并继续	False	crash-log	True
+50596223502	37	store-3	aotc	com.baidu.netdisk	13.39.7	arm64-v8a	left-app	1116	1116	True	True	227	True	-	-	-	-	-	-	False	同意	False	crash-log	True
+50596223502	37	store-5	aotc	com.baidu.searchbox	15.88.0.10	arm64-v8a	tap-only	2507	2507	True	True	416	True	-	True	False	True	True	True	True	同意 > 发现	False	unavailable	-
+50596223502	37	store-5	aotc	com.baidu.searchbox.lite	7.31.0.10	arm64-v8a	tap-only	1756	1756	True	True	189	True	-	True	False	True	True	True	True	同意 > 发现	False	unavailable	-
+50596223502	36	store-10	aotc	com.baidu.student	3.1.80	arm64-v8a	tap-only	2118	2118	True	True	85	True	-	-	-	True	True	True	True	同意并继续	False	crash-log	True
+50596223502	36	store-2	aotc	com.baidu.tieba	23.0.1.0	arm64-v8a	tap-only	1572	1572	True	True	448	True	-	True	False	True	True	True	True	同意并继续 > 推荐	False	-	-
+50596223502	37	store-9	aotc	com.baidu.video	8.15.32	arm64-v8a	left-app	2616	2616	True	True	6	True	-	True	-	-	-	-	False	同意并继续 > 综艺	False	resume-failed	False
+50597657026	36	store-6	aotc	com.baidu.wenku	10.4.80	arm64-v8a	tap-only	3724	3724	True	True	349	True	-	-	-	True	True	True	True	同意并继续	False	crash-log	True
+50596223502	37	store-11	aotc	com.baidu.youavideo	6.43.2	arm64-v8a	crash-log	1282	1282	True	True	90	True	-	-	-	-	-	-	False	同意	False	crash-log	True
+50596223502	37	store-1	aotc	com.bilibili.comic	7.8.0	arm64-v8a	tap-only	1950	1950	True	True	446	True	-	-	-	True	True	True	True	同意	False	crash-log	True
+50596223502	36	store-0	aotc	com.bilibili.studio	2.92.0	arm64-v8a	left-app	5036	5036	True	True	555	True	-	-	-	-	-	-	False	同意并继续	False	crash-log	True
+50596223502	36	store-0	aotc	com.campmobile.snowcamera	15.5.10	arm64-v8a	left-app	1869	1869	True	True	237	-	True	-	-	-	-	-	False	Not Now	False	no-control	False
+50596223502	36	store-0	aotc	com.cctv.cctv5ultimate	4.0.62	arm64-v8a	crash-log	-	-	-	False	17	-	-	-	-	-	-	-	False	-	False	crash-log	False
+50596223502	36	store-0	aotc	com.changba	12.84.1	arm64-v8a	crash-log	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	unavailable	-
+50596223502	37	store-1	aotc	com.chaoxing.mobile	7.1.0	arm64-v8a	crash-log	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	crash-log	False
+50597657026	36	store-0	aotc	com.chaozh.iReaderFree	8.8.2	arm64-v8a	crash-log	5170	5170	True	True	220	True	-	-	-	-	-	-	False	同意并继续	False	crash-log	True
+50596223502	37	store-9	aotc	com.cmcc.cmvideo	6.8.15	arm64-v8a	crash-log	-	-	-	False	48	-	-	-	-	-	-	-	False	-	False	crash-log	False
+50596223502	37	store-9	aotc	com.codoon.gps	10.83.1	arm64-v8a	resume-failed	1163	1163	True	True	2	-	-	-	-	True	False	True	False	-	False	resume-failed	False
+50596223502	37	store-11	aotc	com.cubic.autohome	21.2.8	arm64-v8a	crash-log	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	crash-log	False
+50597657026	36	store-0	aotc	com.dangdang.reader	11.10.10	arm64-v8a	crash-log	3363	3363	True	True	312	True	-	-	-	-	-	-	False	同意	False	-	-
+50596223502	37	store-7	aotc	com.dianping.v1	11.77.12	arm64-v8a	launch	1628	1628	-	True	7	-	-	-	-	-	-	-	False	-	False	crash-log	True
+50597657026	37	store-5	aotc	com.douban.book.reader	6.12.10	arm64-v8a	no-control	1536	1536	True	False	0	-	-	-	-	True	True	True	True	-	False	no-control	False
+50596223502	37	store-11	aotc	com.dragon.read	7.4.9.32	arm64-v8a	launch	-	2704	-	True	246	-	-	-	-	-	-	-	False	-	False	crash-log	True
+50596223502	36	store-10	aotc	com.duoduo.child.story	7.1.7.0	arm64-v8a	crash-log	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	crash-log	False
+50596223502	37	store-3	aotc	com.esbook.reader	6.0.8	arm64-v8a	crash-log	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	crash-log	False
+50596223502	36	store-4	aotc	com.eusoft.frhelper	26.12.0	arm64-v8a	tap-only	4164	4164	True	True	51	True	-	-	-	True	True	True	True	同意并进入	False	crash-log	True
+50596223502	37	store-7	aotc	com.fenbi.android.gaozhong	9.38.2	arm64-v8a	tap-only	1692	1692	True	True	2	True	-	-	-	True	True	True	True	同意并开始使用	False	crash-log	True
+50597657026	36	store-2	aotc	com.fenbi.android.leo	3.148.0	arm64-v8a	tap-only	5541	5541	True	True	152	True	-	-	-	True	True	True	True	同意并使用	False	crash-log	True
+50596223502	36	store-6	aotc	com.fenbi.android.servant	6.19.16	arm64-v8a	crash-log	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	crash-log	False
+50596223502	36	store-8	aotc	com.fenbi.android.solar	11.104.1	arm64-v8a	tap-only	2207	2207	True	True	4	True	-	-	-	True	True	True	True	同意并继续	False	crash-log	True
+50596223502	37	store-5	aotc	com.fenbi.android.zenglish	7.59.0	arm64-v8a	tap-only	1666	1666	True	True	26	True	-	-	-	True	True	True	True	同意	False	crash-log	True
+50596223502	36	store-12	aotc	com.google.android.apps.translate	10.47.83.1045337667.6-release	arm64-v8a	no-control	1983	1983	True	True	44	-	-	-	-	True	True	True	True	-	False	no-control	False
+50596223502	37	store-3	aotc	com.gotokeep.keep	9.1.170	arm64-v8a	crash-log	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	crash-log	False
+50596223502	36	store-4	aotc	com.iflytek.inputmethod	16.0.6	arm64-v8a	crash-log	5057	5057	True	True	343	-	-	-	-	False	True	False	False	-	False	launch	True
+50596223502	37	store-13	aotc	com.intsig.BizCardReader	8.27.0.20261113	arm64-v8a	crash-log	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	crash-log	False
+50596223502	37	store-3	aotc	com.intsig.camscanner	7.31.5.2612100000	arm64-v8a	crash-log	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	crash-log	False
+50596223502	37	store-7	aotc	com.jingdong.app.mall	16.2.85	arm64-v8a	no-control	1199	1199	True	False	0	-	-	-	-	True	True	True	True	-	False	no-control	False
+50596223502	37	store-5	aotc	com.kuaiduizuoye.scan	7.13.2	arm64-v8a	no-control	663	663	True	False	0	-	-	-	-	True	True	True	True	-	False	no-control	False
+50596223502	37	store-13	aotc	com.kuaikan.comic	8.28.0	arm64-v8a	tap-only	2225	2225	True	True	63	True	True	-	-	True	True	True	True	同意 > 跳过	False	crash-log	True
+50596223502	37	store-15	aotc	com.kuaishou.nebula	14.11.30.12190	arm64-v8a	crash-log	-	-	-	True	72	-	-	-	-	-	-	-	False	-	False	crash-log	True
+50597657026	37	store-1	aotc	com.kugou.android	22.0.0	arm64-v8a	tap-only	2387	2387	True	True	0	-	True	-	-	True	True	True	True	不同意协议，进入基本功能模式	False	no-control	False
+50596223502	37	store-15	aotc	com.kugou.android.lite	5.3.4	arm64-v8a	tap-only	1392	1392	True	True	11	-	True	-	-	True	True	True	True	不同意并进入基本功能模式	False	crash-log	True
+50596223502	37	store-7	aotc	com.kwai.videoeditor	8.30.0.830003	arm64-v8a	crash-log	-	-	-	True	50	-	-	-	-	-	-	-	False	-	False	crash-log	True
+50596223502	36	store-12	aotc	com.lemon.lv	22.5.0	arm64-v8a	crash-log	5224	5224	True	True	1258	True	-	-	-	-	-	-	False	同意	False	crash-log	True
+50596223502	37	store-1	aotc	com.letv.android.client	10.10.1	arm64-v8a	crash-log	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	crash-log	False
+50596223502	37	store-3	aotc	com.luna.music	22.1.0	arm64-v8a	crash-log	-	-	-	True	113	-	-	-	-	-	-	-	False	-	False	crash-log	True
+50596223502	37	store-7	aotc	com.meitu.meipaimv	9.8.000	arm64-v8a	resume-failed	1164	1164	True	True	578	True	-	-	-	False	False	False	False	Agree	False	crash-log	True
+50596223502	37	store-5	aotc	com.meitu.meiyancamera	13.5.00	arm64-v8a	no-control	1241	1241	True	True	175	-	-	-	-	True	True	True	True	-	False	crash-log	True
+50596223502	37	store-9	aotc	com.meitu.poster	8.27.0	arm64-v8a	launch	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	launch	False
+50596223502	36	store-8	aotc	com.meitu.wink	3.25.0	arm64-v8a	tap-only	1291	1291	True	True	563	True	-	-	-	True	True	True	True	Agree	False	crash-log	True
+50596223502	36	store-16	aotc	com.microsoft.emmx	159.0.4402.56	arm64-v8a	crash-log	-	-	-	True	93	-	-	-	-	-	-	-	False	-	False	-	-
+50596223502	37	store-15	aotc	com.microsoft.office.excel	16.0.20618.20008	arm64-v8a	left-app	1174	1174	True	True	44	True	-	-	-	-	-	-	False	I Agree	False	no-control	False
+50596223502	37	store-13	aotc	com.microsoft.office.onenote	16.0.19725.20156	arm64-v8a	left-app	1644	1644	True	True	1249	True	-	-	-	-	-	-	False	I Agree	False	no-control	False
+50596223502	36	store-0	aotc	com.microsoft.office.powerpoint	16.0.20618.20008	arm64-v8a	left-app	2310	2310	True	True	44	True	-	-	-	-	-	-	False	I Agree	False	no-control	False
+50596223502	36	store-14	aotc	com.microsoft.office.word	16.0.20618.20008	arm64-v8a	left-app	1940	1940	True	True	44	True	-	-	-	-	-	-	False	I Agree	False	no-control	False
+50596223502	37	store-1	aotc	com.microsoft.skydrive	6.35	arm64-v8a	launch	6154	6154	-	True	32	-	-	-	-	-	-	-	False	-	False	crash-log	True
+50596223502	37	store-15	aotc	com.midea.ai.appliances	11.7.16.1	arm64-v8a	launch	-	-	-	True	79	-	-	-	-	-	-	-	False	-	False	crash-log	False
+50596223502	36	store-6	aotc	com.mt.mtxx.mtxx	12.26.5	arm64-v8a	left-app	1834	1834	True	True	230	True	-	-	-	-	-	-	False	Agree	False	crash-log	True
+50596223502	36	store-0	aotc	com.netease.edu.ucmooc	5.6.6	arm64-v8a	crash-log	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	crash-log	False
+50596223502	36	store-2	aotc	com.netease.mail	7.27.3	arm64-v8a	crash-log	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	-	-
+50596223502	36	store-14	aotc	com.netease.mobimail	7.27.3	arm64-v8a	crash-log	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	crash-log	False
+50596223502	36	store-10	aotc	com.newskyer.draw	7.0.10	arm64-v8a	crash-log	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	crash-log	False
+50596223502	37	store-9	aotc	com.qihoo.browser	v10.1.7.320	arm64-v8a	crash-log	-	-	-	True	2	-	-	-	-	-	-	-	False	-	False	crash-log	False
+50597657026	36	store-2	aotc	com.qiyi.video	17.12.2	arm64-v8a	crash-log	2865	2865	True	True	344	True	-	-	-	-	-	-	False	同意并继续	False	crash-log	True
+50596223502	36	store-12	aotc	com.qq.ac.android	13.3.3	arm64-v8a	crash-log	7555	7555	-	True	335	-	-	-	-	-	-	-	False	-	False	crash-log	True
+50596223502	36	store-8	aotc	com.quark.browser	10.23.5.1210	arm64-v8a	crash-log	-	-	-	True	16	-	-	-	-	-	-	-	False	-	False	crash-log	True
+50596223502	37	store-1	aotc	com.sdu.didi.psnger	8.1.2	arm64-v8a	no-control	968	968	True	True	6	-	-	-	-	True	True	True	True	-	False	no-control	False
+50596223502	37	store-9	aotc	com.shoujiduoduo.ringtone	8.10.57.1	arm64-v8a	crash-log	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	crash-log	False
+50596223502	36	store-4	aotc	com.shuqi.controller	12.7.3.271	arm64-v8a	crash-log	2643	2643	True	True	147	True	-	-	-	-	-	-	False	同意并继续	False	crash-log	True
+50596223502	37	store-7	aotc	com.sina.news	8.64.0	arm64-v8a	left-app	2696	2696	True	True	362	True	-	-	-	-	-	-	False	同意并继续	False	crash-log	True
+50596223502	37	store-3	aotc	com.sina.weibo	16.12.2	arm64-v8a	crash-log	-	-	-	True	13	-	-	-	-	-	-	-	False	-	False	crash-log	True
+50596223502	36	store-14	aotc	com.smile.gifmaker	14.11.30.51813	arm64-v8a	crash-log	-	-	-	True	72	-	-	-	-	-	-	-	False	-	False	crash-log	True
+50596223502	36	store-2	aotc	com.sohu.inputmethod.sogou	20.21.1	arm64-v8a	resume-failed	1967	1967	True	True	35	-	-	-	-	True	False	True	False	-	False	-	-
+50596223502	37	store-7	aotc	com.sohu.sohuvideo	10.2.91	arm64-v8a	tap-only	4212	4212	True	True	297	True	-	-	-	True	True	True	True	同意隐私协议	False	crash-log	True
+50597657026	36	store-4	aotc	com.ss.android.article.lite	19.5.0.0	arm64-v8a	crash-log	-	-	-	True	436	-	-	-	-	-	-	-	False	-	False	crash-log	True
+50596223502	36	store-6	aotc	com.ss.android.article.news	19.5.0	arm64-v8a	crash-log	-	-	-	True	356	-	-	-	-	-	-	-	False	-	False	crash-log	True
+50596223502	37	store-11	aotc	com.ss.android.article.video	10.9.0	arm64-v8a	crash-log	-	-	-	True	66	-	-	-	-	-	-	-	False	-	False	crash-log	True
+50596223502	36	store-14	aotc	com.ss.android.auto	9.3.6	arm64-v8a	crash-log	6000	6000	True	True	649	True	-	-	-	-	-	-	False	同意	False	crash-log	True
+50596223502	37	store-13	aotc	com.ss.android.lark	8.11.8	arm64-v8a	crash-log	-	-	-	True	57	-	-	-	-	-	-	-	False	-	False	crash-log	True
+50596223502	36	store-10	aotc	com.ss.android.ugc.aweme	41.6.0	arm64-v8a	crash-log	-	-	-	True	1	-	-	-	-	-	-	-	False	-	False	crash-log	True
+50597657026	37	store-1	aotc	com.ss.android.ugc.aweme.lite	41.6.0	arm64-v8a	crash-log	-	-	-	True	1	-	-	-	-	-	-	-	False	-	False	crash-log	True
+50596223502	37	store-13	aotc	com.ss.android.ugc.live	41.6.0	arm64-v8a	crash-log	-	-	-	True	1	-	-	-	-	-	-	-	False	-	False	unavailable	-
+50596223502	36	store-8	aotc	com.taobao.trip	10.0.16.104	arm64-v8a	crash-log	1659	1659	True	True	83	True	-	-	-	-	-	-	False	同意	False	crash-log	True
+50597657026	37	store-7	aotc	com.tencent.docs	3.15.0	arm64-v8a	no-control	22853	-	True	True	287	-	-	-	-	True	True	True	True	-	False	crash-log	True
+50596223502	36	store-2	aotc	com.tencent.karaoke	11.6.38.278	arm64-v8a	crash-log	1981	1981	True	True	97	True	-	-	-	-	-	-	False	同意	False	-	-
+50596223502	36	store-0	aotc	com.tencent.map	11.9.0	arm64-v8a	resume-failed	5415	5415	True	True	916	True	-	-	-	True	False	True	False	同意并继续	False	crash-log	True
+50596223502	36	store-14	aotc	com.tencent.mm	8.0.81	arm64-v8a	crash-log	-	-	-	True	12	-	-	-	-	-	-	-	False	-	False	crash-log	True
+50596223502	37	store-5	aotc	com.tencent.mobileqq	9.5.0	arm64-v8a	no-control	1961	1961	True	True	400	-	-	-	-	True	True	True	True	-	False	crash-log	True
+50596223502	36	store-6	aotc	com.tencent.mtt	20.9.0.0041	arm64-v8a	crash-log	2533	2533	True	True	315	True	-	-	-	-	-	-	False	同意并继续	False	crash-log	True
+50596223502	37	store-5	aotc	com.tencent.news	8.1.00	arm64-v8a	crash-log	-	-	-	True	104	-	-	-	-	-	-	-	False	-	False	crash-log	True
+50596223502	36	store-6	aotc	com.tencent.qqlive	9.05.06.32669	arm64-v8a	crash-log	3522	3522	-	True	244	-	-	-	-	-	-	-	False	-	False	crash-log	True
+50596223502	36	store-0	aotc	com.tencent.qqmusic	21.0.7.8	arm64-v8a	resume-failed	2900	2900	True	True	476	True	-	-	-	True	False	True	False	同意	False	crash-log	True
+50596223502	36	store-14	aotc	com.tencent.qqmusicpad	6.9.0.7	arm64-v8a	crash-log	2818	2818	True	True	822	True	-	-	-	-	-	-	False	同意	False	crash-log	True
+50597657026	37	store-3	aotc	com.tencent.qqpinyin	8.7.12	arm64-v8a	no-control	2812	2812	True	True	3	-	-	-	-	True	True	True	True	-	False	crash-log	True
+50596223502	36	store-8	aotc	com.tencent.tim	4.1.0	arm64-v8a	no-control	5738	5738	True	True	355	-	-	-	-	True	True	True	True	-	False	unavailable	-
+50596223502	36	store-2	aotc	com.tencent.tmgp.bh3	9.2.0	arm64-v8a	crash-log	-	-	-	True	5	-	-	-	-	-	-	-	False	-	False	-	-
+50596223502	37	store-3	aotc	com.tencent.tmgp.hcr2	2.0.7	arm64-v8a	crash-log	-	-	-	True	9	-	-	-	-	-	-	-	False	-	False	crash-log	True
+50596223502	37	store-15	aotc	com.tencent.tmgp.supercell.hayday	1.75.1	arm64-v8a	crash-log	-	-	-	True	58	-	-	-	-	-	-	-	False	-	False	crash-log	True
+50596223502	37	store-1	aotc	com.tencent.ttpic	7.2.0.4.363	arm64-v8a	no-control	2161	2161	True	True	687	-	-	-	-	True	True	True	True	-	False	crash-log	True
+50596223502	36	store-8	aotc	com.tencent.weishi	8.208.1.488	arm64-v8a	crash-log	-	-	-	True	235	-	-	-	-	-	-	-	False	-	False	crash-log	True
+50596223502	36	store-12	aotc	com.tencent.wemeet.app	3.50.0.449	arm64-v8a	no-control	2181	2181	True	True	45	-	-	-	-	True	True	True	True	-	False	crash-log	True
+50596223502	36	store-4	aotc	com.tencent.wetype	4.0.2	arm64-v8a	crash-log	7136	7136	-	True	918	-	-	-	-	-	-	-	False	-	False	crash-log	True
+50596223502	37	store-11	aotc	com.tencent.wework	5.0.16	arm64-v8a	crash-log	-	-	-	True	120	-	-	-	-	-	-	-	False	-	False	crash-log	True
+50596223502	36	store-8	aotc	com.topgether.sixfoot	4.51.2	arm64-v8a	crash-log	-	-	-	True	128	-	-	-	-	-	-	-	False	-	False	crash-log	False
+50596223502	36	store-8	aotc	com.tudou.android	11.0.83	arm64-v8a	crash-log	-	-	-	True	17	-	-	-	-	-	-	-	False	-	False	crash-log	True
+50596223502	36	store-6	aotc	com.ucmobile.lite	19.2.9.1466	arm64-v8a	crash-log	-	-	-	True	24	-	-	-	-	-	-	-	False	-	False	crash-log	True
+50596223502	36	store-10	aotc	com.xiaomi.hm.health	6.16.1	arm64-v8a	crash-log	2818	2818	-	True	27	-	-	-	-	-	-	-	False	-	False	crash-log	True
+50596223502	37	store-5	aotc	com.xiaomi.smarthome	11.10.703	arm64-v8a	no-control	1673	1673	True	True	10	-	-	-	-	True	True	True	True	-	False	crash-log	True
+50596223502	36	store-10	aotc	com.ximalaya.ting.android	10.0.0.3	arm64-v8a	no-control	4647	4647	True	True	35	-	-	-	-	True	True	True	True	-	False	crash-log	True
+50596223502	36	store-12	aotc	com.ximalaya.ting.lite	3.5.21.3	arm64-v8a	crash-log	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	crash-log	False
+50596223502	37	store-15	aotc	com.xingin.xhs	9.59.3	arm64-v8a	crash-log	1340	1340	True	True	130	True	-	-	-	-	-	-	False	Agree	False	crash-log	True
+50596223502	37	store-13	aotc	com.xt.retouch	16.5.0	arm64-v8a	crash-log	4574	4574	True	True	662	True	-	-	-	-	-	-	False	同意	False	crash-log	True
+50596223502	37	store-13	aotc	com.xueersi.parentsmeeting	11.04.09	arm64-v8a	crash-log	-	-	-	False	39	-	-	-	-	-	-	-	False	-	False	crash-log	False
+50596223502	36	store-6	aotc	com.xunmeng.pinduoduo	8.36.0	arm64-v8a	feature-observed	2363	2363	True	True	669	True	-	True	True	True	True	True	True	Agree > 分类	False	crash-log	True
+50596223502	36	store-4	aotc	com.yiche.autoeasy	11.68.2	arm64-v8a	crash-log	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	crash-log	False
+50596223502	37	store-3	aotc	com.youdao.dict	12.0.15	arm64-v8a	crash-log	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	crash-log	False
+50597657026	37	store-3	aotc	com.youku.phone	11.2.31	arm64-v8a	crash-log	-	-	-	True	17	-	-	-	-	-	-	-	False	-	False	crash-log	True
+50597657026	36	store-6	aotc	com.youloft.calendar	7.5.9	arm64-v8a	crash-log	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	-	-
+50596223502	36	store-10	aotc	com.yozo.office	3.2.2587.7	arm64-v8a	tap-only	2271	2271	True	False	0	True	-	-	-	True	True	True	True	同意	False	tap-only	False
+50596223502	36	store-14	aotc	com.zhihu.android	11.20.0	arm64-v8a	crash-log	-	-	-	True	65	-	-	-	-	-	-	-	False	-	False	crash-log	True
+50596223502	37	store-13	aotc	com.zhihu.android.lite	10.93.0	arm64-v8a	crash-log	6649	6649	True	True	337	-	-	-	-	-	-	-	False	-	False	unavailable	-
+50596223502	37	store-15	aotc	com.zhihu.daily.android	3.6.9	arm64-v8a	tap-only	831	831	True	True	38	True	-	-	-	True	True	True	True	我同意	False	crash-log	True
+50596223502	37	store-11	aotc	com.zuoyebang.airclass	10.26.0	arm64-v8a	no-control	1222	1222	True	True	3	-	-	-	-	True	True	True	True	-	False	crash-log	True
+50596223502	36	store-10	aotc	tv.danmaku.bilibilihd	2.5.0	arm64-v8a	no-control	7493	7493	True	True	168	-	-	-	-	True	True	True	True	-	False	crash-log	True
+50596223502	36	store-2	aotc	vStudio.Android.Camera360	9.9.62	arm64-v8a	no-control	2055	2055	True	True	36	-	-	-	-	True	True	True	True	-	False	-	-
+50596223502	36	store-8	ndk	cn.cntvnews	10.15.0	arm64-v8a	launch	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	launch	False
+50597657026	36	store-4	ndk	cn.wps.moffice_eng	26.12.1	arm64-v8a	tap-only	2764	2764	True	False	0	True	-	-	-	True	True	True	True	Agree	False	tap-only	False
+50596223502	37	store-7	ndk	com.UCMobile	19.3.4.1570	arm64-v8a	lost-focus	2154	2154	True	False	0	True	-	-	-	-	-	-	False	同意	False	lost-focus	False
+50596223502	36	store-12	ndk	com.alibaba.android.rimet	9.0.18	arm64-v8a	left-app	1519	1519	True	False	0	True	-	-	-	-	-	-	False	Accept	False	left-app	False
+50596223502	36	store-4	ndk	com.alicloud.databox	6.22.0	arm64-v8a	tap-only	2069	2069	True	False	0	True	-	-	-	True	True	True	True	同意	False	tap-only	False
+50596223502	36	store-4	ndk	com.android36kr.app	11.6.8	arm64-v8a	no-control	2149	2149	True	False	0	-	-	-	-	True	True	True	True	-	False	no-control	False
+50596223502	37	store-15	ndk	com.autonavi.minimap	17.06.0.2020	arm64-v8a	left-app	1787	1787	True	False	0	True	-	-	-	-	-	-	False	Agree and continue	False	left-app	False
+50596223502	36	store-14	ndk	com.baidu.BaiduMap	22.4.0	arm64-v8a	crash-log	2738	2738	True	False	0	True	-	-	-	True	False	True	False	同意	False	crash-log	False
+50596223502	37	store-9	ndk	com.baidu.baidutranslate	12.7.2	arm64-v8a	no-control	3108	3108	True	False	0	-	-	-	-	True	True	True	True	-	False	no-control	False
+50596223502	36	store-6	ndk	com.baidu.duer.superapp	6.1.1	arm64-v8a	crash-log	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	crash-log	False
+50596223502	37	store-7	ndk	com.baidu.haokan	8.16.5.10	arm64-v8a	launch	2920	2920	-	False	0	-	-	-	-	-	-	-	False	-	False	resume-failed	False
+50596223502	37	store-9	ndk	com.baidu.homework	14.57.0	arm64-v8a	no-control	1969	1969	True	False	0	-	-	-	-	True	True	True	True	-	False	no-control	False
+50596223502	37	store-3	ndk	com.baidu.input	13.4.0.13	arm64-v8a	tap-only	1473	1473	True	False	0	True	-	-	-	True	True	True	True	同意并继续	False	no-control	False
+50596223502	37	store-3	ndk	com.baidu.netdisk	13.39.7	arm64-v8a	crash-log	1284	1284	True	False	0	True	-	-	-	-	-	-	False	同意	False	crash-log	False
+50596223502	37	store-5	ndk	com.baidu.searchbox	15.88.0.10	arm64-v8a	tap-only	2454	2454	True	False	0	True	-	True	False	True	True	True	True	同意 > 发现	False	unavailable	-
+50596223502	37	store-5	ndk	com.baidu.searchbox.lite	7.31.0.10	arm64-v8a	feature-observed	1478	1478	True	False	0	True	-	True	True	True	True	True	True	同意 > 发现	False	unavailable	-
+50596223502	36	store-10	ndk	com.baidu.student	3.1.80	arm64-v8a	tap-only	2555	2555	True	False	0	True	-	-	-	True	True	True	True	同意并继续	False	tap-only	False
+50596223502	36	store-2	ndk	com.baidu.tieba	23.0.1.0	arm64-v8a	tap-only	1717	1717	True	False	0	True	-	-	-	True	True	True	True	同意并继续	False	install	-
+50596223502	37	store-9	ndk	com.baidu.video	8.15.32	arm64-v8a	tap-only	3443	3443	True	False	0	True	-	-	-	True	True	True	True	同意并继续	False	tap-only	False
+50597657026	36	store-6	ndk	com.baidu.wenku	10.4.80	arm64-v8a	tap-only	3766	3766	True	False	0	True	-	-	-	True	True	True	True	同意并继续	False	tap-only	False
+50596223502	37	store-11	ndk	com.baidu.youavideo	6.43.2	arm64-v8a	tap-only	1831	1831	True	False	0	True	-	-	-	True	True	True	True	同意	False	tap-only	False
+50596223502	37	store-1	ndk	com.bilibili.comic	7.8.0	arm64-v8a	tap-only	1642	1642	True	False	0	True	-	-	-	True	True	True	True	同意	False	tap-only	False
+50596223502	36	store-0	ndk	com.bilibili.studio	2.92.0	arm64-v8a	tap-only	3159	3159	True	False	0	True	-	-	-	True	True	True	True	同意并继续	False	tap-only	False
+50596223502	36	store-0	ndk	com.campmobile.snowcamera	15.5.10	arm64-v8a	left-app	2011	2011	True	False	0	-	True	-	-	-	-	-	False	Not Now	False	no-control	False
+50596223502	36	store-0	ndk	com.cctv.cctv5ultimate	4.0.62	arm64-v8a	tap-only	3397	3397	True	False	0	True	-	-	-	True	True	True	True	同意并继续	False	tap-only	False
+50596223502	36	store-0	ndk	com.changba	12.84.1	arm64-v8a	left-app	5144	5144	True	False	0	True	-	-	-	-	-	-	False	同意	False	unavailable	-
+50596223502	37	store-1	ndk	com.chaoxing.mobile	7.1.0	arm64-v8a	crash-log	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	crash-log	False
+50597657026	36	store-0	ndk	com.chaozh.iReaderFree	8.8.2	arm64-v8a	tap-only	4534	4534	True	False	0	True	True	-	-	True	True	True	True	同意并继续 > 跳过	False	tap-only	False
+50596223502	37	store-9	ndk	com.cmcc.cmvideo	6.8.15	arm64-v8a	launch	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	launch	False
+50596223502	37	store-9	ndk	com.codoon.gps	10.83.1	arm64-v8a	resume-failed	1933	1933	True	False	0	-	-	-	-	True	False	True	False	-	False	resume-failed	False
+50596223502	37	store-11	ndk	com.cubic.autohome	21.2.8	arm64-v8a	crash-log	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	crash-log	False
+50597657026	36	store-0	ndk	com.dangdang.reader	11.10.10	arm64-v8a	tap-only	2102	2102	True	False	0	True	-	-	-	True	True	True	True	同意	False	install	-
+50596223502	37	store-7	ndk	com.dianping.v1	11.77.12	arm64-v8a	left-app	1389	1389	True	False	0	True	-	-	-	-	-	-	False	同意	False	left-app	False
+50597657026	37	store-5	ndk	com.douban.book.reader	6.12.10	arm64-v8a	no-control	2904	2904	True	False	0	-	-	-	-	True	True	True	True	-	False	no-control	False
+50596223502	37	store-11	ndk	com.dragon.read	7.4.9.32	arm64-v8a	launch	-	3257	-	False	0	-	-	-	-	-	-	-	False	-	False	launch	False
+50596223502	36	store-10	ndk	com.duoduo.child.story	7.1.7.0	arm64-v8a	no-control	2785	2785	True	False	0	-	-	-	-	True	True	True	True	-	False	no-control	False
+50596223502	37	store-3	ndk	com.esbook.reader	6.0.8	arm64-v8a	crash-log	1003	1003	True	False	0	True	-	-	-	-	-	-	False	同意	False	crash-log	False
+50596223502	36	store-4	ndk	com.eusoft.frhelper	26.12.0	arm64-v8a	tap-only	4192	4192	True	False	0	True	-	-	-	True	True	True	True	同意并进入	False	tap-only	False
+50596223502	37	store-7	ndk	com.fenbi.android.gaozhong	9.38.2	arm64-v8a	tap-only	2040	2040	True	False	0	True	-	-	-	True	True	True	True	同意并开始使用	False	tap-only	False
+50597657026	36	store-2	ndk	com.fenbi.android.leo	3.148.0	arm64-v8a	tap-only	5118	5118	True	False	0	True	-	-	-	True	True	True	True	同意并使用	False	tap-only	False
+50596223502	36	store-6	ndk	com.fenbi.android.servant	6.19.16	arm64-v8a	anr	3025	3025	True	False	0	True	-	-	-	True	False	True	False	同意并继续	False	anr	False
+50596223502	36	store-8	ndk	com.fenbi.android.solar	11.104.1	arm64-v8a	tap-only	2244	2244	True	False	0	True	-	-	-	True	True	True	True	同意并继续	False	tap-only	False
+50596223502	37	store-5	ndk	com.fenbi.android.zenglish	7.59.0	arm64-v8a	tap-only	1648	1648	True	False	0	True	-	-	-	True	True	True	True	同意	False	no-control	False
+50596223502	36	store-12	ndk	com.google.android.apps.translate	10.47.83.1045337667.6-release	arm64-v8a	no-control	2305	2305	True	False	0	-	-	-	-	True	True	True	True	-	False	no-control	False
+50596223502	37	store-3	ndk	com.gotokeep.keep	9.1.170	arm64-v8a	tap-only	2010	2010	True	False	0	True	-	-	-	True	True	True	True	同意并继续	False	tap-only	False
+50596223502	36	store-4	ndk	com.iflytek.inputmethod	16.0.6	arm64-v8a	no-control	7972	7972	True	False	0	-	-	-	-	True	True	True	True	-	False	no-control	False
+50596223502	37	store-13	ndk	com.intsig.BizCardReader	8.27.0.20261113	arm64-v8a	launch	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	launch	False
+50596223502	37	store-3	ndk	com.intsig.camscanner	7.31.5.2612100000	arm64-v8a	launch	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	launch	False
+50596223502	37	store-7	ndk	com.jingdong.app.mall	16.2.85	arm64-v8a	no-control	1360	1360	True	False	0	-	-	-	-	True	True	True	True	-	False	no-control	False
+50596223502	37	store-5	ndk	com.kuaiduizuoye.scan	7.13.2	arm64-v8a	no-control	884	884	True	False	0	-	-	-	-	True	True	True	True	-	False	no-control	False
+50596223502	37	store-13	ndk	com.kuaikan.comic	8.28.0	arm64-v8a	crash-log	3412	3412	True	False	0	True	-	-	-	-	-	-	False	同意	False	crash-log	False
+50596223502	37	store-15	ndk	com.kuaishou.nebula	14.11.30.12190	arm64-v8a	launch	2873	2873	-	False	0	-	-	-	-	-	-	-	False	-	False	launch	False
+50597657026	37	store-1	ndk	com.kugou.android	22.0.0	arm64-v8a	tap-only	2273	2273	True	False	0	-	True	-	-	True	True	True	True	不同意协议，进入基本功能模式	False	no-control	False
+50596223502	37	store-15	ndk	com.kugou.android.lite	5.3.4	arm64-v8a	tap-only	1488	1488	True	False	0	-	True	-	-	True	True	True	True	不同意并进入基本功能模式	False	no-control	False
+50596223502	37	store-7	ndk	com.kwai.videoeditor	8.30.0.830003	arm64-v8a	left-app	2552	2552	True	False	0	True	-	-	-	-	-	-	False	同意并进入	False	feature-observed	False
+50596223502	36	store-12	ndk	com.lemon.lv	22.5.0	arm64-v8a	crash-log	3139	3139	True	False	0	True	-	True	-	-	-	-	False	同意 > 搜索	False	crash-log	False
+50596223502	37	store-1	ndk	com.letv.android.client	10.10.1	arm64-v8a	crash-log	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	crash-log	False
+50596223502	37	store-3	ndk	com.luna.music	22.1.0	arm64-v8a	launch	2180	2180	-	False	0	-	-	-	-	-	-	-	False	-	False	resume-failed	False
+50596223502	37	store-7	ndk	com.meitu.meipaimv	9.8.000	arm64-v8a	resume-failed	1129	1129	True	False	0	True	-	-	-	False	False	False	False	Agree	False	no-control	False
+50596223502	37	store-5	ndk	com.meitu.meiyancamera	13.5.00	arm64-v8a	no-control	1251	1251	True	False	0	-	-	-	-	True	True	True	True	-	False	no-control	False
+50596223502	37	store-9	ndk	com.meitu.poster	8.27.0	arm64-v8a	launch	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	launch	False
+50596223502	36	store-8	ndk	com.meitu.wink	3.25.0	arm64-v8a	tap-only	1629	1629	True	False	0	True	-	-	-	True	True	True	True	Agree	False	no-control	False
+50596223502	37	store-15	ndk	com.microsoft.office.excel	16.0.20618.20008	arm64-v8a	left-app	1577	1577	True	False	0	True	-	-	-	-	-	-	False	I Agree	False	no-control	False
+50596223502	37	store-13	ndk	com.microsoft.office.onenote	16.0.19725.20156	arm64-v8a	left-app	1891	1891	True	False	0	True	-	-	-	-	-	-	False	I Agree	False	no-control	False
+50596223502	36	store-0	ndk	com.microsoft.office.powerpoint	16.0.20618.20008	arm64-v8a	left-app	1893	1893	True	False	0	True	-	-	-	-	-	-	False	I Agree	False	no-control	False
+50596223502	36	store-14	ndk	com.microsoft.office.word	16.0.20618.20008	arm64-v8a	left-app	2112	2112	True	False	0	True	-	-	-	-	-	-	False	I Agree	False	no-control	False
+50596223502	37	store-1	ndk	com.microsoft.skydrive	6.35	arm64-v8a	lost-focus	-	-	True	False	0	-	-	-	-	-	-	-	False	-	False	resume-failed	False
+50596223502	37	store-15	ndk	com.midea.ai.appliances	11.7.16.1	arm64-v8a	launch	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	launch	False
+50596223502	36	store-6	ndk	com.mt.mtxx.mtxx	12.26.5	arm64-v8a	left-app	2232	2232	True	False	0	True	-	-	-	-	-	-	False	Agree	False	no-control	False
+50596223502	36	store-0	ndk	com.netease.edu.ucmooc	5.6.6	arm64-v8a	no-control	4526	4526	True	False	0	-	-	-	-	True	True	True	True	-	False	no-control	False
+50596223502	36	store-2	ndk	com.netease.mail	7.27.3	arm64-v8a	no-control	2724	2724	True	False	0	-	-	-	-	True	True	True	True	-	False	install	-
+50596223502	36	store-14	ndk	com.netease.mobimail	7.27.3	arm64-v8a	no-control	3139	3139	True	False	0	-	-	-	-	True	True	True	True	-	False	no-control	False
+50596223502	36	store-10	ndk	com.newskyer.draw	7.0.10	arm64-v8a	crash-log	3844	3844	True	False	0	True	-	-	-	-	-	-	False	Agree	False	crash-log	False
+50596223502	37	store-9	ndk	com.qihoo.browser	v10.1.7.320	arm64-v8a	anr	2316	2316	True	False	0	True	-	-	-	True	False	True	False	同意	False	anr	False
+50597657026	36	store-2	ndk	com.qiyi.video	17.12.2	arm64-v8a	launch	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	launch	False
+50596223502	36	store-12	ndk	com.qq.ac.android	13.3.3	arm64-v8a	tap-only	4102	4102	True	False	0	True	-	-	-	True	True	True	True	同意	False	resume-failed	False
+50596223502	36	store-8	ndk	com.quark.browser	10.23.5.1210	arm64-v8a	anr	2741	2741	True	False	0	-	-	-	-	True	False	True	False	-	False	anr	False
+50596223502	37	store-1	ndk	com.sdu.didi.psnger	8.1.2	arm64-v8a	no-control	1240	1240	True	False	0	-	-	-	-	True	True	True	True	-	False	no-control	False
+50596223502	37	store-9	ndk	com.shoujiduoduo.ringtone	8.10.57.1	arm64-v8a	crash-log	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	crash-log	False
+50596223502	36	store-4	ndk	com.shuqi.controller	12.7.3.271	arm64-v8a	left-app	2058	2058	True	False	0	True	-	-	-	-	-	-	False	同意并继续	False	resume-failed	False
+50596223502	37	store-7	ndk	com.sina.news	8.64.0	arm64-v8a	left-app	2951	2951	True	False	0	True	-	-	-	-	-	-	False	同意并继续	False	resume-failed	False
+50596223502	37	store-3	ndk	com.sina.weibo	16.12.2	arm64-v8a	tap-only	1832	1832	True	False	0	True	-	-	-	True	True	True	True	Agree and Continue	False	no-control	False
+50596223502	36	store-14	ndk	com.smile.gifmaker	14.11.30.51813	arm64-v8a	launch	8543	8543	-	False	0	-	-	-	-	-	-	-	False	-	False	launch	False
+50596223502	36	store-2	ndk	com.sohu.inputmethod.sogou	20.21.1	arm64-v8a	resume-failed	2068	2068	True	False	0	-	-	-	-	True	False	True	False	-	False	resume-failed	False
+50596223502	37	store-7	ndk	com.sohu.sohuvideo	10.2.91	arm64-v8a	left-app	2677	2677	True	False	0	True	-	-	-	-	-	-	False	同意隐私协议	False	no-control	False
+50597657026	36	store-4	ndk	com.ss.android.article.lite	19.5.0.0	arm64-v8a	tap-only	7358	7358	True	False	0	True	-	True	False	True	True	True	True	同意 > 本地	False	tap-only	False
+50596223502	36	store-6	ndk	com.ss.android.article.news	19.5.0	arm64-v8a	no-control	5636	5636	True	False	0	-	-	-	-	True	True	True	True	-	False	tap-only	False
+50596223502	37	store-11	ndk	com.ss.android.article.video	10.9.0	arm64-v8a	tap-only	2006	2006	True	False	0	-	-	True	False	True	True	True	True	精选	False	feature-observed	False
+50596223502	36	store-14	ndk	com.ss.android.auto	9.3.6	arm64-v8a	anr	4200	4200	True	False	0	True	-	-	-	False	True	False	False	同意	False	anr	False
+50596223502	37	store-13	ndk	com.ss.android.lark	8.11.8	arm64-v8a	resume-failed	3988	3988	True	False	0	True	-	-	-	False	True	False	False	Agree	False	resume-failed	False
+50596223502	36	store-10	ndk	com.ss.android.ugc.aweme	41.6.0	arm64-v8a	tap-only	9106	9106	True	False	0	-	-	True	False	True	True	True	True	搜索	False	tap-only	False
+50597657026	37	store-1	ndk	com.ss.android.ugc.aweme.lite	41.6.0	arm64-v8a	tap-only	5576	5576	True	False	0	-	-	True	False	True	True	True	True	搜索	False	tap-only	False
+50596223502	37	store-13	ndk	com.ss.android.ugc.live	41.6.0	arm64-v8a	tap-only	5678	5678	True	False	0	-	-	True	False	True	True	True	True	搜索	False	unavailable	-
+50596223502	36	store-8	ndk	com.taobao.trip	10.0.16.104	arm64-v8a	lost-focus	1887	1887	True	False	0	True	-	-	-	-	-	-	False	同意	False	resume-failed	False
+50597657026	37	store-7	ndk	com.tencent.docs	3.15.0	arm64-v8a	no-control	5416	5416	True	False	0	-	-	-	-	True	True	True	True	-	False	no-control	False
+50596223502	36	store-2	ndk	com.tencent.karaoke	11.6.38.278	arm64-v8a	tap-only	2588	2588	True	False	0	True	-	-	-	True	True	True	True	同意	False	tap-only	False
+50596223502	36	store-0	ndk	com.tencent.map	11.9.0	arm64-v8a	lost-focus	3942	3942	True	False	0	True	-	-	-	-	-	-	False	同意并继续	False	lost-focus	False
+50596223502	36	store-14	ndk	com.tencent.mm	8.0.81	arm64-v8a	launch	6430	6430	-	False	0	-	-	-	-	-	-	-	False	-	False	lost-focus	False
+50596223502	37	store-5	ndk	com.tencent.mobileqq	9.5.0	arm64-v8a	no-control	2194	2194	True	False	0	-	-	-	-	True	True	True	True	-	False	no-control	False
+50596223502	36	store-6	ndk	com.tencent.mtt	20.9.0.0041	arm64-v8a	left-app	3462	3462	True	False	0	True	-	-	-	-	-	-	False	同意并继续	False	left-app	False
+50596223502	37	store-5	ndk	com.tencent.news	8.1.00	arm64-v8a	left-app	3167	3167	True	False	0	True	-	-	-	-	-	-	False	同意	False	left-app	False
+50596223502	36	store-6	ndk	com.tencent.qqlive	9.05.06.32669	arm64-v8a	lost-focus	3244	3244	True	False	0	True	-	-	-	-	-	-	False	同意并继续	False	no-control	False
+50596223502	36	store-0	ndk	com.tencent.qqmusic	21.0.7.8	arm64-v8a	tap-only	3614	3614	True	False	0	True	-	-	-	True	True	True	True	同意	False	tap-only	False
+50596223502	36	store-14	ndk	com.tencent.qqmusicpad	6.9.0.7	arm64-v8a	tap-only	3146	3146	True	False	0	True	-	-	-	True	True	True	True	同意	False	tap-only	False
+50597657026	37	store-3	ndk	com.tencent.qqpinyin	8.7.12	arm64-v8a	no-control	5188	5188	True	False	0	-	-	-	-	True	True	True	True	-	False	no-control	False
+50596223502	36	store-8	ndk	com.tencent.tim	4.1.0	arm64-v8a	no-control	2989	2989	True	False	0	-	-	-	-	True	True	True	True	-	False	unavailable	-
+50596223502	36	store-2	ndk	com.tencent.tmgp.bh3	9.2.0	arm64-v8a	no-control	4419	4419	True	False	0	-	-	-	-	True	True	True	True	-	False	install	-
+50596223502	37	store-3	ndk	com.tencent.tmgp.hcr2	2.0.7	arm64-v8a	no-control	2141	2141	True	False	0	-	-	-	-	True	True	True	True	-	False	no-control	False
+50596223502	37	store-15	ndk	com.tencent.tmgp.supercell.hayday	1.75.1	arm64-v8a	no-control	2856	2856	True	False	0	-	-	-	-	True	True	True	True	-	False	no-control	False
+50596223502	37	store-1	ndk	com.tencent.ttpic	7.2.0.4.363	arm64-v8a	no-control	1756	1756	True	False	0	-	-	-	-	True	True	True	True	-	False	no-control	False
+50596223502	36	store-8	ndk	com.tencent.weishi	8.208.1.488	arm64-v8a	no-control	3605	3605	True	False	0	-	-	-	-	True	True	True	True	-	False	no-control	False
+50596223502	36	store-12	ndk	com.tencent.wemeet.app	3.50.0.449	arm64-v8a	no-control	2212	2212	True	False	0	-	-	-	-	True	True	True	True	-	False	no-control	False
+50596223502	36	store-4	ndk	com.tencent.wetype	4.0.2	arm64-v8a	tap-only	3049	3049	True	False	0	True	-	-	-	True	True	True	True	同意并继续	False	tap-only	False
+50596223502	37	store-11	ndk	com.tencent.wework	5.0.16	arm64-v8a	tap-only	4610	4610	True	False	0	True	-	-	-	True	True	True	True	Agree	False	tap-only	False
+50596223502	36	store-8	ndk	com.topgether.sixfoot	4.51.2	arm64-v8a	no-control	3537	3537	True	False	0	-	-	-	-	True	True	True	True	-	False	no-control	False
+50596223502	36	store-8	ndk	com.tudou.android	11.0.83	arm64-v8a	no-control	3480	3480	True	False	0	-	-	-	-	True	True	True	True	-	False	no-control	False
+50596223502	36	store-6	ndk	com.ucmobile.lite	19.2.9.1466	arm64-v8a	tap-only	2388	2388	True	False	0	True	-	True	False	True	True	True	True	同意 > 视频	False	resume-failed	False
+50596223502	36	store-10	ndk	com.xiaomi.hm.health	6.16.1	arm64-v8a	no-control	2611	2611	True	False	0	-	-	-	-	True	True	True	True	-	False	no-control	False
+50596223502	37	store-5	ndk	com.xiaomi.smarthome	11.10.703	arm64-v8a	no-control	1732	1732	True	False	0	-	-	-	-	True	True	True	True	-	False	no-control	False
+50596223502	36	store-10	ndk	com.ximalaya.ting.android	10.0.0.3	arm64-v8a	no-control	7415	7415	True	False	0	-	-	-	-	True	True	True	True	-	False	no-control	False
+50596223502	36	store-12	ndk	com.ximalaya.ting.lite	3.5.21.3	arm64-v8a	launch	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	launch	False
+50596223502	37	store-15	ndk	com.xingin.xhs	9.59.3	arm64-v8a	left-app	1531	1531	True	False	0	True	-	-	-	-	-	-	False	Agree	False	left-app	False
+50596223502	37	store-13	ndk	com.xt.retouch	16.5.0	arm64-v8a	lost-focus	1914	1914	True	False	0	True	-	-	-	-	-	-	False	同意	False	left-app	False
+50596223502	37	store-13	ndk	com.xueersi.parentsmeeting	11.04.09	arm64-v8a	launch	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	launch	False
+50596223502	36	store-6	ndk	com.xunmeng.pinduoduo	8.36.0	arm64-v8a	feature-observed	2343	2343	True	False	0	True	-	True	True	True	True	True	True	Agree > 分类	False	feature-observed	False
+50596223502	36	store-4	ndk	com.yiche.autoeasy	11.68.2	arm64-v8a	crash-log	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	crash-log	False
+50596223502	37	store-3	ndk	com.youdao.dict	12.0.15	arm64-v8a	no-control	1006	1006	True	False	0	-	-	-	-	True	True	True	True	-	False	no-control	False
+50597657026	37	store-3	ndk	com.youku.phone	11.2.31	arm64-v8a	launch	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	launch	False
+50597657026	36	store-6	ndk	com.youloft.calendar	7.5.9	arm64-v8a	crash-log	-	-	-	False	0	-	-	-	-	-	-	-	False	-	False	install	-
+50596223502	36	store-10	ndk	com.yozo.office	3.2.2587.7	arm64-v8a	tap-only	2552	2552	True	False	0	True	-	-	-	True	True	True	True	同意	False	tap-only	False
+50596223502	36	store-14	ndk	com.zhihu.android	11.20.0	arm64-v8a	resume-failed	5013	5013	True	False	0	True	-	-	-	False	True	False	False	同意并继续	False	resume-failed	False
+50596223502	37	store-13	ndk	com.zhihu.android.lite	10.93.0	arm64-v8a	resume-failed	5424	5424	True	False	0	True	-	-	-	False	True	False	False	同意并继续	False	unavailable	-
+50596223502	37	store-15	ndk	com.zhihu.daily.android	3.6.9	arm64-v8a	tap-only	1100	1100	True	False	0	True	-	-	-	True	True	True	True	我同意	False	tap-only	False
+50596223502	37	store-11	ndk	com.zuoyebang.airclass	10.26.0	arm64-v8a	no-control	1341	1341	True	False	0	-	-	-	-	True	True	True	True	-	False	no-control	False
+50596223502	36	store-10	ndk	tv.danmaku.bilibilihd	2.5.0	arm64-v8a	no-control	5906	5906	True	False	0	-	-	-	-	True	True	True	True	-	False	no-control	False
+50596223502	36	store-2	ndk	vStudio.Android.Camera360	9.9.62	arm64-v8a	no-control	2838	2838	True	False	0	-	-	-	-	True	True	True	True	-	False	install	-

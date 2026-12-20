@@ -1,5 +1,6 @@
 """Drive original APKs inside a clean, offline test AVD. Report failures as data."""
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -169,7 +170,9 @@ def foreground(pkg):
 
 
 def launch(component, folder, tag):
-    output = sh("am start -W -n " + component, seconds=24)
+    intent = ("-a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 "
+              if os.getenv("AOTC_QQ_OFFLINE") == "1" else "")
+    output = sh("am start -W " + intent + "-n " + component, seconds=24)
     (folder / (tag + ".txt")).write_text(output)
     match = re.search(r"TotalTime:\s+(\d+)", output)
     return int(match[1]) if match and "Status: ok" in output else None
@@ -205,7 +208,7 @@ def exercise(row, folder):
     apk = Path(ABI) / (pkg + ".apk")
     if not apk.exists():
         return "unavailable"
-    install = adb("install", "--abi", ABI, str(apk), seconds=65)
+    install = adb("install", "--no-incremental", "--abi", ABI, str(apk), seconds=110)
     if "Success" not in install:
         row["error"] = install[-180:]
         return "install"
@@ -247,6 +250,9 @@ def exercise(row, folder):
                   pid[0] + "/maps | awk '{print $6}' | sort -u | head -240")
         (folder / "libraries.txt").write_text(maps)
         row["mapped"] = bool(re.search(r"/lib/(arm64|x86_64)/|/recompiled\.so", maps))
+    if os.getenv("AOTC_QQ_OFFLINE") == "1":
+        import yingyongbao
+        return yingyongbao.exercise(row, folder, component, pid)
     choice = target(pkg, folder)
     if not choice and not row["cold_ms"] and not (folder / "labels.json").exists() and foreground(pkg):
         choice = target(pkg, folder)
@@ -390,6 +396,7 @@ def run(pkg, version, paired):
             r"Displayed |aotc-(diag|jni|fatal|debug|guest)|Fatal signal|F DEBUG|ANR in |AndroidRuntime|UnsatisfiedLinkError|"
             r"linker :|cannot locate symbol|dlopen failed|NativeBridge|chromium|[Cc]ronet|[Ff]atal error|panicked at|RustStdoutStderr", line)]
         (folder / "events.txt").write_text("\n".join(matches[:300]+matches[300:][-100:]))
+        row["aot_ready"] = sum(map(int, re.findall(r"\[AOT\] ready=(\d+)", owned)))
         row["loaded"] = "[LOAD] OK " in owned or any(
             "[LOAD] OK " in line and pkg in line for line in log.splitlines())
         if not log or log == "TIMEOUT" or log.startswith("ADB failed"):

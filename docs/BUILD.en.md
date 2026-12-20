@@ -32,7 +32,7 @@ bash engine/src/android/tests/apk/run.sh out/libaotc.so
 
 The script installs `org.aotc.probe`, calls NativeBridge directly, then uninstalls the APK. Expect `PASS arm64 result=42` on both cold and warm cache runs.
 
-- Loading and calls cover APK validation, sibling constructors, Android RELR relocations, overloaded JNI methods, 25 mixed arguments, bitmap pixel access and NativeActivity callbacks.
+- Loading and calls cover APK validation, sibling constructors, Android RELR relocations, overloaded JNI methods, v8 trampoline reuse, nine CriticalNative integer arguments, 25 mixed arguments, bitmap pixel access and NativeActivity callbacks.
 - Runtime checks exercise property callbacks, the device API level, raw ARM64 system calls, thread cleanup, wide strings, formatting, file errors, timerfd, eventfd, ppoll and the looper.
 - The dynamic code test alternates write and execute permissions, appends functions, and changes the first function's result from 42 to 43. The adjacent function must still return 42.
 

@@ -51,6 +51,7 @@ struct GuestLibrary {
     const Elf64_Dyn* dynamic;
     const Elf64_Sym* symbols;
     const char* strings;
+    size_t strings_size, symbol_count, gnu_end;
     const uint32_t* hash;     /* DT_HASH */
     const uint32_t* gnu_hash; /* DT_GNU_HASH */
     GuestLibrary** needed;
@@ -140,10 +141,10 @@ static const Elf64_Sym* defined(const GuestLibrary* l, const char* name) {
         uint32_t hash = snx_elf_gnu_hash(name);
         uint64_t word = bloom[(hash / 64) % bloom_size];
         if (!((word >> (hash % 64)) & (word >> ((hash >> shift) % 64)) & 1)) return NULL;
-        for (uint32_t i = bucket[hash % buckets]; i >= offset && i; ++i) {
+        for (size_t i = bucket[hash % buckets]; i >= offset && i && i < l->gnu_end; ++i) {
             const Elf64_Sym* s = &l->symbols[i];
             uint32_t c = chain[i - offset];
-            if ((c | 1) == (hash | 1) && !strcmp(l->strings + s->st_name, name) && s->st_shndx != SHN_UNDEF)
+            if ((c | 1) == (hash | 1) && s->st_name < l->strings_size && !strcmp(l->strings + s->st_name, name) && s->st_shndx != SHN_UNDEF)
                 return s;
             if (c & 1) break;
         }
@@ -153,9 +154,10 @@ static const Elf64_Sym* defined(const GuestLibrary* l, const char* name) {
         uint32_t buckets = l->hash[0];
         if (!buckets) return NULL;
         const uint32_t *bucket = l->hash + 2, *chain = bucket + buckets;
-        for (uint32_t i = bucket[snx_elf_sysv_hash(name) % buckets]; i; i = chain[i]) {
+        size_t left = l->symbol_count;
+        for (uint32_t i = bucket[snx_elf_sysv_hash(name) % buckets]; i && i < l->hash[1] && left; i = chain[i], --left) {
             const Elf64_Sym* s = &l->symbols[i];
-            if (!strcmp(l->strings + s->st_name, name) && s->st_shndx != SHN_UNDEF) return s;
+            if (s->st_name < l->strings_size && !strcmp(l->strings + s->st_name, name) && s->st_shndx != SHN_UNDEF) return s;
         }
     }
     return NULL;
@@ -308,13 +310,82 @@ static bool contains(const GuestLibrary* l, uint64_t at, size_t size) {
     return size <= l->size && at - l->start <= l->size - size;
 }
 
+/* Determine the searchable symbol count even for GNU-only libraries. The
+   final nonempty GNU bucket ends at a chain word with its low bit set. */
+static bool symbol_tables(GuestLibrary* l) {
+    if (!l->strings_size || !contains(l, (uintptr_t)l->strings, l->strings_size) ||
+        l->strings[l->strings_size - 1] || !l->symbols || ((uintptr_t)l->symbols & 7)) return false;
+    size_t count = 0;
+    if (l->hash) {
+        const uint32_t* h = l->hash;
+        if (((uintptr_t)h & 3) || !contains(l, (uintptr_t)h, 8) ||
+            !contains(l, (uintptr_t)h, (2ULL + h[0] + h[1]) * 4)) return false;
+        count = h[1];
+    }
+    if (l->gnu_hash) {
+        const uint32_t* h = l->gnu_hash;
+        if (((uintptr_t)h & 7) || !contains(l, (uintptr_t)h, 16) ||
+            !contains(l, (uintptr_t)h, 16ULL + 8ULL * h[2] + 4ULL * h[0])) return false;
+        const uint32_t* buckets = h + 4 + 2ULL * h[2];
+        const uint32_t* chain = buckets + h[0];
+        size_t last = 0;
+        for (size_t i = 0; i < h[0]; ++i)
+            if (buckets[i] > last) last = buckets[i];
+        size_t end = h[1];
+        if (last) {
+            if (last < h[1]) return false;
+            end = last;
+            do {
+                if (!contains(l, (uintptr_t)chain + (end - h[1]) * 4, 4)) return false;
+            } while (!(chain[end++ - h[1]] & 1));
+        }
+        l->gnu_end = end;
+        if (end > count) count = end;
+    }
+    if ((!l->hash && !l->gnu_hash) || !contains(l, (uintptr_t)l->symbols, count * sizeof *l->symbols)) return false;
+    l->symbol_count = count;
+    return true;
+}
+
+/* Only statically identifiable roots are eligible. Keep a bounded startup
+   cost even when a library exports thousands of JNI methods. */
+static void prepare_entries(GuestLibrary* l, const Elf64_Phdr* ph, uint64_t init,
+                            uint64_t pre, size_t pre_size, uint64_t array, size_t size) {
+    uint64_t roots[BRIDGE_ENTRY_LIMIT];
+    size_t count = 0;
+    if (init) roots[count++] = init;
+    const Elf64_Sym* onload = defined(l, "JNI_OnLoad");
+    if (onload) roots[count++] = symbol_address(l, onload);
+    for (unsigned pass = 0; pass < 2; ++pass) {
+        uint64_t start = pass ? array : pre;
+        size_t bytes = pass ? size : pre_size;
+        for (size_t off = 0; off < bytes && count < BRIDGE_ENTRY_LIMIT; off += 8) {
+            uint64_t f;
+            memcpy(&f, (const void*)(uintptr_t)(start + off), 8);
+            if (f && f != UINT64_MAX) roots[count++] = f;
+        }
+    }
+    for (size_t i = 1; i < l->symbol_count && count < BRIDGE_ENTRY_LIMIT; ++i) {
+        const Elf64_Sym* s = &l->symbols[i];
+        if (s->st_shndx == SHN_UNDEF || ELF64_ST_TYPE(s->st_info) != STT_FUNC ||
+            s->st_name >= l->strings_size) continue;
+        const char* name = l->strings + s->st_name;
+        if (!strncmp(name, "Java_", 5) || !strcmp(name, "ANativeActivity_onCreate"))
+            roots[count++] = symbol_address(l, s);
+    }
+    for (size_t i = 0; i < l->phnum; ++i)
+        if (ph[i].p_type == PT_LOAD && (ph[i].p_flags & (PF_X | PF_R | PF_W)) == (PF_X | PF_R))
+            bridge_precompile(l->base + ph[i].p_vaddr, roots, count);
+}
+
 static void apply(Relocating* r, uint64_t offset, uint64_t info, int64_t addend) {
     GuestLibrary* l = r->l;
     uint64_t at = l->base + offset;
     uint32_t type = (uint32_t)ELF64_R_TYPE(info), sym = (uint32_t)ELF64_R_SYM(info);
     if (type == R_AARCH64_NONE) return;
     if (!contains(l, at, type == R_AARCH64_TLSDESC ? 16 : 8) ||
-        (sym && !contains(l, (uintptr_t)l->symbols + sizeof(Elf64_Sym) * sym, sizeof(Elf64_Sym)))) {
+        (sym && (!contains(l, (uintptr_t)l->symbols + sizeof(Elf64_Sym) * sym, sizeof(Elf64_Sym)) ||
+                 l->symbols[sym].st_name >= l->strings_size))) {
         snprintf(r->error, r->error_size, "%s: relocation outside mapped image", l->name);
         r->failed = true;
         return;
@@ -682,6 +753,7 @@ static GuestLibrary* load_file(const char* path, const LibraryFile* file, char* 
     for (const Elf64_Dyn* d = l->dynamic; d->d_tag != DT_NULL; ++d) {
         uint64_t v = d->d_un.d_val, p = l->base + v;
         switch (d->d_tag) {
+        case DT_STRSZ: l->strings_size = v; break;
         case DT_STRTAB: l->strings = (const char*)(uintptr_t)p; break;
         case DT_SYMTAB: l->symbols = (const Elf64_Sym*)(uintptr_t)p; break;
         case DT_HASH: l->hash = (const uint32_t*)(uintptr_t)p; break;
@@ -718,15 +790,20 @@ static GuestLibrary* load_file(const char* path, const LibraryFile* file, char* 
         free(l);
         return NULL;
     }
-    l->name = copy(soname && l->strings ? l->strings + soname : base_name(path));
-    if (!l->symbols || !l->strings || (!l->hash && !l->gnu_hash)) {
+    if (!symbol_tables(l) || soname >= l->strings_size) {
         snprintf(error, error_size, "\"%s\": no symbol table", path);
         return NULL;
     }
 
+    l->name = copy(soname ? l->strings + soname : base_name(path));
+
     /* the libraries it needs, loaded first */
     for (const Elf64_Dyn* d = l->dynamic; d->d_tag != DT_NULL; ++d) {
         if (d->d_tag != DT_NEEDED) continue;
+        if (d->d_un.d_val >= l->strings_size) {
+            snprintf(error, error_size, "invalid dependency name in %s", path);
+            return NULL;
+        }
         bool hle;
         GuestLibrary* n = load_needed(l->strings + d->d_un.d_val, &hle, error, error_size);
         if (!n && !hle) return NULL;
@@ -772,6 +849,8 @@ static GuestLibrary* load_file(const char* path, const LibraryFile* file, char* 
             uint64_t e = (l->base + ph[i].p_vaddr + ph[i].p_memsz) & ~(uint64_t)0xfff;
             if (e > s) plat_mem_protect((void*)(uintptr_t)s, e - s, HOST_READ);
         }
+
+    prepare_entries(l, ph, init, preinit_array, preinit_size, init_array, init_size);
 
     /* its constructors, as bionic runs them: DT_PREINIT_ARRAY (an executable's), DT_INIT, then DT_INIT_ARRAY. Each
        gets argc, argv and envp, which a library's seldom reads */
@@ -859,12 +938,11 @@ bool linker_address(uint64_t address, const char** library, uint64_t* base, cons
     *base = l->base;
     *symbol = NULL;
     *symbol_at = 0;
-    uint32_t count = l->hash ? l->hash[1] : 0;
-    for (uint32_t i = 1; i < count; ++i) {
+    for (size_t i = 1; i < l->symbol_count; ++i) {
         const Elf64_Sym* s = &l->symbols[i];
         uint64_t a = l->base + s->st_value;
         uint64_t end = a + (s->st_size ? s->st_size : 1);
-        if (s->st_shndx != SHN_UNDEF && a <= address && a > *symbol_at && address < end) {
+        if (s->st_name < l->strings_size && s->st_shndx != SHN_UNDEF && a <= address && a > *symbol_at && address < end) {
             *symbol = l->strings + s->st_name;
             *symbol_at = a;
         }

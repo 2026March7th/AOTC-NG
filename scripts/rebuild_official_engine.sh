@@ -399,10 +399,17 @@ done
 echo "libdeflate 3 个目标符号: OK"
 
 log "链接 libaotc.so"
-"$CC24" -shared -Wl,--strip-debug,-Bsymbolic-functions -o "$OUT/libaotc.so" \
+# Android 8 的系统 libz 不导出 uncompress2、gzfread 和 gzfwrite。
+# 将 NDK 的静态库作为桥的私有依赖，避免在加载阶段解析这些符号。
+
+# Check all imports against the lowest supported platform while linking.
+"$CC26" -shared -Wl,-z,defs,--strip-debug,-Bsymbolic-functions -o "$OUT/libaotc.so" \
   "$OUT/aotc.o" "$OUT/trampoline.o" "$OUT/aotc_stub.o" "$OUT/glibc_compat.o" "$FULL"/*.o \
   "$LDEF_OBJS"/*.o \
-  "$CORE_A" "$JIT_A" -lm -ldl -lz || die "链接失败"
+  "$CORE_A" "$JIT_A" -lm -ldl -Wl,--exclude-libs,libz.a,-Bstatic -lz -Wl,-Bdynamic || die "链接失败"
+if nm -D -u "$OUT/libaotc.so" | grep -E ' (uncompress2|gzfread|gzfwrite)(@|$)'; then
+  die "libaotc.so 仍依赖 Android 8 缺失的 zlib 符号"
+fi
 ls -lh "$OUT/libaotc.so"
 
 # ---------------------------------------------------------------------------
@@ -413,7 +420,12 @@ ok(){ echo "  [OK] $1"; PASS=$((PASS+1)); }
 bad(){ echo "  [FAIL] $1"; FAILV=$((FAILV+1)); }
 readelf -h "$SO" | grep -q 'Advanced Micro Devices X86-64' && ok "x86-64 架构" || bad "架构不是 x86-64"
 NEEDED=$(readelf -d "$SO" | grep NEEDED | grep -oE '\[[^]]+\]' | tr -d '[]' | tr '\n' ' ')
-for lib in libc.so libm.so libdl.so libz.so; do echo "$NEEDED" | grep -q "$lib" && ok "依赖 $lib" || bad "缺依赖 $lib"; done
+if grep -Fq 'libz.so' <<<"$NEEDED"; then
+  bad "意外依赖系统 libz.so"
+else
+  ok "zlib 私有静态链接"
+fi
+for lib in libc.so libm.so libdl.so; do echo "$NEEDED" | grep -q "$lib" && ok "依赖 $lib" || bad "缺依赖 $lib"; done
 COREU=$(nm -D --undefined-only "$SO" 2>/dev/null | grep -cE ' (snx_|hle_|arm32_|plat_|gles|snxa|libdeflate_)' || true)
 [ "${COREU:-0}" -eq 0 ] && ok "引擎内部符号 0 undefined（含 libdeflate）" || bad "$COREU 个引擎符号未解析"
 # 关键回归检查：libdeflate 的 3 个符号必须在 so 内已定义、且不在 UND 列表
@@ -465,7 +477,7 @@ sys.exit(0 if ok else 1)
 PY_TRAMP
 
 # NativeBridgeItf 单次解析：符号表 + 重定位 + .text 区间，一次 readelf 完成两项校验
-python3 - "$SO" <<'PY_ITF' && ok "15 个回调全部有效 + 18 槽表结构 OK" || bad "NativeBridgeItf 表结构 FAIL"
+python3 - "$SO" <<'PY_ITF' && ok "NativeBridge v8 的 20 个回调均指向 .text" || bad "NativeBridgeItf 表结构 FAIL"
 import struct,subprocess,sys
 so=sys.argv[1]
 sym=subprocess.check_output(["readelf","-sW",so],text=True)
@@ -484,21 +496,22 @@ for ln in ph.splitlines():
         f=ln.split(); v=int(f[2],16); fo=int(f[1],16); fs=int(f[4],16)
         if v<=addr<v+fs: off=fo+(addr-v); break
 if off is None: sys.exit(1)
-if size != 144: sys.exit("wrong NativeBridgeItf size")
+layout=struct.Struct("<21Q")  # v8 and 20 function pointers on x86-64
+if size != layout.size: sys.exit("wrong NativeBridgeItf size")
 with open(so,"rb") as f:
     f.seek(off)
     data=f.read(size)
-ptrs=list(struct.unpack("<18Q",data[:144]))
+ptrs=list(layout.unpack(data))
 rel=subprocess.check_output(["readelf","-rW",so],text=True); add={}
 for ln in rel.splitlines():
     f=ln.split()
     if len(f)>=4 and f[2]=="R_X86_64_RELATIVE":
         try: add[int(f[0],16)]=int(f[3],16)
         except: pass
-for i in range(1,18):
+for i in range(1,len(ptrs)):
     sv=addr+i*8
     if sv in add: ptrs[i]=add[sv]
-sys.exit(0 if ptrs[0]==3 and all(lo<=ptrs[i]<hi for i in range(1,16)) else 1)
+sys.exit(0 if ptrs[0]==8 and all(lo<=entry<hi for entry in ptrs[1:]) else 1)
 PY_ITF
 
 # 核验构建树只包含来自 AOTC-NG 的预期改动。

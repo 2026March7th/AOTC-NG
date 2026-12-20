@@ -25,7 +25,7 @@ done
 test "$(adb shell id -u)" = 0
 test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 adb shell id
-adb shell getprop ro.product.cpu.abilist
+adb shell 'getprop ro.build.fingerprint; getprop ro.build.version.sdk; getprop ro.build.version.release; getprop ro.product.cpu.abilist' | tee evidence/props.txt
 name="$(adb shell getprop ro.dalvik.vm.native.bridge | tr -d '\r')"
 echo "Stock bridge = $name"
 case "$name" in lib*.so) ;; *) exit 1;; esac
@@ -45,22 +45,31 @@ adb shell wm density 280
 adb shell 'ls /system/lib64/*houdini* /vendor/lib64/*houdini* /system/bin/*houdini*' || true
 benchmark() {
   test -f "bench-$2.apk" || return 0
-  timeout 30 adb install --abi "$2" "bench-$2.apk" | grep -q Success
+  timeout 40 adb install --no-incremental --abi "$2" "bench-$2.apk" | tee "evidence/install-$1.txt" | grep -Fx Success
+  # logcat time windows can include a previous install when the emulator clock
+  # resynchronizes. Clear only the private AVD's buffers before each workload.
+  adb logcat -c
   local since
   since="$(adb shell "date '+%m-%d %H:%M:%S.%3N'" | tr -d '\r')"
-  adb shell am start -n org.aotc.timing/.Main
+  adb shell pm path org.aotc.timing
+  adb shell am start -W --user 0 -n org.aotc.timing/.Main || {
+    adb shell dumpsys package org.aotc.timing > "evidence/package-$1.txt"
+    adb logcat -t "$since" > "evidence/launch-$1.log"
+    return 1
+  }
   for _ in {1..25}; do
     sleep 1
     adb logcat -t "$since" -v raw -s AotcTiming:I > "evidence/timing-$1.txt"
     if grep -q '^11 ' "evidence/timing-$1.txt"; then break; fi
   done
   adb logcat -t "$since" -b crash > "evidence/crash-$1.txt"
+  adb logcat -t "$since" -s aotc-diag aotc-fatal AndroidRuntime > "evidence/bench-$1.log"
   timeout 20 adb uninstall org.aotc.timing
 }
 benchmark native x86_64
 benchmark ndk arm64-v8a
 python3 -u drive.py native
-python3 -u drive.py ndk
+if [[ ${AOTC_ONLY:-0} != 1 ]]; then python3 -u drive.py ndk; fi
 # Only the private, throwaway AVD is changed. A bind mount disappears on shutdown.
 adb push libaotc.so /data/local/tmp/libaotc.so
 adb shell chmod 755 /data/local/tmp/libaotc.so
@@ -69,7 +78,7 @@ adb shell chcon "$label" /data/local/tmp/libaotc.so
 adb shell stop
 adb shell "mount -o bind /data/local/tmp/libaotc.so $so"
 actual="$(adb shell sha256sum "/proc/1/root$so" | awk '{print $1}')"
-echo "Bridge mounted in emulator: $actual"
+echo "Bridge mounted in emulator: $actual" | tee evidence/mount.txt
 test "$actual" = "$(sha256sum libaotc.so | awk '{print $1}')"
 adb logcat -c
 adb shell start
@@ -77,7 +86,16 @@ for _ in {1..45}; do
   if timeout 4 adb shell cmd package list packages 2>/dev/null | grep -q 'com.android.settings'; then break; fi
   sleep 2
 done
-sleep 6
+# Android 16+ can serve package queries while user 0 is still locked.
+# Wait for credential-encrypted apps to be available after a framework restart.
+for _ in {1..30}; do
+  adb shell input keyevent 82 || true
+  if timeout 5 adb shell 'dumpsys activity users | grep RUNNING_UNLOCKED' >evidence/users.txt; then break; fi
+  sleep 2
+done
+adb shell dumpsys activity users >evidence/users.txt
+grep 'RUNNING_UNLOCKED' evidence/users.txt
+sleep 4
 adb shell input keyevent 82
 adb shell wm size 720x1280
 adb shell wm density 280

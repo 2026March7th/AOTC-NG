@@ -162,7 +162,10 @@ static void publish(Module* m, bool enable) {
     }
 }
 
-static bool compile(uint64_t pc) {
+/* One module for a statically discovered set of ELF entries, or a single dispatch miss.
+   Both paths publish through the same table and share the object cache. */
+static bool translate(const uint64_t* entries, size_t count, bool ahead) {
+    uint64_t pc = entries[0];
     if (pc < b.lo || pc >= b.exports_base || (pc & 3)) return false;
     CodeRange* r = range_of(pc);
     if (!r || r->suspended) {
@@ -182,10 +185,17 @@ static bool compile(uint64_t pc) {
     }
     double started = b.verbose ? snx_seconds() : 0;
     /* before the compile too: a unit that crashes the compile is the last one said */
-    if (b.verbose) fprintf(stderr, "scarletnx-android: JIT 0x%llx: compiling\n", (unsigned long long)pc);
+    const char* mode = ahead ? "AOT" : "JIT";
+    if (b.verbose) fprintf(stderr, "scarletnx-android: %s 0x%llx: compiling\n", mode, (unsigned long long)pc);
     Block block = {pc & ~(JIT_BLOCK - 1), (pc & ~(JIT_BLOCK - 1)) + JIT_BLOCK};
-    struct snx_recompiled* m = snx_recompile_from(b.recompiler, &range, 1, &pc, 1, JIT_STEP, skip_callee, &block);
+    if (ahead) block = (Block){range.address, range.address + range.size};
+    struct snx_recompiled* m = snx_recompile_from(b.recompiler, &range, 1, entries, count,
+                                                  ahead ? 16384 : JIT_STEP, skip_callee, &block);
     if (!m) {
+        if (ahead) {
+            aotc_logf(5, "aotc-diag", "AOT", "deferred: %s", snx_recompiler_error(b.recompiler));
+            return false;
+        }
         bdiag("COMPILE_FAIL pc=0x%llx range=0x%llx+0x%llx: %s", (unsigned long long)pc,
               (unsigned long long)r->address, (unsigned long long)r->size,
               snx_recompiler_error(b.recompiler));
@@ -209,9 +219,42 @@ static bool compile(uint64_t pc) {
     atomic_store_explicit(&b.modules, module, memory_order_release);
     publish(module, true);
     if (b.verbose)
-        fprintf(stderr, "scarletnx-android: JIT 0x%llx: 0x%llx-0x%llx, %.2f s\n", (unsigned long long)pc,
+        fprintf(stderr, "scarletnx-android: %s 0x%llx: 0x%llx-0x%llx, %.2f s\n", mode, (unsigned long long)pc,
                 (unsigned long long)lo, (unsigned long long)hi, snx_seconds() - started);
     return compiled(NULL, pc);
+}
+
+static bool compile(uint64_t pc) {
+    return translate(&pc, 1, false);
+}
+
+static int compare_entry(const void* x, const void* y) {
+    uint64_t a = *(const uint64_t*)x, b = *(const uint64_t*)y;
+    return (a > b) - (a < b);
+}
+
+void bridge_precompile(uint64_t address, const uint64_t* entries, size_t count) {
+    if (!count || count > BRIDGE_ENTRY_LIMIT) return;
+    pthread_mutex_lock(&b.lock);
+    CodeRange* r = range_of(address);
+    if (r && !r->generated && !r->suspended && r->address == address && r->size <= ((size_t)1 << 30)) {
+        uint64_t hints[BRIDGE_ENTRY_LIMIT];
+        size_t n = 0, unique = 0;
+        for (size_t i = 0; i < count; ++i) {
+            uint64_t pc = entries[i];
+            if (!(pc & 3) && pc - address < r->size && !compiled(NULL, pc)) hints[n++] = pc;
+        }
+        qsort(hints, n, sizeof *hints, compare_entry);
+        for (size_t i = 0; i < n; ++i)
+            if (!i || hints[i] != hints[i - 1]) hints[unique++] = hints[i];
+        if (unique) {
+            translate(hints, unique, true);
+            size_t ready = 0;
+            for (size_t i = 0; i < unique; ++i) ready += compiled(NULL, hints[i]) != 0;
+            aotc_logf(4, "aotc-diag", "AOT", "ready=%zu roots=%zu", ready, unique);
+        }
+    }
+    pthread_mutex_unlock(&b.lock);
 }
 
 /* a guest address with no function in the table */
@@ -677,6 +720,15 @@ uint64_t bridge_sigreturn(void) {
 bool bridge_run_handler(CPU* c) {
     run_guest(c, c->pc, true);
     return c->pc == b.sigreturn;
+}
+
+bool bridge_is_guest_code(uint64_t address) {
+    if ((address & 3) || address < b.lo || address >= b.exports_base) return false;
+    pthread_mutex_lock(&b.lock);
+    const CodeRange* range = range_of(address);
+    bool code = range && !range->suspended;
+    pthread_mutex_unlock(&b.lock);
+    return code;
 }
 
 void bridge_prepare(uint64_t address) {
