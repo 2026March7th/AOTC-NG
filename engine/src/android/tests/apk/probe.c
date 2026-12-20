@@ -12,10 +12,12 @@
 #include <unistd.h>
 #include "../../bridge/profile_format.h"
 
-static jmethodID combine;
+static jmethodID combine, mix_float;
 static const char* method_shorty(JNIEnv* env, jmethodID method) {
     (void)env;
-    return method == combine ? "IJDLL" : NULL;
+    if (method == combine) return "IJDLL";
+    if (method == mix_float) return "FFD";
+    return NULL;
 }
 
 #define CHECK(test) do { if (!(test)) { \
@@ -46,6 +48,8 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     if (phase == 3) {
         combine = (*env)->GetStaticMethodID(env, cls, "combine", "(JDLjava/lang/String;[I)I");
         CHECK(combine);
+        mix_float = (*env)->GetStaticMethodID(env, cls, "mixFloat", "(FD)F");
+        CHECK(mix_float);
     }
     bool started = nb->initialize(phase == 3 ? &art_callbacks : NULL, dir, "x86_64");
     if (phase == 0) {
