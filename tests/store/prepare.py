@@ -1,0 +1,53 @@
+"""Replay observed early library order in a fresh, disposable test AVD.
+
+The app UID builds the private objects. No root translation, app code, or
+previous cache replacement. Actual cache hits are measured at launch.
+"""
+import re
+import time
+
+
+# Baseline load order, not a list of libraries the bridge may execute.
+# A later dlopen or a different load order can still require compilation.
+STARTUP = {
+    "tv.danmaku.bili": "blkv shadowhook bytehook bili_core blog breflect ignet ijkffmpeg avif",
+    "com.xs.fm": "c++_shared dragoncore flipped mmkv jato keva v_repair metasec_ml "
+                 "shadowhook bytehook sscronet bdzstd imagepipeline ttheif_dec bdheif",
+}
+
+
+def prepare(sh, package):
+    if package not in STARTUP:
+        return {"status": "no-recipe"}
+    root = f"/data/user/0/{package}/code_cache"
+    uid = sh(f"stat -c %u {root}")
+    if not re.fullmatch(r"[1-9][0-9]{4}", uid):
+        return {"status": "no-app-uid"}
+    paths = sh(f"pm path {package}").splitlines()
+    base = next((p[8:] for p in paths if p.startswith("package:") and p.endswith("/base.apk")), "")
+    if not re.fullmatch(r"/data/app/(?:[~a-zA-Z0-9_+=.-]+/)*[a-zA-Z0-9_.]+-[~a-zA-Z0-9_+=.-]+/base\.apk",
+                        base) or "/../" in base or "/./" in base:
+        return {"status": "no-base"}
+    folder = base.rsplit("/", 1)[0] + "/lib/arm64"
+    libs = [f"lib{item}.so" for item in STARTUP[package].split()]
+    source = folder if sh(f"test -f {folder}/{libs[0]} && echo yes") == "yes" else base + "!/lib/arm64-v8a"
+    files = " ".join(f"{source}/{lib}" for lib in libs)
+    stage = root + "/.prepare"
+    owner = f"su {uid} "
+    if sh(owner + "id -u") != uid:
+        return {"status": "uid-switch-failed"}
+    if sh(owner + f"mkdir -m 700 {stage} && echo ready") != "ready":
+        return {"status": "staging-failed"}
+    start = time.monotonic()
+    tmp = "/data/local/tmp"
+    output = sh(owner + f"{tmp}/aotc-prepare {tmp}/libaotc.so {stage} {files}", seconds=240)
+    result = {"ms": round((time.monotonic() - start) * 1000)}
+    counts = re.search(r"(?m)^builds=(\d+) hits=(\d+) misses=0 guest=0$", output)
+    if not counts or output.startswith("ADB failed") or not any(map(int, counts.groups())):
+        return dict(result, status="preparation-failed", error=output[-300:])
+    result.update(builds=int(counts[1]), hits=int(counts[2]))
+    publish = (f"test ! -e {root}/android-aot && test ! -L {root}/android-aot && "
+               f"mv {stage}/android-aot {root}/android-aot && echo published")
+    if sh(owner + f"sh -c '{publish}'") != "published":
+        return dict(result, status="publish-failed")
+    return dict(result, status="ready")
