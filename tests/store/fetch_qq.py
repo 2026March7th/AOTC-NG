@@ -35,15 +35,24 @@ def fetch(app):
     print(package, "unavailable or mismatched", flush=True)
 
 
-if __name__ == "__main__":
-    shard, total = int(os.getenv("SHARD", "0")), int(os.getenv("TOTAL", "1"))
-    if not 0 <= shard < total:
-        raise ValueError("invalid shard")
-    with open("yingyongbao.tsv", encoding="utf-8") as file:
-        apps = list(csv.DictReader(file, delimiter="\t"))
+def shard_apps(apps, shard, total, isolate):
+    # Keep existing assignments stable when one package needs a separate AVD.
     if len({app["package"] for app in apps}) != len(apps):
         raise ValueError("duplicate package")
-    selected = apps[shard::total]
+    if total < 1 or not 0 <= shard < total + bool(isolate):
+        raise ValueError("invalid shard")
+    if isolate and not any(app["package"] == isolate for app in apps):
+        raise ValueError("unknown isolated package")
+    if shard == total:
+        return [app for app in apps if app["package"] == isolate]
+    return [app for app in apps[shard::total] if app["package"] != isolate]
+
+
+if __name__ == "__main__":
+    shard, total = int(os.getenv("SHARD", "0")), int(os.getenv("TOTAL", "1"))
+    with open("yingyongbao.tsv", encoding="utf-8") as file:
+        apps = list(csv.DictReader(file, delimiter="\t"))
+    selected = shard_apps(apps, shard, total, os.getenv("ISOLATE"))
     with ThreadPoolExecutor(3) as pool:
         list(pool.map(fetch, selected))
     with open("selection.tsv", "w", encoding="utf-8") as file:

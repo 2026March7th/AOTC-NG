@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from PIL import Image
 import drive
+import fetch_qq
 import yingyongbao
 import report
 
@@ -42,6 +43,17 @@ class DriverTest(unittest.TestCase):
         shell.assert_called_with("input tap 30 21")
         self.assertFalse(yingyongbao.deny_optional_prompt(Mock(side_effect=[focus, xml, "changed"])))
         self.assertFalse(yingyongbao.deny_optional_prompt(Mock(side_effect=[focus, xml.replace("deny", "allow")])))
+
+    def test_separate_avd(self):
+        apps = [{"package": pkg} for pkg in ("a", "b", "c", "d", "e")]
+        self.assertEqual([fetch_qq.shard_apps(apps, i, 2, "c") for i in range(3)],
+                         [[apps[0], apps[4]], [apps[1], apps[3]], [apps[2]]])
+        with self.assertRaises(ValueError):
+            fetch_qq.shard_apps(apps, 2, 2, None)
+        with self.assertRaises(ValueError):
+            fetch_qq.shard_apps(apps + [apps[0]], 0, 2, None)
+        with self.assertRaises(ValueError):
+            fetch_qq.shard_apps(apps, 2, 2, "none")
 
     def test_control_selection(self):
         xml = """<hierarchy>

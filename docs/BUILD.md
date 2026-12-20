@@ -32,7 +32,7 @@ bash engine/src/android/tests/apk/run.sh out/libaotc.so
 
 脚本安装 `org.aotc.probe`，直接调用 NativeBridge 接口，结束后卸载。冷缓存和保留缓存两次运行都应输出 `PASS arm64 result=42`。
 
-- 加载与调用覆盖 APK 条目校验、依赖库构造、Android RELR 重定位、JNI 重载、25 个混合参数、位图像素读写和 NativeActivity 生命周期。
+- 加载与调用覆盖 APK 条目校验、依赖库构造、Android RELR 重定位、JNI 重载、v8 跳板复用、CriticalNative 的 9 个整数参数、25 个混合参数、位图像素读写和 NativeActivity 生命周期。
 - 运行时检查覆盖系统属性回调、设备 API 级别、ARM64 直接系统调用、线程清理、宽字符、格式化输出、文件错误码、timerfd、eventfd、ppoll 和 Looper。
 - 动态代码测试反复切换读写和执行权限，追加函数后再把首个函数的返回值从 42 改为 43，确认相邻函数仍返回 42。
 

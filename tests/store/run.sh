@@ -69,7 +69,7 @@ benchmark() {
 benchmark native x86_64
 benchmark ndk arm64-v8a
 python3 -u drive.py native
-python3 -u drive.py ndk
+if [[ ${AOTC_ONLY:-0} != 1 ]]; then python3 -u drive.py ndk; fi
 # Only the private, throwaway AVD is changed. A bind mount disappears on shutdown.
 adb push libaotc.so /data/local/tmp/libaotc.so
 adb shell chmod 755 /data/local/tmp/libaotc.so
