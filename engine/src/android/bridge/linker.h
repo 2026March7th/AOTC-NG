@@ -25,12 +25,13 @@ void linker_set_verbose(bool verbose);
 /* NativeBridge paths may name a stored library inside an APK (base.apk!/lib/...). */
 bool linker_is_supported(const char* path);
 /* Load an ART entry point with its siblings as the app search directory. */
-GuestLibrary* linker_load_app(const char* path, char* error, size_t error_size);
+GuestLibrary* linker_load_app(const char* path, bool global, char* error, size_t error_size);
+GuestLibrary* linker_open(const char* path, bool global, char* error, size_t error_size);
 
 /* the library at path (or a bare name: the app's folder, then the HLE libraries) loaded, or found loaded. NULL with
    dlerror's text in error */
 GuestLibrary* linker_load(const char* path, char* error, size_t error_size);
-/* a symbol's guest address in a library and its DT_NEEDED tree (RTLD_DEFAULT when library is NULL); 0 for none */
+/* A handle searches its own tree. NULL is reserved for ART's process-wide JNI lookup. */
 uint64_t linker_symbol(GuestLibrary* library, const char* name);
 /* the library's soname or file name */
 const char* linker_name(const GuestLibrary* library);
@@ -43,8 +44,8 @@ int linker_each(int (*fn)(void* context, uint64_t base, const char* name, uint64
 uint64_t linker_tls_address(unsigned module, uint64_t offset);
 /* the library that holds a guest address, NULL for none */
 GuestLibrary* linker_owner(uint64_t address);
-/* a symbol of the libraries loaded after the one that holds caller (dlsym's RTLD_NEXT) */
-uint64_t linker_next_symbol(uint64_t caller, const char* name);
+/* Guest RTLD_DEFAULT and RTLD_NEXT search the caller's linker scope. */
+uint64_t linker_caller_symbol(uint64_t caller, const char* name, bool next);
 
 /* the library and the symbol nearest below a guest address, for dladdr and diagnostics: false outside them */
 bool linker_address(uint64_t address, const char** library, uint64_t* base, const char** symbol, uint64_t* symbol_at);

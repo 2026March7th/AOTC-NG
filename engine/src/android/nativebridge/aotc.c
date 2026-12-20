@@ -141,13 +141,12 @@ static bool nb_initialize(const struct NativeBridgeRuntimeCallbacks* cbs,
     return g_started;
 }
 static void* nb_load_library(const char* path, int flag) {
-    (void)flag;
     g_error[0] = 0;
     if (!path || !*path) { seterr("missing library path"); return NULL; }
     if (!g_started) { seterr("bridge not initialized"); idiag("LOAD", "NOT_STARTED %s", path); return NULL; }
     char err[1024];
     idiag("LOAD", "enter %s", path);
-    GuestLibrary* lib = linker_load_app(path, err, sizeof err);
+    GuestLibrary* lib = linker_load_app(path, (flag & RTLD_GLOBAL) != 0, err, sizeof err);
     if (!lib) { seterr("dlopen failed: %s", err); idiag("LOAD", "FAIL %s %s", err, path); return NULL; }
     idiag("LOAD", "OK %s", path);
     /* ART invokes JNI_OnLoad with the right class loader via nb_get_trampoline. */

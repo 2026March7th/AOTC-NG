@@ -4,6 +4,7 @@
 #include <android/looper.h>
 #include <android/api-level.h>
 #include <android/native_activity.h>
+#include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <fnmatch.h>
@@ -144,6 +145,7 @@ static int check_runtime(void) {
 extern int hidden_switch(unsigned index);
 extern int link_offset(void);
 extern int table_switch(unsigned index);
+extern int signed_switch(unsigned index);
 __asm__(".text\n"
         ".p2align 2\n"
         ".pushsection .rodata\n"
@@ -151,7 +153,31 @@ __asm__(".text\n"
         ".Lcases: .hword 0, 2\n"
         ".fill 94, 2, 0\n"
         ".hword 3\n"
+        ".p2align 2\n"
+        ".Lsigned: .word -12, -4\n"
+        ".fill 94, 4, -12\n"
+        ".word 0\n"
         ".popsection\n"
+        ".hidden signed_switch\n"
+        "signed_switch:\n"
+        "mov w12, w0\n"
+        "cmp w0, #96\n"
+        "b.hi 2f\n"
+        "mov w13, w12\n"
+        "adrp x9, .Lsigned\n"
+        "add x9, x9, :lo12:.Lsigned\n"
+        "adr x10, 1f\n"
+        "ldrsw x11, [x9, x13, lsl #2]\n"
+        "add x10, x10, x11\n"
+        "mov w0, #41\n"
+        "br x10\n"
+        "mov w0, #40\n"
+        "ret\n"
+        "mov w0, #42\n"
+        "1: add w0, w0, #1\n"
+        "ret\n"
+        "2: mov w0, #0\n"
+        "ret\n"
         ".hidden table_switch\n"
         "table_switch:\n"
         "mov w12, w0\n"
@@ -225,9 +251,27 @@ static int check_fetch_fault(void) {
 extern int checked_print(char*, int, size_t, const char*, ...) __asm__("__sprintf_chk");
 extern int checked_limit(char*, size_t, int, size_t, const char*, ...) __asm__("__snprintf_chk");
 
+/* libsibling.so exports the same name from a different local group. */
+int scope_value(void) { return 42; }
+static int (*volatile local_value)(void) = scope_value;
+
+static int check_scope(void) {
+    typedef int (*Value)(void);
+    Value current = (Value)dlsym(RTLD_DEFAULT, "scope_value");
+    if (local_value() != 42 || !current || current() != 42 || dlsym(RTLD_DEFAULT, "twice")) return 0;
+    void* sibling = dlopen("libsibling.so", RTLD_NOW | RTLD_LOCAL);
+    if (!sibling) return 0;
+    Value other = (Value)dlsym(sibling, "scope_value");
+    if (!other || other() != 19 || dlopen("libsibling.so", RTLD_NOW | RTLD_GLOBAL) != sibling) return 0;
+    Value promoted = (Value)dlsym(RTLD_DEFAULT, "scope_value");
+    return promoted && promoted() == 19 && local_value() == 42;
+}
+
 static int check_io(ANativeActivity* activity) {
+    if (!check_scope()) return 0;
     if (!check_fetch_fault()) return 0;
     if (table_switch(0) != 40 || table_switch(1) != 43 || table_switch(96) != 42 || table_switch(97) != 0) return 0;
+    if (signed_switch(0) != 40 || signed_switch(1) != 43 || signed_switch(96) != 42 || signed_switch(97) != 0) return 0;
     if (link_offset() != 42) return 0;
     if (hidden_switch(0) != 39 || hidden_switch(1) != 40 || hidden_switch(3) != 42) return 0;
     if (!check_timer_syscalls() || !check_epoll()) return 0;

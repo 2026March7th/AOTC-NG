@@ -45,12 +45,14 @@ static uint64_t system_handle(const char* path) {
 bool hle_dl_is_system(const char* name) { return system_handle(name) != 0; }
 
 /* dlopen's handle of a path: the main program for none, a system library's, or the guest library loaded */
-static uint64_t open_library(const char* path) {
-    if (!path) return (uint64_t)(uintptr_t)&system_handles[0]; /* the main program: RTLD_DEFAULT's search */
+static const unsigned char main_handle;
+static uint64_t open_library(const char* path, uint64_t flags) {
+    if (!path) return (uint64_t)(uintptr_t)&main_handle;
     uint64_t system = system_handle(path);
     if (system) return system;
     char error[1024];
-    GuestLibrary* l = linker_load(path, error, sizeof error);
+    /* ARM64 bionic RTLD_GLOBAL, independent of the build host's dlfcn.h. */
+    GuestLibrary* l = linker_open(path, (flags & 0x100) != 0, error, sizeof error);
     if (!l) {
         char text[1100];
         snprintf(text, sizeof text, "dlopen failed: %s", error);
@@ -60,7 +62,7 @@ static uint64_t open_library(const char* path) {
 }
 static void g_dlopen(CPU* c, void* data) {
     (void)data;
-    X(0) = open_library(X(0) ? STR(0) : NULL);
+    X(0) = open_library(X(0) ? STR(0) : NULL, X(1));
 }
 
 /*
@@ -108,7 +110,7 @@ static void g_android_dlopen_ext(CPU* c, void* data) {
             return;
         }
     }
-    X(0) = open_library(X(0) ? STR(0) : NULL);
+    X(0) = open_library(X(0) ? STR(0) : NULL, X(1));
 }
 
 static void g_dlsym(CPU* c, void* data) {
@@ -116,8 +118,8 @@ static void g_dlsym(CPU* c, void* data) {
     uint64_t handle = X(0), a;
     const char* name = STR(1);
     uint64_t systems_lo = (uint64_t)(uintptr_t)system_handles;
-    if (handle == 0) a = linker_symbol(NULL, name);                         /* RTLD_DEFAULT */
-    else if (handle == UINT64_MAX) a = linker_next_symbol(X(30), name);     /* RTLD_NEXT */
+    if (handle == 0 || handle == UINT64_MAX || handle == (uintptr_t)&main_handle)
+        a = linker_caller_symbol(X(30), name, handle == UINT64_MAX);
     else if (handle >= systems_lo + ICU_FIRST && handle < systems_lo + sizeof system_handles) a = hle_icu_symbol(name);
     else if (handle >= systems_lo && handle < systems_lo + sizeof system_handles) a = hle_symbol(name);
     else a = linker_symbol((GuestLibrary*)(uintptr_t)handle, name);

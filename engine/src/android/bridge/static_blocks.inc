@@ -30,7 +30,11 @@ static void indirect_entries(SnxCodegen* cg, SnxU64 pc, SnxU32 word, AddressSet*
     if (!is_br(word)) return;
     link_relative_target(cg, pc, word, extra);
     JumpTable table;
-    if (!jump_table_shape(cg, pc, word, &table) || table.width > 2 || table.scale != 2) return;
+    if (!jump_table_shape(cg, pc, word, &table)) return;
+    /* Clang uses word-scaled small indices or signed byte displacements
+       from LDRSW. The latter can jump backwards from the case base. */
+    if (!((table.width <= 2 && table.scale == 2) ||
+          (table.width == 4 && table.sign && table.scale == 0))) return;
     /* A scheduler can copy the index before its comparison, then compare
        the original register. Look for a bound on each source register.
        Use this solely for labels, never for eliminating the range check. */
