@@ -4,6 +4,23 @@
 
 **Experimental build. Use a disposable emulator.** These results cover ARM64 libraries in x86-64 emulators. Load-time compilation, missing dispatch targets, native crashes and ANRs still limit use. The tests do not cover every Android release, physical devices, prolonged background use or every app feature.
 
+## Current prebuilt
+
+The `libaotc.so` SHA-256 for [build 5b78c7b](https://github.com/2026March7th/AOTC-NG/actions/runs/50637685131) is `277bba41be4d217fb2579db95fdb9f4cd233d6053bfbed00f4f7245e2379e875`. All five probe stages passed on Android 11, 16 QPR2 and 17. Ordinary calls reused four static objects. The deliberate mid-function jump in hybrid mode needed one recovery. Checks also covered VM enumeration, native helpers, stream positions, socket errors and MP3 decoding.
+
+[Per-app results](measurements/static-50638656236.tsv) come from [13 shards running this binary](https://github.com/2026March7th/AOTC-NG/actions/runs/50638656236). Each app ran on one OS, 63 on Android 16 QPR2 and 57 on Android 17. Each temporary emulator mounted the bridge without the optional guest directory. Public network access was enabled. The account-free test distinguishes privacy taps from feature taps. Resumption requires the same process after Home and no recorded crash or ANR. A screen change alone cannot prove successful feature use.
+
+All 120 packages contained ARM64 code. The logs showed ARM64 library loads for 102 apps. Of the 84 apps that reached the foreground, 65 received taps. We saw 39 apps resume in the original process without a recorded crash or ANR. Among those, 37 showed ARM64 loads, 24 received taps and 5 showed a screen change after a feature tap. Crashes affected 50 apps and ANRs affected 16, with one app in both groups. Successful JIT recovery appeared in 34 apps. Six still reported `NO_CODE`. Bilibili stayed on its splash screen after consent and timed out handling a focus event. Fanqie Changting showed a pop-up on its home screen. The driver detected an ANR in the full log but the saved excerpt did not retain the reason. No app had confirmed media playback.
+
+[KOReader](https://github.com/2026March7th/AOTC-NG/actions/runs/50638706569) is outside the 120-app sample. Screenshots on Android 11 showed page 1, page 2, page 1 again and the navigation menu in order. No crash or ANR appeared in the log.
+
+[Thread CPU times](measurements/static-cpu.tsv) in milliseconds for the smoothing kernel on this build follow. Each row compares modes on one Intel host. [Elapsed times](measurements/static-timings.tsv) are recorded separately.
+
+| System | Native x86-64 | AOTC | NDK Translation | Houdini |
+| --- | ---: | ---: | ---: | ---: |
+| [16 QPR2](https://github.com/2026March7th/AOTC-NG/actions/runs/50639300456) | 2.6249 | 2.8552 | 6.8060 | 2.7080 |
+| [17](https://github.com/2026March7th/AOTC-NG/actions/runs/50638706569) | 1.6096 | 2.8871 | 4.7399 | 2.6553 |
+
 ## 120-app retest and CPU time
 
 The `libaotc.so` SHA-256 for [build bfdfffc](https://github.com/2026March7th/AOTC-NG/actions/runs/50634809741) was `6755e91c3bd3ba6e1be2386f474dfe8674550d11c8d86a8496a6b8eb305e4314`. The [13 online shards](https://github.com/2026March7th/AOTC-NG/actions/runs/50635650857) retained the packages, versions and OS assignments of 85a1185. Edge ran in a separate emulator. Each package ran on one OS version. Checks covered APK hashes and the assigned ABI after installation. Columns are independent counts.
@@ -14,7 +31,7 @@ The `libaotc.so` SHA-256 for [build bfdfffc](https://github.com/2026March7th/AOT
 | Android 17 | 57 | 48 | 39 | 26 | 17 | 7 | 2 | 22 | 6 |
 | Total | 120 | 103 | 83 | 61 | 35 | 18 | 3 | 48 | 13 |
 
-One package recorded both a crash and an ANR. 34 packages logged successful JIT recovery. 16 loaded an x86-64 helper, recorded separately as `host_helper`. Nine reported missing dispatch entries, including targets outside guest text. Bilibili crashed on an internal ART address after Accept. Fanqie Changting lost focus after its privacy tap. Playback was unverified.
+Of the 35 packages that resumed, 33 recorded an ARM64 app library load. One package recorded both a crash and an ANR. 34 packages logged successful JIT recovery. 16 loaded an x86-64 helper, recorded separately as `host_helper`. Nine reported missing dispatch entries, including targets outside guest text. Bilibili crashed on an internal ART address after Accept. Fanqie Changting lost focus after its privacy tap. Playback was unverified.
 
 In the [reader and initial timing run](https://github.com/2026March7th/AOTC-NG/actions/runs/50635701850), KOReader on Android 11 opened a document, displayed pages 1/15, 2/15 and 1/15 in order and showed the navigation menu. No crash or ANR was observed.
 

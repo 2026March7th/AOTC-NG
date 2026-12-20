@@ -21,7 +21,7 @@ uint64_t bridge_window_reserve(size_t size, size_t align);
 /* guest code written at address (in the window, page-aligned) from the host's bytes: readable by the compiler */
 void bridge_map_code(uint64_t address, const void* code, size_t size);
 /* Only read-only ELF text qualifies for hybrid-mode dispatch recovery. */
-void bridge_add_code(uint64_t address, size_t size, bool immutable_text);
+void bridge_add_code(uint64_t address, size_t size, bool immutable_text, uint64_t base, const char* library);
 /* Sort and deduplicate the caller's scratch array in place. */
 bool bridge_precompile(uint64_t address, size_t prefix, uint64_t* roots, size_t count, char* error, size_t capacity);
 bool bridge_preparing(void);
@@ -49,6 +49,7 @@ uint64_t bridge_sigreturn(void);
    in any translated module): the guest code that a host fault at host is in. 0 when none is below it. For a crash
    report: it reads the units without the lock */
 uint64_t bridge_guest_of_host(uintptr_t host);
+bool bridge_profile_fault(const CPU* c, uintptr_t pc, uintptr_t address);
 bool bridge_run_handler(CPU* c);
 bool bridge_covers_code(uint64_t address, size_t size);
 bool bridge_is_guest_code(uint64_t address);

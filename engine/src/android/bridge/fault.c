@@ -126,7 +126,8 @@ static void on_fault(int sig, siginfo_t* info, void* context) {
 #elif defined(__linux__) && defined(__aarch64__)
             pc = (uint64_t)((ucontext_t*)context)->uc_mcontext.pc;
 #endif
-            report(c, strsignal(sig), pc, (uint64_t)(uintptr_t)info->si_addr);
+            if (!bridge_profile_fault(c, pc, (uintptr_t)info->si_addr))
+                report(c, strsignal(sig), pc, (uint64_t)(uintptr_t)info->si_addr);
         }
     }
     /* the JVM's handler (its null checks fault on purpose in Java code), as if it had been called first */

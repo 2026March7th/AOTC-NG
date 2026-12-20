@@ -1,0 +1,130 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+   Optional per-process trace for the Android store driver. No extra lookup
+   on the normal execution path. The counters measure table dispatches only,
+   not direct branches, instructions, or time spent in native helpers. */
+#ifdef __ANDROID__
+#include <fcntl.h>
+#include <sys/system_properties.h>
+#endif
+
+typedef struct {
+    uint64_t version, pid;
+    _Atomic uint64_t aot, jit, fills, builds, hits, build_ns, load_ns, recover_ns, wait_ns;
+    _Atomic uint64_t fault;
+    uint64_t host, address, guest, host_entry, guest_entry, elf_base, recovered, lr;
+    char library[96];
+} Profile;
+_Static_assert(sizeof(Profile) == 20 * 8 + 96, "store profile format v1");
+static Profile* profile;
+static _Atomic GuestFn* targets;
+
+static void profile_open(const char* cache) {
+#ifdef __ANDROID__
+    if (!cache || !*cache || b.prepare) return;
+    const char* opt = getenv("AOTC_PROFILE");
+    char prop[PROP_VALUE_MAX];
+    if (!opt && __system_property_get("ro.debuggable", prop) == 1 && prop[0] == '1' &&
+        __system_property_get("debug.aotc.profile", prop) == 1) opt = prop;
+    if (!opt || strcmp(opt, "1")) return;
+    char path[640];
+    int n = snprintf(path, sizeof path, "%s/aotc-profile-%d.bin", cache, getpid());
+    if (n < 0 || (size_t)n >= sizeof path) return;
+    int fd = open(path, O_CREAT | O_EXCL | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (fd < 0) return;
+    Profile* p = MAP_FAILED;
+    if (!ftruncate(fd, sizeof *p))
+        p = mmap(NULL, sizeof *p, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    close(fd);
+    if (p != MAP_FAILED) {
+        targets = plat_mem_alloc(TABLE_BYTES);
+        if (targets) {
+            p->pid = getpid();
+            p->version = 1;
+            profile = p;
+            aotc_logf(4, "aotc-diag", "PROFILE", "dispatch counters enabled");
+            return;
+        }
+        munmap(p, sizeof *p);
+    }
+    unlink(path);
+#endif
+}
+
+static inline void profile_count(_Atomic uint64_t* count, uint64_t n) {
+    atomic_fetch_add_explicit(count, n, memory_order_relaxed);
+}
+
+static void profile_aot(CPU* c, u64 pc) {
+    GuestFn f = atomic_load_explicit(&targets[(pc - b.lo) >> 2], memory_order_acquire);
+    if (!f) return c->rt->miss(c, pc);
+    profile_count(&profile->aot, 1);
+    __attribute__((musttail)) return f(c, pc);
+}
+
+static void profile_jit(CPU* c, u64 pc) {
+    GuestFn f = atomic_load_explicit(&targets[(pc - b.lo) >> 2], memory_order_acquire);
+    if (!f) return c->rt->miss(c, pc);
+    profile_count(&profile->jit, 1);
+    __attribute__((musttail)) return f(c, pc);
+}
+
+/* Publication and retirement are serialized by b.lock. The original
+   function is stored before the counter thunk becomes reachable. */
+static void profile_publish(size_t i, GuestFn f, bool jit, bool enable) {
+    if (enable) {
+        if (atomic_load_explicit(&b.table[i], memory_order_relaxed)) return;
+        atomic_store_explicit(&targets[i], f, memory_order_release);
+        atomic_store_explicit(&b.table[i], jit ? profile_jit : profile_aot, memory_order_release);
+    } else if (atomic_load_explicit(&targets[i], memory_order_relaxed) == f) {
+        atomic_store_explicit(&b.table[i], NULL, memory_order_release);
+        atomic_store_explicit(&targets[i], NULL, memory_order_release);
+    }
+}
+
+static uint64_t elapsed_ns(double since) {
+    double seconds = snx_seconds() - since;
+    return seconds > 0 ? (uint64_t)(seconds * 1e9) : 0;
+}
+
+static void compiler_lock(void) {
+    double start = profile ? snx_seconds() : 0;
+    pthread_mutex_lock(&b.lock);
+    if (profile) profile_count(&profile->wait_ns, elapsed_ns(start));
+}
+
+/* No logging, allocation or linker calls in signal context. Module nodes,
+   their descriptors and the copied soname live for the process lifetime.
+   Report the nearest published block as a hint, never as an exact guest PC. */
+bool bridge_profile_fault(const CPU* c, uintptr_t pc, uintptr_t address) {
+    Profile* p = profile;
+    if (!p) return false;
+    uint64_t empty = 0;
+    if (!pc || !atomic_compare_exchange_strong_explicit(&p->fault, &empty, 1,
+                                                       memory_order_relaxed, memory_order_relaxed)) return true;
+    uintptr_t best = 0;
+    const Module* found = NULL;
+    uint64_t entry = 0;
+    for (Module* m = atomic_load_explicit(&b.modules, memory_order_acquire); m; m = m->next) {
+        for (size_t i = 0; i < m->count; ++i) {
+            uintptr_t f = (uintptr_t)atomic_load_explicit(&m->functions[i], memory_order_relaxed);
+            if (f && f <= pc && f > best) {
+                best = f;
+                found = m;
+                entry = m->addresses[i];
+            }
+        }
+    }
+    p->host = pc;
+    p->address = address;
+    p->guest = c->pc;
+    p->lr = c->x[30];
+    if (found && pc - best < 65536) {
+        p->host_entry = best;
+        p->guest_entry = entry;
+        p->elf_base = found->base;
+        p->recovered = found->previous != NULL;
+        for (size_t i = 0; i < sizeof p->library; ++i) p->library[i] = found->library[i];
+    }
+    atomic_store_explicit(&p->fault, 2, memory_order_release);
+    return true;
+}

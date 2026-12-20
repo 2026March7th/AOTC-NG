@@ -58,7 +58,8 @@ typedef struct {
 /* The fault handler walks compiled modules without taking the loader lock.
    Publish a fully initialized node, never a reallocating array. */
 typedef struct Module {
-    uint64_t lo, hi;
+    uint64_t lo, hi, base;
+    char library[96];
     const uint64_t* addresses;
     const _Atomic GuestFn* functions;
     size_t count;
@@ -72,6 +73,8 @@ typedef struct {
     size_t size;
     Module* module;
     bool immutable_text;
+    uint64_t base;
+    char library[96];
 } CodeRange;
 
 static struct {
@@ -162,6 +165,8 @@ static CodeRange* range_of(uint64_t pc) {
     return NULL;
 }
 
+#include "android/bridge/profile.inc"
+
 /* Retire only entries owned by the module being unmapped. */
 static void publish(Module* m, bool enable) {
     for (size_t i = 0; i < m->count; ++i) {
@@ -169,6 +174,10 @@ static void publish(Module* m, bool enable) {
         if (a < m->lo || a >= m->hi || (a & 3)) continue;
         GuestFn f = atomic_load_explicit(&m->functions[i], memory_order_relaxed);
         if (!f) continue;
+        if (profile) {
+            profile_publish((a - b.lo) >> 2, f, m->previous != NULL, enable);
+            continue;
+        }
         GuestFn expected = enable ? NULL : f;
         atomic_compare_exchange_strong(&b.table[(a - b.lo) >> 2], &expected, enable ? f : NULL);
     }
@@ -181,6 +190,8 @@ static void install_module(CodeRange* r, struct snx_recompiled* m) {
     module->lo = lo;
     module->hi = hi;
     module->code = m;
+    module->base = r->base;
+    memcpy(module->library, r->library, sizeof module->library);
     module->count = aotc_entries(m, &module->addresses, &module->functions);
     module->previous = r->module;
     r->module = module;
@@ -195,7 +206,7 @@ static int compare_entry(const void* x, const void* y) {
 }
 
 bool bridge_precompile(uint64_t address, size_t prefix, uint64_t* roots, size_t count, char* error, size_t capacity) {
-    pthread_mutex_lock(&b.lock);
+    compiler_lock();
     CodeRange* r = range_of(address);
     bool ok = false;
     if (!r || r->module || r->address != address) {
@@ -209,6 +220,8 @@ bool bridge_precompile(uint64_t address, size_t prefix, uint64_t* roots, size_t 
             roots[n++] = roots[i];
 
     struct snx_code_range range = {address, (const void*)(uintptr_t)address, r->size};
+    uint64_t old_builds = 0, old_hits = 0;
+    if (profile) aotc_counts(b.recompiler, &old_builds, &old_hits);
     double start = snx_seconds();
     struct snx_recompiled* m = aotc_static(b.recompiler, &range, prefix, roots, n, b.prepare, b.load_only);
     if (!m) {
@@ -220,6 +233,11 @@ bool bridge_precompile(uint64_t address, size_t prefix, uint64_t* roots, size_t 
     for (size_t i = 0; i < n; ++i) ready += compiled(roots[i]) != 0;
     uint64_t builds, hits;
     aotc_counts(b.recompiler, &builds, &hits);
+    if (profile) {
+        profile_count(&profile->builds, builds - old_builds);
+        profile_count(&profile->hits, hits - old_hits);
+        profile_count(hits > old_hits ? &profile->load_ns : &profile->build_ns, elapsed_ns(start));
+    }
     aotc_logf(4, "aotc-diag", "AOT", "ready=%zu roots=%zu entries=%zu builds=%llu hits=%llu ms=%.1f",
               ready, n, r->module->count, (unsigned long long)builds, (unsigned long long)hits,
               (snx_seconds() - start) * 1000);
@@ -235,7 +253,7 @@ done:
    The compiler is shared. Recheck the slot after a competing thread wins. */
 static GuestFn recover_entry(uint64_t pc) {
     if (!b.hybrid || (pc & 3) || pc < b.lo || pc >= b.exports_base) return NULL;
-    pthread_mutex_lock(&b.lock);
+    compiler_lock();
     CodeRange* r = range_of(pc);
     _Atomic GuestFn* slot = &b.table[(pc - b.lo) >> 2];
     GuestFn entry = atomic_load_explicit(slot, memory_order_acquire);
@@ -251,6 +269,10 @@ static GuestFn recover_entry(uint64_t pc) {
         if (unit) {
             install_module(r, unit);
             entry = atomic_load_explicit(slot, memory_order_acquire);
+        }
+        if (profile) {
+            profile_count(&profile->recover_ns, elapsed_ns(began));
+            if (entry) profile_count(&profile->fills, 1);
         }
         if (entry) {
             uint64_t n = atomic_fetch_add_explicit(&b.fallbacks, 1, memory_order_relaxed) + 1;
@@ -540,6 +562,7 @@ bool bridge_init(const char* cache, char* error, size_t error_size) {
     snx_recompiler_set_a64_target(b.recompiler, SNX_RECOMPILER_A64_ANDROID);
     if (cache && snx_recompiler_set_cache(b.recompiler, cache))
         fprintf(stderr, "scarletnx-android: %s; compiling without a cache\n", snx_recompiler_error(b.recompiler));
+    profile_open(cache);
     snx_runtime_defaults(&b.rt);
     b.rt.svc = svc;
     b.rt.undef = undef;
@@ -575,10 +598,12 @@ static void append_range(CodeRange range) {
     b.ranges[b.range_count++] = range;
 }
 
-void bridge_add_code(uint64_t address, size_t size, bool immutable_text) {
+void bridge_add_code(uint64_t address, size_t size, bool immutable_text, uint64_t base, const char* library) {
     if (!size || address < b.lo || address >= b.exports_base || size > b.exports_base - address) return;
     pthread_mutex_lock(&b.lock);
-    append_range((CodeRange){.address = address, .size = size, .immutable_text = immutable_text});
+    CodeRange range = {.address = address, .size = size, .immutable_text = immutable_text, .base = base};
+    if (profile && library) snprintf(range.library, sizeof range.library, "%s", library);
+    append_range(range);
     pthread_mutex_unlock(&b.lock);
 }
 
@@ -601,7 +626,7 @@ void bridge_map_code(uint64_t address, const void* code, size_t size) {
     if (plat_mem_commit((void*)(uintptr_t)address, span)) return;
     memcpy((void*)(uintptr_t)address, code, size);
     plat_mem_protect((void*)(uintptr_t)address, span, HOST_READ);
-    bridge_add_code(address, (size + 3) & ~(size_t)3, false);
+    bridge_add_code(address, (size + 3) & ~(size_t)3, false, address, "<bridge>");
 }
 
 uint64_t bridge_stack_guard(void) {
