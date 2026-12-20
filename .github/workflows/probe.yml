@@ -36,14 +36,22 @@ jobs:
           sdkmanager --list --channel=3 > packages.txt 2>sdkerr.log
           awk '$1 ~ /system-images;android-(3[67]|Cinn).*;x86_64$/ {print $1}' packages.txt | tee smoke/evidence/available.txt
           api=${{ matrix.shard }}
-          image=$(grep -E "^system-images;android-$api([.][0-9]+)?;google_apis;x86_64$" smoke/evidence/available.txt | sort -Vr | head -1)
+          if [ "$api" = 36 ]; then image='system-images;android-36.1;google_apis;x86_64'; else image='system-images;android-37.0;google_apis;x86_64'; fi
           echo "Image: $image"
           test -n "$image"
           target=$(echo "$image" | cut -d';' -f2)
-          sdkmanager --channel=3 --install "emulator" "$image" >sdk.log 2>&1 || { tail -c 1200 sdk.log; exit 1; }
+          sdkmanager --install "emulator" "$image" >sdk.log 2>&1 || { tail -c 1200 sdk.log; exit 1; }
+          tail -c 900 sdk.log; echo
+          find "$ANDROID_HOME/system-images" -name system.img || true
+          sdkmanager --list_installed | grep -E 'emulator|system-images'
           export ANDROID_AVD_HOME="$PWD/smoke/avd"
           mkdir -p "$ANDROID_AVD_HOME"
-          echo no | avdmanager create avd -f -n aotc -k "$image" -d pixel_2 -p "$ANDROID_AVD_HOME/aotc.avd"
+          echo no | avdmanager create avd -f -n aotc -k "$image" -d pixel_2 -p "$ANDROID_AVD_HOME/aotc.avd" || {
+            imagefile=$(find "$ANDROID_HOME/system-images" -path "*/$target/google_apis/x86_64/system.img" -print -quit)
+            test -s "$imagefile"
+            mkdir -p "$ANDROID_AVD_HOME/aotc.avd"
+            printf 'AvdId=aotc\nabi.type=x86_64\nhw.cpu.arch=x86_64\nhw.lcd.width=1080\nhw.lcd.height=1920\nhw.lcd.density=420\nhw.gpu.enabled=yes\nimage.sysdir.1=system-images/%s/google_apis/x86_64/\ntag.id=google_apis\ndisk.dataPartition.size=6G\n' "$target" > "$ANDROID_AVD_HOME/aotc.avd/config.ini"
+          }
           printf 'avd.ini.encoding=UTF-8\npath=%s/aotc.avd\ntarget=%s\n' "$ANDROID_AVD_HOME" "$target" > "$ANDROID_AVD_HOME/aotc.ini"
           cat >Dockerfile <<'DOCKER'
           ARG BASE
