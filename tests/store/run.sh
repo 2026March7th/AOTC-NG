@@ -1,5 +1,7 @@
 #!/bin/bash
 set -euo pipefail
+# Run only inside a disposable CI container with its own SDK, AVD and ADB daemon.
+test -f /.dockerenv && test "${ANDROID_AVD_HOME}" = "$PWD/avd" || exit 1
 export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
 export ANDROID_SDK_ROOT="$ANDROID_HOME"
 mkdir -p "$HOME/.android"
@@ -21,6 +23,7 @@ for attempt in {1..5}; do
   if [[ "$(adb shell id -u)" == 0 ]]; then break; fi
 done
 test "$(adb shell id -u)" = 0
+test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 adb shell id
 adb shell getprop ro.product.cpu.abilist
 name="$(adb shell getprop ro.dalvik.vm.native.bridge | tr -d '\r')"
@@ -34,21 +37,14 @@ adb shell input keyevent 82
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
-python3 - <<'PY'
-import wave, math, struct
-with wave.open('demo.wav','wb') as f:
-    f.setparams((1,2,16000,0,"NONE",""))
-    f.writeframes(b''.join(struct.pack('<h', int(450*math.sin(t*.1728))) for t in range(16000*45)))
-PY
-python3 - <<'PY'
-with open('chapter.txt','w') as f:
-    for line in range(1,241):
-        print(f'{line:03d}  From the hill we could see a silver river, a small bridge and a row of pines.',file=f)
-PY
-adb push chapter.txt demo.wav /sdcard/Download/
-for apk in *.apk; do timeout 45 adb install -g "$apk"; done
-adb shell pm list packages -3
-python3 -u check-arm64.py stock
+test "$name" = libndk_translation.so
+adb shell settings put global heads_up_notifications_enabled 0
+adb shell settings put system screen_off_timeout 1800000
+adb shell wm size 720x1280
+adb shell wm density 280
+adb shell 'ls /system/lib64/*houdini* /vendor/lib64/*houdini* /system/bin/*houdini*' || true
+python3 -u drive.py native
+python3 -u drive.py ndk
 # Only the private, throwaway AVD is changed. A bind mount disappears on shutdown.
 adb push libaotc.so /data/local/tmp/libaotc.so
 adb shell chmod 755 /data/local/tmp/libaotc.so
@@ -62,13 +58,11 @@ test "$actual" = "$(sha256sum libaotc.so | awk '{print $1}')"
 adb logcat -c
 adb shell start
 for i in {1..45}; do
-  if timeout 4 adb shell cmd package list packages -3 2>/dev/null | grep -q 'mpv'; then break; fi
+  if timeout 4 adb shell cmd package list packages 2>/dev/null | grep -q 'com.android.settings'; then break; fi
   sleep 2
 done
 sleep 6
 adb shell input keyevent 82
 adb logcat -d >evidence/restart.log
 grep -iE 'nativebridge|native.bridge|aotc|ndk_translation|CANNOT LINK' evidence/restart.log | tail -20 || true
-python3 -u check-arm64.py aotc
-python3 -u reader-test.py aotc
-
+python3 -u drive.py aotc
