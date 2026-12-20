@@ -6,6 +6,7 @@
 #include "android/bridge/bridge.h"
 #include "android/bridge/hle.h"
 #include "android/bridge/host.h"
+#include "android/bridge/packed_reloc.h"
 #include "common/cpu/recompiler/object/elf_defs.h" /* the ELF names on every host, whose own may have none */
 #include "common/cpu/recompiler/object/elf_hash.h"
 #include "common/utilities/common.h"
@@ -611,54 +612,17 @@ static void apply_rela(Relocating* r, const Elf64_Rela* rela, size_t count) {
     for (size_t i = 0; i < count && !r->failed; ++i) apply(r, rela[i].r_offset, rela[i].r_info, rela[i].r_addend);
 }
 
-static int64_t sleb(const unsigned char** p, const unsigned char* end) {
-    int64_t v = 0;
-    unsigned shift = 0;
-    unsigned char byte = 0x80;
-    while (*p < end && (byte & 0x80)) {
-        byte = *(*p)++;
-        if (shift < 64) v |= (int64_t)((uint64_t)(byte & 0x7f) << shift);
-        shift += 7;
-    }
-    if (shift < 64 && (byte & 0x40)) v |= (int64_t)(~(uint64_t)0 << shift);
-    return v;
+static bool packed_one(void* context, uint64_t offset, uint64_t info, int64_t addend) {
+    Relocating* r = context;
+    apply(r, offset, info, addend);
+    return !r->failed;
 }
 
-/* Android's packed relocations: "APS2", then SLEB128 numbers: the count, the first offset, then groups. A group has
-   its size and flags, then what the flags say the group shares (the offset delta, the info, the addend delta), then
-   each relocation's own */
 static void apply_packed(Relocating* r, const unsigned char* p, size_t size) {
-    enum { BY_INFO = 1, BY_OFFSET_DELTA = 2, BY_ADDEND = 4, HAS_ADDEND = 8 };
-    const unsigned char* end = p + size;
-    if (size < 4 || memcmp(p, "APS2", 4)) {
-        snprintf(r->error, r->error_size, "\"%s\": bad packed relocations", r->l->name);
+    if (!aps_relocations(p, size, r->l->size, packed_one, r) && !r->failed) {
+        snprintf(r->error, r->error_size, "%s: invalid APS2 relocation stream", r->l->name);
         r->failed = true;
-        return;
     }
-    p += 4;
-    int64_t count = sleb(&p, end);
-    uint64_t offset = (uint64_t)sleb(&p, end), info = 0;
-    uint64_t addend = 0;
-    if (count < 0 || (uint64_t)count > r->l->size) goto invalid;
-    while (count > 0 && p < end && !r->failed) {
-        int64_t group = sleb(&p, end), flags = sleb(&p, end);
-        if (group <= 0 || group > count || flags < 0 || flags > 15) goto invalid;
-        int64_t offset_delta = flags & BY_OFFSET_DELTA ? sleb(&p, end) : 0;
-        if (flags & BY_INFO) info = (uint64_t)sleb(&p, end);
-        if ((flags & HAS_ADDEND) && (flags & BY_ADDEND)) addend += sleb(&p, end);
-        else if (!(flags & HAS_ADDEND)) addend = 0;
-        for (int64_t i = 0; i < group && count > 0; ++i, --count) {
-            offset += flags & BY_OFFSET_DELTA ? (uint64_t)offset_delta : (uint64_t)sleb(&p, end);
-            if (!(flags & BY_INFO)) info = (uint64_t)sleb(&p, end);
-            if ((flags & HAS_ADDEND) && !(flags & BY_ADDEND)) addend += sleb(&p, end);
-            apply(r, offset, info, (int64_t)addend);
-            if (r->failed) return;
-        }
-    }
-    if (!count) return;
-invalid:
-    snprintf(r->error, r->error_size, "%s: invalid APS2 group", r->l->name);
-    r->failed = true;
 }
 
 /* A direct entry sets the cursor. Each following bitmap describes 63 words. */
@@ -1011,17 +975,18 @@ static GuestLibrary* load_file(const char* path, const LibraryFile* file, char* 
     return l;
 }
 
-static void register_tls(GuestLibrary* l) {
+static bool register_tls(GuestLibrary* l) {
     const Elf64_Phdr* ph = l->load->ph;
     /* its TLS segment, a module */
     for (unsigned i = 0; i < l->phnum; ++i)
         if (ph[i].p_type == PT_TLS && ph[i].p_memsz) {
             unsigned made = atomic_load_explicit(&tls_count, memory_order_relaxed); /* a load is the one writer */
-            if (made == TLS_MODULES) continue;
+            if (made == TLS_MODULES || l->tls_module) return false;
             tls_modules[made] = (TlsModule){l->base + ph[i].p_vaddr, ph[i].p_filesz, ph[i].p_memsz, ph[i].p_align};
             atomic_store_explicit(&tls_count, made + 1, memory_order_release);
             l->tls_module = made + 1;
         }
+    return true;
 }
 
 /* Register the whole DT_NEEDED graph before resolving imports. A repeated
@@ -1166,7 +1131,10 @@ static GuestLibrary* open_group(const char* path, bool global, char* error, size
     root->global |= global;
     for (GuestLibrary* l = root; l; l = l->next) {
         if (l->global) append_library(&g.globals, l);
-        register_tls(l);
+        if (!register_tls(l)) {
+            snprintf(error, error_size, "%s: duplicate PT_TLS or exhausted TLS module table", l->name);
+            goto fail;
+        }
     }
     for (GuestLibrary* l = root; l; l = l->next)
         if (!relocate(l, error, error_size)) goto fail;
@@ -1249,9 +1217,9 @@ bool linker_address(uint64_t address, const char** library, uint64_t* base, cons
     *symbol_at = 0;
     for (size_t i = 1; i < l->symbol_count; ++i) {
         const Elf64_Sym* s = &l->symbols[i];
-        uint64_t a = l->base + s->st_value;
-        uint64_t end = a + (s->st_size ? s->st_size : 1);
-        if (s->st_name < l->strings_size && s->st_shndx != SHN_UNDEF && a <= address && a > *symbol_at && address < end) {
+        uint64_t a = symbol_address(l, s);
+        uint64_t size = s->st_size ? s->st_size : 1;
+        if (s->st_name < l->strings_size && s->st_shndx != SHN_UNDEF && a <= address && a > *symbol_at && address - a < size) {
             *symbol = l->strings + s->st_name;
             *symbol_at = a;
         }
