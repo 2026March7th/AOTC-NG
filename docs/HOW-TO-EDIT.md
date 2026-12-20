@@ -20,6 +20,12 @@
 
 `hle.c` 中的 `system_libraries` 决定哪些裸库名由桥处理。更改时同步 `prebuilt/guest/system_libraries.txt`。ARM64 的 `svc` 按 x8 和 x0–x5 调用客体内核，未支持的调用返回原始 `-ENOSYS`。部分缺失接口会返回零，应用可能继续运行但结果错误。
 
+## 混合架构 JNI
+
+ART 有时会要求 ARM64 应用加载额外的 x86-64 JNI 库。`nativebridge/aotc.c` 根据实际 ELF 头检查文件。仅处理普通应用进程显式请求的 `/data/` 常规文件，核对所有者、写权限和 ELF 类型，使用同一已打开的文件描述符调用 [android_dlopen_ext](https://developer.android.com/ndk/reference/group/libdl)。系统仍负责检查加载权限。宿主句柄只查找自己的符号，引用计数归零后释放。`prepare` 不执行宿主辅助库。来宾 `DT_NEEDED` 和 `dlopen` 仍走来宾链接器。32 位 x86 ELF 不在支持范围内。
+
+`JNI_GetCreatedJavaVMs` 返回来宾调用表。来宾通过进程数据拿到宿主函数指针时，`platform_entry` 只接受能够验证的已适配入口。未知宿主地址走来宾取指错误处理，禁止把任意 x86-64 地址当作 ARM64 指令补编。
+
 ## 静态翻译和对象复用
 
 `linker.c` 在重定位时收集函数指针、构造器、动态符号和常见 `.eh_frame_hdr` 表中的入口。桥按可执行段去重，交给 `snx_recompile_ranges` 做函数发现和代码生成。IRELATIVE 解析器推迟到静态对象就绪后调用。`scripts/recompiler.patch` 和 `scripts/codegen.patch` 只修改构建副本，`bridge/static_module.inc` 在函数分析前查找可重定位对象。

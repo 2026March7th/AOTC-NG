@@ -20,6 +20,12 @@ Edit `engine/src/android/` in this repository. Use a separate ScarletNX build tr
 
 `system_libraries` in `hle.c` selects bare library names handled by the bridge. Keep `prebuilt/guest/system_libraries.txt` in sync. Direct `svc` uses x8 and x0–x5 with the guest kernel. Unsupported calls return raw `-ENOSYS`. Some missing imports return zero, which can allow execution to continue with incorrect results.
 
+## Mixed-ABI JNI
+
+ART may request a separate x86-64 JNI helper for an ARM64 app. `nativebridge/aotc.c` checks ownership, write permissions and the ELF header of explicitly requested regular files under `/data/` in app processes. It passes the validated file descriptor to [android_dlopen_ext](https://developer.android.com/ndk/reference/group/libdl) with platform access checks in place. Native handles use their own symbol lookup and reference counts. Preparation does not run native helpers. Guest `DT_NEEDED` and `dlopen` still use the guest linker. 32-bit x86 ELF files remain unsupported.
+
+`JNI_GetCreatedJavaVMs` returns a guest invocation table. When guest code obtains a host pointer through process data, `platform_entry` accepts only verified entries with existing adapters. Other host addresses take the guest instruction-fetch fault path and cannot trigger ARM64 compilation.
+
 ## Static compilation and object reuse
 
 The linker gathers relocated pointers, constructors, dynamic symbols and common `.eh_frame_hdr` entries. The bridge deduplicates them per executable segment and calls `snx_recompile_ranges`. IRELATIVE resolvers run after publication. `scripts/recompiler.patch` and `scripts/codegen.patch` apply only to build copies. `bridge/static_module.inc` checks the object store before function discovery.
