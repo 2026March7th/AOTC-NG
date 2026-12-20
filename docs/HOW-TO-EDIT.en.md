@@ -17,7 +17,9 @@ Edit `engine/src/android/` in this repository. Use a separate ScarletNX build tr
 
 `system_libraries` in `hle.c` selects bare library names handled by the bridge. Keep `prebuilt/guest/system_libraries.txt` in sync. Direct `svc` uses x8 and x0–x5 with the guest kernel. Unsupported calls return raw `-ENOSYS`. Some missing imports return zero, which can allow execution to continue with incorrect results.
 
-The pinned `scripts/recompiler.patch` changes a build copy of ScarletNX. The Android x86-64 loader shares one code arena across modules. The bridge publishes only descriptor entries and caches relocatable objects as `.x64.objs`. Replacing executable pages retires overlapping dispatch entries. Code still executing remains mapped. Cold starts still include on-demand compilation.
+The pinned `scripts/recompiler.patch` changes a build copy of ScarletNX. The Android x86-64 loader shares one code arena across modules. The bridge publishes only descriptor entries and caches relocatable objects as `.x64.objs`. Cold starts still include on-demand compilation. If an object cannot be loaded into the arena, the bridge tries linking and loading a separate module. It keeps the two cache formats separate.
+
+The compiler bounds VM-generated traces to 4 KiB pages. When a whole region loses execute permission, the bridge withdraws its entries. On reactivation it checks the source bytes of each unit and republishes only unchanged units. A partial remap retires overlapping units. Old machine code stays mapped for threads still executing it, so repeated rewrites can increase memory use.
 
 `scripts/graphics_api.py` generates `gfx_abi.inc` from NDK headers. Check parameters and return types when adding graphics calls, especially callbacks, varargs and spilled arguments. Never return a host function pointer as an ARM64 entry point.
 

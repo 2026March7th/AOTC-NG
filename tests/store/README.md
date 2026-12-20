@@ -22,8 +22,8 @@ python3 tests/store/report.py evidence --tsv results.tsv
 
 `observed` 表示操作后同一进程仍在前台，变化像素比例超过 0.2% 且超过空闲变化的 1.5 倍。`unchanged` 表示未观察到足够变化。操作后稳定要求有前后截图、同一进程仍在前台，且未检测到目标包的崩溃或 ANR。`display_ms` 来自 ActivityTaskManager 的 Displayed 日志，即使 `am start` 超时也可能存在。`no-screenshot` 表示屏幕受保护，只尝试已确认的入口控件。动画、提示框和网络错误页也会改变画面。要认定功能通过，还需检查截图和应用特有的断言。
 
-`action` 区分命名点击、已知画布坐标、手势和未输入。仅当两次控件读取成功时才统计新增或消失的标签。对部分产生变化的页面执行返回，只有画面差异低于空闲阈值且不足操作后差异的一半时才标记 `restored`。计算器的 `assertion` 核对 7 + 8 后是否新增了 15。空值表示无法判断。
+`action` 区分命名点击、已知画布坐标、手势和未输入。仅当两次控件读取成功时才统计新增或消失的标签。对部分产生变化的页面执行返回，只有画面差异低于空闲阈值且不足操作后差异的一半时才标记 `restored`。计算器的 `assertion` 核对 7 + 8 后是否新增了 15。对已知关卡的游戏，它要求画面改变、开始控件消失且出现第一关标签。Binary Puzzle 的 `move` 另查左上角空格是否变为 0、步数是否变为 1。空值表示无法判断。
 
-`action` separates clicks, known canvas positions, gestures and missing input. `restored` requires the same foreground process and a frame close to the original after Back. The calculator assertion checks for a new result of 15 after 7 + 8. A missing value means the check could not be made.
+`action` separates clicks, known canvas positions, gestures and missing input. `restored` requires the same foreground process and a frame close to the original after Back. The calculator assertion checks for a new result of 15 after 7 + 8. For selected games it checks a changed screen with the level 1 label and no start button. Binary Puzzle also checks that the first empty cell becomes 0 and the move count becomes 1. A missing value means the check could not be made.
 
 A changed frame is a screening signal. It can include animations, prompts and offline pages. Report package coverage, confirmed library loads and feature checks separately. `cold_ms` measures first launch after installation. `restart_ms` measures a force-stop followed by a new launch with app data intact. Neither measures frame rate or media throughput.

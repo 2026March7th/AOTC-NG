@@ -30,8 +30,10 @@ bash tests/device-fixture.sh
 bash engine/src/android/tests/apk/run.sh out/libaotc.so
 ```
 
-The script installs and removes `org.aotc.probe`. It invokes NativeBridge callbacks directly and expects `PASS arm64 result=42`. It covers APK entry validation, sibling constructors, overloaded JNI registration, 25 mixed arguments, NativeActivity callbacks, device API level, errno, timerfd, the looper and dynamically generated ARM64 code.
+The script installs `org.aotc.probe`, calls NativeBridge directly, then uninstalls the APK. Expect `PASS arm64 result=42` on both cold and warm cache runs.
 
-Run the [store application tests](../tests/store/README.md) to exercise Android's system bridge. See the [README](../README.en.md) for device scripts and ROM properties.
+- Loading and calls cover APK validation, sibling constructors, Android RELR relocations, overloaded JNI methods, 25 mixed arguments, bitmap pixel access and NativeActivity callbacks.
+- Runtime checks exercise property callbacks, the device API level, raw ARM64 system calls, thread cleanup, wide strings, formatting, file errors, timerfd, eventfd, ppoll and the looper.
+- The dynamic code test alternates write and execute permissions, appends functions, and changes the first function's result from 42 to 43. The adjacent function must still return 42.
 
-Run the probe on a cold and a warm cache. Both passes must log `PASS arm64 result=42`. The checks include Android RELR tags, raw ARM64 system calls, formatted output and rewriting a function in place from 42 to 43.
+Run the [store application tests](../tests/store/README.md) to exercise the system bridge. See the [README](../README.en.md) for device scripts and ROM properties.

@@ -30,8 +30,10 @@ bash tests/device-fixture.sh
 bash engine/src/android/tests/apk/run.sh out/libaotc.so
 ```
 
-测试 APK 会安装并移除 `org.aotc.probe`，直接调用 NativeBridge 接口，预期日志为 `PASS arm64 result=42`。覆盖 APK 条目校验、依赖库构造、JNI 重载注册、25 个混合参数、NativeActivity 生命周期、设备 API 级别、文件错误码、timerfd、Looper 以及动态生成的 ARM64 代码。
+脚本安装 `org.aotc.probe`，直接调用 NativeBridge 接口，结束后卸载。冷缓存和保留缓存两次运行都应输出 `PASS arm64 result=42`。
 
-完整应用还要通过系统桥启动。请参阅[商店应用测试](../tests/store/README.md)。设备脚本和 ROM 属性的检查方法见[首页](../README.md)。
+- 加载与调用覆盖 APK 条目校验、依赖库构造、Android RELR 重定位、JNI 重载、25 个混合参数、位图像素读写和 NativeActivity 生命周期。
+- 运行时检查覆盖系统属性回调、设备 API 级别、ARM64 直接系统调用、线程清理、宽字符、格式化输出、文件错误码、timerfd、eventfd、ppoll 和 Looper。
+- 动态代码测试反复切换读写和执行权限，追加函数后再把首个函数的返回值从 42 改为 43，确认相邻函数仍返回 42。
 
-探针在冷缓存和保留缓存的情况下各运行一次，均应输出 `PASS arm64 result=42`。额外检查 Android RELR 标签、ARM64 直接系统调用、格式化输出及同一地址的函数从返回 42 改写为返回 43。
+通过系统桥启动完整应用的步骤见[商店应用测试](../tests/store/README.md)。设备脚本和 ROM 属性见[首页](../README.md)。

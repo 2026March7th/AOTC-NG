@@ -9,7 +9,7 @@ from statistics import median
 
 FIELDS = ("mode", "package", "version", "status", "abi", "loaded", "mapped", "cold_ms", "display_ms",
           "opened", "target", "tapped", "same_process", "idle_delta", "tap_delta", "restart_ms",
-          "action", "new_labels", "removed_labels", "back_sent", "back_delta", "restored", "assertion")
+          "action", "new_labels", "removed_labels", "back_sent", "back_delta", "restored", "assertion", "move")
 STABLE = {"observed", "unchanged"}
 
 

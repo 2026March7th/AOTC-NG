@@ -36,6 +36,21 @@ class DriverTest(unittest.TestCase):
         self.assertIsNone(drive.policy_link(image, [prompt[0], ("Accept", 359, 605)]))
         self.assertEqual(drive.policy_link(image, prompt)[1:], (445, 602))
 
+    def test_board_requires_known_controls(self):
+        board = [("Undo", 382, 1070), ("Moves", 205, 250)]
+        with patch.object(drive, "sh") as sh:
+            self.assertIsNone(drive.puzzle_move("game", None, []))
+            self.assertIsNone(drive.puzzle_move("game", None, board + [("1", 111, 397)]))
+            sh.assert_not_called()
+        with TemporaryDirectory() as root, patch.object(drive, "foreground", return_value=True), \
+                patch.object(drive, "sh", return_value="") as sh, patch.object(drive, "shot"), \
+                patch.object(drive.time, "sleep"), patch.object(drive, "labels") as labels:
+            labels.return_value = [("0", 111, 397), ("1", 205, 218)]
+            self.assertTrue(drive.puzzle_move("game", Path(root), board))
+            sh.assert_called_once_with("input tap 111 397")
+            labels.return_value = [("0", 111, 397)]
+            self.assertFalse(drive.puzzle_move("game", Path(root), board))
+
     def test_frame_difference(self):
         before = Image.new("L", (10, 10))
         after = before.copy()
