@@ -18,6 +18,7 @@ void bridge_set_verbose(bool verbose);
 /* size bytes of the code window for a library, aligned to align (a power of two): its guest address, 0 when the
    window is full */
 uint64_t bridge_window_reserve(size_t size, size_t align);
+uint64_t bridge_library_reserve(const char* path, size_t size, size_t align);
 /* guest code written at address (in the window, page-aligned) from the host's bytes: readable by the compiler */
 void bridge_map_code(uint64_t address, const void* code, size_t size);
 /* Only read-only ELF text qualifies for hybrid-mode dispatch recovery. */
