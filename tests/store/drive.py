@@ -223,6 +223,10 @@ def exercise(row, folder, restart=False):
         row["error"] = abi[:120]
         return "wrong-abi"
     row["abi"] = ABI
+    if MODE == "aotc" and os.getenv("AOTC_PREPARE") == "1" and not restart:
+        from prepare import prepare
+        row["prepare"] = prepare(sh, pkg)
+        print("preparation", pkg, row["prepare"]["status"], flush=True)
     if MODE == "aotc" and os.getenv("AOTC_PROFILE") == "1" and not restart:
         if not re.fullmatch(r"[a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)+", pkg):
             raise ValueError("invalid package")
@@ -434,14 +438,16 @@ def event_log(log):
     return "\n".join(line for line in log.splitlines() if EVENT.search(line))
 
 
-PROFILE = struct.Struct("<20Q96s8Q" + "48s" * 8)
+PROFILE_V2 = struct.Struct("<20Q96s8Q" + "48s" * 8)
+PROFILE = struct.Struct(PROFILE_V2.format + "Q")
 
 
 def decode_profile(data, pid):
-    if len(data) != PROFILE.size:
+    layout = PROFILE_V2 if len(data) == PROFILE_V2.size else PROFILE
+    if len(data) != layout.size:
         return None
-    version, owner, *v = PROFILE.unpack(data)
-    if version != 2 or owner != int(pid):
+    version, owner, *v = layout.unpack(data)
+    if version != (2 if layout is PROFILE_V2 else 3) or owner != int(pid):
         return None
     result = dict(zip(("aot", "jit", "fills", "builds", "hits", "build_ns",
                        "load_ns", "recover_ns", "wait_ns"), v))
@@ -451,6 +457,8 @@ def decode_profile(data, pid):
         fault["library"] = v[18].partition(b"\0")[0].decode("utf8", errors="replace")
         fault["imports"] = [[name.partition(b"\0")[0].decode("utf8", errors="replace"), lr]
                             for lr, name in zip(v[19:27], v[27:]) if name[0]]
+        if version == 3 and v[-1]:
+            fault["source_pc"] = v[-1]
         result["fault"] = fault
     return result
 
