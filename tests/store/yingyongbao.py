@@ -152,7 +152,7 @@ def check_player(sh, row, folder, pkg, current):
 
 
 def reader_control(frame, labels):
-    """Two optional overlays and a mini-player on the pinned 720x1280 image.
+    """Optional overlays and a mini-player on the pinned 720x1280 image.
 
     UIAutomator can time out while a banner animates. Match the actual close
     glyph, the heading and Cancel, or the entire play glyph on a known tab.
@@ -167,6 +167,10 @@ def reader_control(frame, labels):
         mask = bytes(p < threshold for p in pixels)
         return hashlib.sha256(mask).hexdigest()[:24] in expected
 
+    if ({"选择你感兴趣的内容类型", "我选好了"}.issubset(labels)
+            and match((32, 186, 427, 235), 128, "2db70ff4eedd1b30a7fa87dd")
+            and match((650, 180, 699, 227), 128, "486a13de999d8d77b8ff5d63")):
+        return "dismiss", "关闭兴趣选择", 674, 202
     if (match((580, 298, 628, 345), 100, "38d4e04f022ef8ab3bf88f59")
             and match((263, 692, 460, 742), 128, "2af926f397284c62d588e272")):
         return "dismiss", "关闭红包弹窗", 604, 321
@@ -207,7 +211,7 @@ def exercise(row, folder, component, pid):
         return foreground(pkg) and sh("pidof " + pkg).split() == pid
 
     reader = pkg == "com.xs.fm" and row.get("version") == "6.8.6.32"
-    for step in range(12 if reader else 8):
+    for step in range(15 if reader else 8):
         if dismiss_permission():
             continue
         xml = sh("uiautomator dump /data/local/tmp/ui.xml >/dev/null && cat /data/local/tmp/ui.xml", seconds=8)
@@ -248,8 +252,16 @@ def exercise(row, folder, component, pid):
         row[role] = True
         time.sleep(3)
         if not has_focus():
-            dismiss_permission()
-            if not has_focus():
+            # The first-run transition can outlive Android's permission window.
+            # Never reuse a PID or inject a tap while another app has focus.
+            for _ in range(4 if reader and role == "privacy" else 1):
+                if sh("pidof " + pkg).split() != pid:
+                    return "left-app"
+                dismiss_permission()
+                if has_focus():
+                    break
+                time.sleep(1)
+            else:
                 return "left-app"
         after = shot(folder / f"after-{step}.png")
         action["change"] = changed_pixels(before, after)
