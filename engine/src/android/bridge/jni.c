@@ -16,6 +16,9 @@
 #include "android/bridge/linker.h"
 #include "android/bridge/native.h"
 #include "android/runtime/jvm.h"
+#ifdef __ANDROID__
+#include "android/nativebridge/trampoline.h"
+#endif
 #include "common/utilities/bits.h"
 #include "common/utilities/common.h"
 #include <pthread.h>
@@ -482,7 +485,65 @@ static void add_native(const char* key, uint64_t fn) {
     pthread_mutex_unlock(&j.lock);
 }
 
-/* RegisterNatives(env, clazz, methods, count): JNINativeMethod is { name, signature, fnPtr } on both */
+#ifdef __ANDROID__
+/* ART resolves overloads and class loaders by identity. Hand it host entry
+   points for the exact methods instead of guessing from a short JNI name. */
+static void* registered_entry(const JNINativeMethod* method) {
+    if (!method->name || !method->signature || !method->fnPtr) return NULL;
+    const char* p = method->signature;
+    if (*p == '!') ++p;
+    if (*p++ != '(') return NULL;
+    char shorty[256];
+    unsigned n = 1;
+    while (*p && *p != ')') {
+        if (n == sizeof shorty) return NULL;
+        char type = *p;
+        while (*p == '[') ++p;
+        if (*p == 'L') {
+            p = strchr(p, ';');
+            if (!p) return NULL;
+        } else if (!*p || !strchr("ZBCSIJFD", *p)) return NULL;
+        shorty[n++] = type == '[' ? 'L' : type;
+        ++p;
+    }
+    if (*p++ != ')' || !*p || !strchr("VZBCSIJFDL[", *p)) return NULL;
+    shorty[0] = *p == '[' ? 'L' : *p;
+    const char* saved = aotc_save_shorty(shorty, n);
+    return saved ? aotc_make_trampoline("", (uintptr_t)method->fnPtr, saved) : NULL;
+}
+
+static void jni_register_natives(CPU* c, void* data) {
+    (void)data;
+    JNIEnv* env = host_env(X(0));
+    jclass type = (jclass)PTR(1);
+    const JNINativeMethod* guest = PTR(2);
+    int32_t count = (int32_t)X(3);
+    X(0) = (uint64_t)(int64_t)JNI_ERR;
+    if (!type || count < 0 || (count && !guest) || (*env)->ExceptionCheck(env)) return;
+    if (!count) { X(0) = JNI_OK; return; }
+    JNINativeMethod* methods = calloc((size_t)count, sizeof *methods);
+    if (!methods) return;
+    for (int32_t i = 0; i < count; ++i) {
+        methods[i] = guest[i];
+        methods[i].fnPtr = registered_entry(&guest[i]);
+        if (!methods[i].fnPtr) {
+            free(methods);
+            return;
+        }
+    }
+    jint result = (*env)->RegisterNatives(env, type, methods, count);
+    free(methods);
+    if (result != JNI_OK) jni_diag("REGN", "ART registration failed: %d", result);
+    X(0) = (uint64_t)(int64_t)result;
+}
+
+static void jni_unregister_natives(CPU* c, void* data) {
+    (void)data;
+    JNIEnv* env = host_env(X(0));
+    X(0) = (uint64_t)(int64_t)(*env)->UnregisterNatives(env, (jclass)PTR(1));
+}
+#else
+/* The desktop runtime dispatches its native methods through the local table. */
 static void jni_register_natives(CPU* c, void* data) {
     (void)data;
     JNIEnv* env = host_env(X(0));
@@ -526,6 +587,7 @@ static void jni_unregister_natives(CPU* c, void* data) {
     (void)data;
     X(0) = 0;
 }
+#endif
 static void jni_get_java_vm(CPU* c, void* data) {
     (void)data;
     uint64_t vm = (uint64_t)(uintptr_t)&j.guest_vm;

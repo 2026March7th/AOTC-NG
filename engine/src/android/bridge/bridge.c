@@ -45,10 +45,19 @@ typedef struct {
     char* name;
     BridgeHandler handler;
     void* data;
-    bool blocks; /* a call that can wait: a signal runs its handler during the wait (hle_signal.h) */
+    _Atomic bool blocks; /* a signal can interrupt this call */
+    uint32_t next; /* collision chain, one-based */
 } Export;
 /* the most exports: one for each 4 bytes of their addresses */
 #define EXPORTS_MAX (EXPORTS_SIZE / 4)
+#define EXPORT_BUCKETS 4096
+
+/* The fault handler walks compiled modules without taking the JIT lock.
+   Publish a fully initialized node, never a reallocating array. */
+typedef struct Module {
+    struct snx_recompiled* code;
+    struct Module* next;
+} Module;
 
 typedef struct {
     uint64_t address;
@@ -61,14 +70,13 @@ static struct {
     uint64_t next;         /* the first free address for a library */
     _Atomic GuestFn* table;
     struct snx_recompiler* recompiler;
-    struct snx_recompiled** modules;
-    _Atomic size_t module_count;
-    size_t module_capacity;
+    _Atomic(Module*) modules;
     CodeRange* ranges;
     size_t range_count, range_capacity;
     /* by (address - exports' base) / 4: reserved whole, so that a call reads it while another thread adds one */
     Export* exports;
-    size_t export_count;
+    _Atomic size_t export_count;
+    uint32_t export_index[EXPORT_BUCKETS];
     uint64_t exports_base;
     uint64_t stop;      /* the address that ends a host call into guest code */
     uint64_t sigreturn; /* the address a guest signal handler returns to */
@@ -178,11 +186,10 @@ static bool compile(uint64_t pc) {
         GuestFn f = snx_recompiled_function(m, a);
         if (f) atomic_store_explicit(&b.table[(a - b.lo) >> 2], f, memory_order_release);
     }
-    if (atomic_load_explicit(&b.module_count, memory_order_relaxed) == b.module_capacity) {
-        b.module_capacity = b.module_capacity ? b.module_capacity * 2 : 64;
-        b.modules = snx_realloc(b.modules, b.module_capacity * sizeof *b.modules);
-    }
-    b.modules[atomic_fetch_add_explicit(&b.module_count, 1, memory_order_relaxed)] = m;
+    Module* module = snx_alloc(sizeof *module);
+    module->code = m;
+    module->next = atomic_load_explicit(&b.modules, memory_order_relaxed);
+    atomic_store_explicit(&b.modules, module, memory_order_release);
     if (b.verbose)
         fprintf(stderr, "scarletnx-android: JIT 0x%llx: 0x%llx-0x%llx, %.2f s\n", (unsigned long long)pc,
                 (unsigned long long)lo, (unsigned long long)hi, snx_seconds() - started);
@@ -262,11 +269,14 @@ static void poll(CPU* c) {
 }
 
 uint64_t bridge_export(const char* name, BridgeHandler handler, void* data) {
+    uint32_t hash = 0;
+    for (const unsigned char* p = (const unsigned char*)name; *p; ++p) hash = hash * 31 + *p;
+    uint32_t* bucket = &b.export_index[hash % EXPORT_BUCKETS];
     pthread_mutex_lock(&b.lock);
-    for (size_t i = 0; i < b.export_count; ++i)
-        if (!strcmp(b.exports[i].name, name)) {
+    for (uint32_t id = *bucket; id; id = b.exports[id - 1].next)
+        if (!strcmp(b.exports[id - 1].name, name)) {
             pthread_mutex_unlock(&b.lock);
-            return b.exports_base + 4 * i;
+            return b.exports_base + 4 * (id - 1);
         }
     size_t i = b.export_count;
     if (i + 1 > EXPORTS_MAX) {
@@ -278,6 +288,8 @@ uint64_t bridge_export(const char* name, BridgeHandler handler, void* data) {
     memcpy(b.exports[i].name, name, n);
     b.exports[i].handler = handler;
     b.exports[i].data = data;
+    b.exports[i].next = *bucket;
+    *bucket = (uint32_t)i + 1;
     b.export_count = i + 1;
     uint64_t address = b.exports_base + 4 * i;
     atomic_store_explicit(&b.table[(address - b.lo) >> 2], call_export, memory_order_release);
@@ -536,12 +548,11 @@ uint64_t bridge_call(uint64_t fn, const uint64_t* args, unsigned count) {
 uint64_t bridge_guest_of_host(uintptr_t host) {
     uintptr_t best = 0;
     uint64_t guest = 0;
-    size_t count = atomic_load_explicit(&b.module_count, memory_order_acquire);
-    for (size_t i = 0; i < count; ++i) {
+    for (Module* m = atomic_load_explicit(&b.modules, memory_order_acquire); m; m = m->next) {
         uint64_t lo, hi;
-        snx_recompiled_range(b.modules[i], &lo, &hi);
+        snx_recompiled_range(m->code, &lo, &hi);
         for (uint64_t a = lo; a < hi; a += 4) {
-            uintptr_t f = (uintptr_t)snx_recompiled_function(b.modules[i], a);
+            uintptr_t f = (uintptr_t)snx_recompiled_function(m->code, a);
             if (f && f <= host && f > best) {
                 best = f;
                 guest = a;

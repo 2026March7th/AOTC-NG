@@ -100,23 +100,6 @@ void bridge_activity_create(uint64_t fn, void* activity, void* saved_state, size
     bridge_jni_app_call_leave();
 }
 
-/* ALooper and AInputQueue retain callbacks. Share a stable trampoline per
-   guest address, passing the original data pointer through unchanged. */
-static void* looper_callback(uint64_t fn) {
-    typedef struct Callback { uint64_t fn; void* entry; struct Callback* next; } Callback;
-    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-    static Callback* head;
-    pthread_mutex_lock(&lock);
-    Callback* p = head;
-    while (p && p->fn != fn) p = p->next;
-    if (!p && (p = malloc(sizeof *p))) {
-        *p = (Callback){fn, aotc_make_looper_trampoline(fn), head};
-        head = p;
-    }
-    pthread_mutex_unlock(&lock);
-    return p ? p->entry : NULL;
-}
-
 enum Kind { PLAIN, FLOAT_RESULT, ACTIVITY, ENV, ADD_FD, ATTACH_QUEUE, POLL };
 typedef struct {
     const char* name;
@@ -181,7 +164,7 @@ static void call_android(CPU* c, void* data) {
     if (entry->kind == ENV && X(0)) X(0) = (uintptr_t)bridge_jni_host(X(0));
     if (entry->kind == ADD_FD || entry->kind == ATTACH_QUEUE) {
         unsigned slot = entry->kind == ADD_FD ? 4 : 3;
-        if (X(slot) && !(X(slot) = (uintptr_t)looper_callback(X(slot)))) {
+        if (X(slot) && !(X(slot) = (uintptr_t)aotc_make_looper_trampoline(X(slot)))) {
             X(0) = UINT64_MAX;
             return;
         }

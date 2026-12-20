@@ -33,13 +33,13 @@
 #define AOTC_GUEST_DIR "/system/lib64/aotc/guest"
 #endif
 
-static char g_error[1024];
+static _Thread_local char g_error[1024];
 /* A plain mutex, not pthread_once: pthread_once marks the init as done even
  * when start_engine() fails, permanently wedging the bridge in a failed state
  * with no in-process recovery. A mutex lets a later initialize() retry after a
  * transient failure (e.g. the cache dir not being ready yet). */
 static pthread_mutex_t g_start_lock = PTHREAD_MUTEX_INITIALIZER;
-static bool g_started;
+static _Atomic bool g_started;
 static const char* g_libdir;
 static void seterr(const char* fmt, ...) {
     va_list ap; va_start(ap, fmt);
@@ -163,6 +163,11 @@ static bool nb_initialize(const struct NativeBridgeRuntimeCallbacks* cbs,
     /* ART passes the HOST instruction set here (e.g. "x86_64" on x86-64
      * devices), NOT the guest ISA.  Whether a bridge is needed is already
      * decided by nativeloader.  Never reject on this string. */
+    pthread_mutex_lock(&g_start_lock);
+    if (g_started) {
+        pthread_mutex_unlock(&g_start_lock);
+        return true;
+    }
     g_libdir = private_dir && *private_dir ? private_dir : NULL;
     pick_cache_dir();
     /* The official recompiler (API 24, no SNX_MEMFD) falls back to TMPDIR for
@@ -176,8 +181,8 @@ static bool nb_initialize(const struct NativeBridgeRuntimeCallbacks* cbs,
         setenv("TMPDIR", tmp, 1);
         idiag("INIT", "TMPDIR=%s", getenv("TMPDIR"));
     }
-    pthread_mutex_lock(&g_start_lock);
-    if (!g_started) start_engine(); /* retry on a prior failure */
+    start_engine();
+    g_libdir = NULL; /* ART owns private_dir only during initialize. */
     pthread_mutex_unlock(&g_start_lock);
     if (!g_started && !*g_error) seterr("AOTC failed to start");
     idiag("INIT", "result=%d err=%s", g_started ? 1 : 0, g_error);
@@ -185,6 +190,7 @@ static bool nb_initialize(const struct NativeBridgeRuntimeCallbacks* cbs,
 }
 static void* nb_load_library(const char* path, int flag) {
     (void)flag;
+    g_error[0] = 0;
     if (!path || !*path) { seterr("missing library path"); return NULL; }
     if (!g_started) { seterr("bridge not initialized"); idiag("LOAD", "NOT_STARTED %s", path); return NULL; }
     char err[1024];
@@ -250,6 +256,10 @@ static void* nb_get_trampoline(void* handle, const char* name,
      * persistent copy: ART's buffer may not outlive this call. */
     if (shorty && len == 0) len = (uint32_t)strlen(shorty);
     const char* saved = aotc_save_shorty(shorty, len);
+    if (!saved) {
+        seterr("invalid or unavailable JNI signature");
+        return NULL;
+    }
     if (vm_callback) {
         /* ART calls this as jint(JavaVM*, void*) with the HOST JavaVM in the
          * first argument slot and, crucially, with SetClassLoaderOverride(app)

@@ -1307,30 +1307,8 @@ static void g_mmap(CPU* c, void* data) {
     }
     /* the guest's code is never run as it is: its pages need reading, not executing */
     int host_prot = (prot & ~L_PROT_EXEC) | (prot & L_PROT_EXEC ? 1 : 0);
-    /* A guest that maps a file writable and then writes it expects the file's backing to cover the mapping.
-       Bionic's log/ring-buffer code (e.g. bilibili's BLOG cache), preallocates with posix_fallocate/ftruncate; a
-       short host file makes the write SIGBUS (BUS_ADRERR) on the first page past EOF. Grow the backing here so a
-       mapping the guest may write is always backed. Anonymous maps and read-only/file-private maps keep as-is. */
-    int map_fd = (int)X(4);
-    uint64_t map_len = X(1);
-    if (!(flags & L_MAP_ANONYMOUS) && (prot & 2) && map_fd >= 0) {
-        uint64_t need = (uint64_t)X(5) + map_len; /* offset + length */
-        int64_t have = -1;
-#if defined(_WIN32)
-        struct _stat64 st;
-        if (_fstat64(map_fd, &st) == 0) have = (int64_t)st.st_size;
-#else
-        struct stat st;
-        if (fstat(map_fd, &st) == 0) have = (int64_t)st.st_size;
-#endif
-        if (have >= 0 && (uint64_t)have < need) {
-#if defined(_WIN32)
-            (void)_chsize_s(map_fd, (int64_t)need);
-#else
-            (void)ftruncate(map_fd, (off_t)need);
-#endif
-        }
-    }
+    /* mmap does not extend files. In particular MAP_PRIVATE must leave the
+       backing file intact. Callers needing more space must allocate it first. */
     void* r = host_mmap(hint, X(1), host_prot, flags, (int)X(4), X(5));
     if (r != map_failed() && (prot & L_PROT_EXEC)) bridge_add_code((uint64_t)(uintptr_t)r, X(1) & ~(uint64_t)3);
     /* a private anonymous mapping is recorded for MADV_DONTNEED (host.h), any other forgotten over its range */
