@@ -13,21 +13,88 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        shard: [36, 37]
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Verify catalog
-        env:
-          N: 13
-          S: ${{ matrix.shard }}
+      - name: Prepare system bridge probe
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;34.0.0" >bt.log 2>&1 || { tail -c 600 bt.log; exit 1; }
-          python3 verifyqq.py
+          mkdir -p smoke/evidence
+          cp prebuilt/libaotc.so tests/store/{*.py,*.sh} smoke/
+          cd smoke
+          touch selection.tsv
+          sed -i '/^adb shell id/a adb shell "getprop ro.build.fingerprint; getprop ro.build.version.sdk; getprop ro.build.version.sdk_minor; getprop ro.build.version.release; getprop ro.product.cpu.abilist; getprop ro.build.version.incremental" | tee evidence/props.txt' run.sh
+      - name: Build timing probes on a matched sample
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-34" "build-tools;34.0.0" >bt.log 2>&1 || { tail -c 600 bt.log; exit 1; }
+          cd smoke && bash benchmark.sh
+      - name: Fetch the pinned Houdini comparison build
+        run: |
+          git init -q vendor
+          git -C vendor fetch --depth=1 https://github.com/YHYxxc/vendor_intel_proprietary_houdini.git 95e26fc3b261e480761c5e3994467131cef0e2f4
+          git -C vendor checkout FETCH_HEAD -- lib64 etc
+          cp -a vendor/lib64 smoke/houdini
+          find smoke/houdini -name '*linker*'
+          readelf -d smoke/houdini/libhoudini.so | grep NEEDED
+          cp smoke/houdini/libhoudini.so smoke/
+          cd smoke
+          sed -i 's/-avd aotc /-avd aotc -writable-system /' run.sh
+          sed -n '/^# Only the private/,/^benchmark aotc/{ /^benchmark aotc/!p; }' run.sh | sed 's/libaotc.so/libhoudini.so/g;s/restart.log/restart-houdini.log/g' > switch
+          cat >>run.sh <<'SETUP'
+          adb shell 'ls -ldZ /system/bin/arm64* /system/lib64/libtcb* /system/lib64/arm64* /system/lib64/arm64/*linker*' || true
+          adb push houdini/arm64 /data/local/tmp/arm64
+          adb shell chcon -R "$label" /data/local/tmp/arm64
+          adb shell mount -o bind /data/local/tmp/arm64 /system/lib64/arm64
+          SETUP
+          cat switch >>run.sh
+          echo 'benchmark houdini arm64-v8a' >>run.sh
+      - name: Create a clean x86-64 AVD
+        run: |
+          set -eu
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sdkmanager --list --channel=3 > packages.txt 2>sdkerr.log
+          awk '$1 ~ /system-images;android-(3[67]|Cinn).*;x86_64$/ {print $1}' packages.txt | tee smoke/evidence/available.txt
+          api=${{ matrix.shard }}
+          if [ "$api" = 36 ]; then image='system-images;android-36.1;google_apis;x86_64'; else image='system-images;android-37.0;google_apis;x86_64'; fi
+          echo "Image: $image"
+          test -n "$image"
+          target=$(echo "$image" | cut -d';' -f2)
+          sdkmanager --install "emulator" "$image" >sdk.log 2>&1 || { tail -c 1200 sdk.log; exit 1; }
+          tail -c 900 sdk.log; echo
+          find "$ANDROID_HOME/system-images" -name system.img || true
+          sdkmanager --list_installed | grep -E 'emulator|system-images'
+          export ANDROID_AVD_HOME="$PWD/smoke/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -f -n aotc -k "$image" -d pixel_2 -p "$ANDROID_AVD_HOME/aotc.avd" || {
+            imagefile=$(find "$ANDROID_HOME/system-images" -path "*/$target/google_apis/x86_64/system.img" -print -quit)
+            test -s "$imagefile"
+            mkdir -p "$ANDROID_AVD_HOME/aotc.avd"
+            printf 'AvdId=aotc\nabi.type=x86_64\nhw.cpu.arch=x86_64\nhw.lcd.width=1080\nhw.lcd.height=1920\nhw.lcd.density=420\nhw.gpu.enabled=yes\nimage.sysdir.1=system-images/%s/google_apis/x86_64/\ntag.id=google_apis\ndisk.dataPartition.size=6G\n' "$target" > "$ANDROID_AVD_HOME/aotc.avd/config.ini"
+          }
+          printf 'avd.ini.encoding=UTF-8\npath=%s/aotc.avd\ntarget=%s\n' "$ANDROID_AVD_HOME" "$target" > "$ANDROID_AVD_HOME/aotc.ini"
+          cat >Dockerfile <<'DOCKER'
+          ARG BASE
+          FROM ${BASE}
+          RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 python3-pil libpulse0 libnss3 libgl1 libx11-6 libxcb1 libxcomposite1 libxkbcommon0 libxdamage1 libxfixes3 libxrandr2 libasound2t64 libdbus-1-3 libfontconfig1 libxext6 libxrender1 libxshmfence1 libxkbcommon-x11-0 libx11-xcb1 libxtst6 libxi6 libsm6 libusb-1.0-0 libvulkan1
+          DOCKER
+          mkdir -p empty-context
+          for base in ubuntu:24.04 mirror.gcr.io/library/ubuntu:24.04 public.ecr.aws/ubuntu/ubuntu:24.04; do
+            timeout 190 docker build --build-arg "BASE=$base" -t bridge-ci empty-context -f Dockerfile && break
+          done
+          docker image inspect bridge-ci >/dev/null
+      - name: Compare the stock bridge and AOTC without external networking
+        run: |
+          docker run --rm --network none --device=/dev/kvm --shm-size=1g \
+            -v "$ANDROID_HOME:$ANDROID_HOME:ro" -e ANDROID_HOME \
+            -v "$PWD/smoke:$PWD/smoke" -w "$PWD/smoke" -e ANDROID_AVD_HOME="$PWD/smoke/avd" \
+            bridge-ci bash -c 'python3 test_driver.py && bash run.sh'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: store-${{ matrix.shard }}
-          path: catalog.jsonl
-          retention-days: 3
+          name: api-${{ matrix.shard }}
+          path: smoke/evidence/
+          if-no-files-found: warn
+          retention-days: 4
+
+
