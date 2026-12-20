@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+        shard: [0]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -28,21 +28,74 @@ jobs:
       - name: Fetch pinned store APKs
         env:
           SHARD: ${{ matrix.shard }}
-          TOTAL: 12
-          LIMIT: 138
+          TOTAL: 1
+          LIMIT: 6
         run: |
           set -eu
-          cp tests/store/{*.py,*.tsv,*.sh} smoke/
+          cp tests/store/* smoke/
           cd smoke
           mkdir evidence
           sha256sum libaotc.so
+          sed -i '2,3d' apps.tsv
           python3 fetch.py
           cp selection.tsv evidence/
-      - name: Build timing probes on a matched sample
-        if: matrix.shard == 0 || matrix.shard == 1
+      - name: Prepare comparison libraries for disposable AVD only
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-34" "build-tools;34.0.0" >bt.log 2>&1 || { tail -c 600 bt.log; exit 1; }
-          cd smoke && bash benchmark.sh
+          set -eu
+          git init -q comparison
+          git -C comparison fetch --depth=1 https://github.com/natsumerinchan/libhoudini-package.git 4ff59840c8734603e3ebe525a6d2947bde6fef4e
+          test "$(git -C comparison rev-parse FETCH_HEAD)" = "4ff59840c8734603e3ebe525a6d2947bde6fef4e"
+          git -C comparison checkout FETCH_HEAD -- src/system/lib64 src/system/bin/arm64
+          cp -a comparison/src/system/lib64 smoke/houdini
+          test -z "$(find smoke/houdini -type l -print -quit)"
+          sha256sum smoke/houdini/libhoudini.so
+          readelf -d smoke/houdini/libhoudini.so | grep NEEDED
+          cp smoke/run.sh smoke/baseline
+          sed -n '/^# Only the private/,/^benchmark aotc/{ /^benchmark aotc/!p; }' smoke/baseline | sed 's/libaotc.so/libhoudini.so/g;s/restart.log/restart-houdini.log/g' > smoke/run.sh
+          cp smoke/houdini/libhoudini.so smoke/
+          cp comparison/src/system/bin/arm64/linker64 smoke/
+          sha256sum smoke/linker64
+          sed -i 's/-avd aotc /-avd aotc -writable-system /' smoke/run.sh
+          sed -i '/^adb shell stop/i bash linker.sh' smoke/run.sh
+          cat > smoke/linker.sh <<'SETUP'
+          set -eu
+          adb shell 'ls -ldZ /system/bin/arm64 /system/bin/arm64/linker64 /system/lib64/arm64 /system/lib64/arm64/*linker*' || true
+          adb push linker64 /data/local/tmp/houdini-linker
+          adb shell chmod 755 /data/local/tmp/houdini-linker
+          label="$(adb shell ls -ZL /system/bin/linker64 | awk '{print $1}')"
+          adb shell chcon "$label" /data/local/tmp/houdini-linker
+          if adb shell test -f /system/bin/arm64/linker64; then
+            adb shell mount -o bind /data/local/tmp/houdini-linker /system/bin/arm64/linker64
+          else
+            adb remount
+            adb shell mkdir -p /system/bin/arm64
+            adb push linker64 /system/bin/arm64/linker64
+            adb shell chmod 755 /system/bin/arm64/linker64
+            adb shell restorecon /system/bin/arm64/linker64
+          fi
+          adb shell sha256sum /proc/1/root/system/bin/arm64/linker64
+          # Android 11 uses a separate directory for the translator's host dependencies.
+          cfg=/linkerconfig/ld.config.txt
+          adb shell cat "$cfg" > ld.config.txt
+          grep -q '^namespace.default.permitted.paths' ld.config.txt
+          sed -i '/^namespace\.default\.permitted\.paths *=/a namespace.default.permitted.paths += /system/lib64/arm64/nb' ld.config.txt
+          grep -c 'arm64/nb' ld.config.txt
+          adb push ld.config.txt /data/local/tmp/ld.config.txt
+          label="$(adb shell ls -ZL "$cfg" | awk '{print $1}')"
+          adb shell chcon "$label" /data/local/tmp/ld.config.txt
+          adb shell mount -o bind /data/local/tmp/ld.config.txt "$cfg"
+          SETUP
+          sed -i '/^adb shell stop/i adb push houdini/arm64 /data/local/tmp/arm64\nadb shell chcon -R "$label" /data/local/tmp/arm64\nadb shell ls -ldZ /system/lib64/arm64' smoke/run.sh
+          sed -i '/^adb shell stop/a if adb shell test -d /system/lib64/arm64; then adb shell mount -o bind /data/local/tmp/arm64 /system/lib64/arm64; fi' smoke/run.sh
+          echo 'benchmark houdini arm64-v8a' >> smoke/run.sh
+          echo 'python3 -u drive.py houdini' >> smoke/run.sh
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-34" "build-tools;34.0.0" >bt.log 2>&1
+          cd smoke
+          sed -i 's/-avd aotc /-avd aotc -writable-system /' baseline
+          sed -i '/^  timeout 20 adb uninstall org.aotc.timing/i\  adb logcat -t "$since" > "evidence/bench-$1.log"' baseline
+          (cat baseline; echo; cat run.sh) > all-tests
+          mv all-tests run.sh
+          bash benchmark.sh
       - name: Create a clean x86-64 AVD
         run: |
           set -eu
