@@ -28,14 +28,14 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     setenv("AOTC_CACHE", dir, 1);
     void (*stats)(uint64_t*, uint64_t*, uint64_t*, uint64_t*) = dlsym(bridge, "aotc_translation_stats");
     CHECK(stats);
-    uint64_t builds, hits, traces, runs;
+    uint64_t builds, hits, misses, runs;
     if (phase == 3) unsetenv("AOTC_MODE");
     else setenv("AOTC_MODE", phase == 1 ? "prepare" : "load-only", 1);
     bool started = nb->initialize(NULL, dir, "x86_64");
     if (phase == 0) {
         CHECK(!started && strstr(nb->getError(), "static object missing"));
-        stats(&builds, &hits, &traces, &runs);
-        CHECK(!builds && !hits && !traces && !runs);
+        stats(&builds, &hits, &misses, &runs);
+        CHECK(!builds && !hits && !misses && !runs);
         result = 0;
         goto done;
     }
@@ -64,9 +64,9 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
         CHECK(!nb->getTrampoline(lib, "JNI_OnLoad", NULL, 0));
         snprintf(entry, sizeof entry, "%s!/lib/arm64-v8a/libactivity.so", path);
         CHECK(nb->loadLibrary(entry, RTLD_NOW));
-        stats(&builds, &hits, &traces, &runs);
+        stats(&builds, &hits, &misses, &runs);
         __android_log_print(ANDROID_LOG_INFO, "AotcProbe", "prepare builds=%" PRIu64 " guest=%" PRIu64, builds, runs);
-        CHECK(builds >= 4 && !hits && !traces && !runs);
+        CHECK(builds >= 4 && !hits && !misses && !runs);
         result = 1;
         goto done;
     }
@@ -106,10 +106,10 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     CHECK(state == 2);
     callbacks.onDestroy(&activity);
     CHECK(state == 3 && !activity.instance);
-    stats(&builds, &hits, &traces, &runs);
+    stats(&builds, &hits, &misses, &runs);
     __android_log_print(ANDROID_LOG_INFO, "AotcProbe", "phase=%d builds=%" PRIu64 " hits=%" PRIu64
-                        " traces=%" PRIu64 " guest=%" PRIu64, phase, builds, hits, traces, runs);
-    CHECK(!builds && hits >= 4 && !traces && runs);
+                        " misses=%" PRIu64 " guest=%" PRIu64, phase, builds, hits, misses, runs);
+    CHECK(!builds && hits >= 4 && !misses && runs);
     result = answer(env, cls, 18);
 done:
     (*env)->ReleaseStringUTFChars(env, apk, path);

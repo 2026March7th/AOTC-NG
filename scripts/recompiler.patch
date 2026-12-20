@@ -12,12 +12,55 @@
 +    const char* static_path;
 +    uint64_t backend_runs, object_hits;
      char opt;
-@@ -532,3 +538,3 @@
+@@ -313,37 +319,5 @@
+
+-/* The module's JIT, made by the first miss of any thread (the first to publish it keeps its own): NULL when it can't
+-   start (a host without the JIT loader) */
+-static SnxJitService* module_jit(struct snx_recompiled* m) {
+-    SnxJitService *s = atomic_load_explicit(&m->jit, memory_order_acquire), *expected = NULL;
+-    char error[512];
+-    if (s) return s == JIT_NONE ? NULL : s;
+-    if (!m->view_count) return NULL; /* snx_recompile_from's: the caller compiles what the module lacks */
+-    /* PowerPC64: the units call the module's functions directly (snx_aot_<address>) and share its table, so their
+-       arena shares the TOC of the module's, near it (jit_service.c's aot_toc) */
+-    SnxJitConfig config = {0};
+-    config.images = m->views;
+-    config.image_count = m->view_count;
+-    config.dispatch = m->dispatch;
+-    config.code_lo = m->code_lo;
+-    config.code_hi = m->code_hi;
+-    config.aot_addresses = m->entry_addresses;
+-    config.aot_functions = m->entry_functions;
+-    config.aot_count = m->entry_count;
+-    config.opt = m->opt;
+-    config.features = m->features;
+-    config.cache_path = m->jit_cache_path; /* read when the service starts */
+-    config.hook_direct_calls = m->hook_direct_calls;
+-    s = snx_jit_service_new(&config, error, sizeof(error));
+-    if (!atomic_compare_exchange_strong_explicit(&m->jit, &expected, s ? s : JIT_NONE, memory_order_acq_rel,
+-                                                 memory_order_acquire)) {
+-        snx_jit_service_free(s);
+-        s = expected;
+-    }
+-    return s == JIT_NONE ? NULL : s;
+-}
+-
+-/* the code for pc of the module: its table's, or the JIT's, waiting for the compile; NULL when it can't be compiled */
++/* AOT-only build. Do not create an on-demand compiler on a dispatch miss. */
+ static GuestFn module_code(struct snx_recompiled* m, uint64_t pc) {
+     uint64_t o = pc - m->code_lo;
+-    SnxJitService* s;
+     GuestFn f = NULL;
+@@ -351,3 +325,2 @@
+     if (!f) f = atomic_load_explicit(&m->fallback, memory_order_acquire);
+-    if (!f && (s = module_jit(m)) != NULL) f = snx_jit_wait(s, pc);
+     return f;
+@@ -532,3 +505,3 @@
  #endif
 -    char* dir = snx_temp_dir(NULL);
 +    char* dir = snx_temp_dir(r->cache);
      if (!dir) {
-@@ -610,2 +616,9 @@
+@@ -610,2 +583,9 @@
          return -1;
 +    }
 +    /* The Android bridge owns the dispatch table. */
@@ -27,18 +70,18 @@
 +        m->entry_count = (size_t)d->count;
 +        return 0;
      }
-@@ -797,4 +810,3 @@
+@@ -797,4 +777,3 @@
     module made before a change to that code is not loaded) */
 -static char* cache_path_of(struct snx_recompiler* r, SnxCodegen* codegen, const char* code) {
 -    char name[64];
 +static CacheKey module_key(struct snx_recompiler* r, int hooks, const char* code) {
      CacheKey k = {0xcbf29ce484222325ull, 0x84222325cbf29ce4ull};
-@@ -805,3 +817,3 @@
+@@ -805,3 +784,3 @@
      key_u64(&k, r->features);
 -    key_u64(&k, (uint64_t)codegen->hook_direct_calls);
 +    key_u64(&k, (uint64_t)hooks);
      {
-@@ -815,2 +827,7 @@
+@@ -815,2 +794,7 @@
      }
 +    return k;
 +}
@@ -46,27 +89,27 @@
 +    char name[64];
 +    CacheKey k = module_key(r, codegen->hook_direct_calls, code);
      key_u64(&k, codegen->function_count);
-@@ -833,2 +850,4 @@
+@@ -833,2 +817,4 @@
               "be.objs" /* the module's objects (arena_load), in the byte order they were made for */
 +#elif defined(__ANDROID__) && defined(__x86_64__)
 +             "x64.objs"
  #elif defined(__powerpc64__)
-@@ -844,3 +863,3 @@
+@@ -844,3 +830,3 @@
  }
 -#if !defined(__powerpc64__) /* (load_cached_objects there) */
 +#if !defined(SNX_OBJECT_ARENA)
  /* the cached module at path, loaded; nonzero when there is none or it can't be loaded (then it is made again) */
-@@ -866,3 +885,3 @@
+@@ -866,3 +852,3 @@
  /* saved under a temporary name first and then renamed: another process may be loading the same module */
 -static void save_cached(const char* path, const unsigned char* data, size_t size) {
 +static int save_cached(const char* path, const unsigned char* data, size_t size) {
      static unsigned long serial;
-@@ -871,3 +890,3 @@
+@@ -871,3 +857,3 @@
          free(temporary);
 -        return;
 +        return 0;
      }
-@@ -875,5 +894,6 @@
+@@ -875,5 +861,6 @@
      free(temporary);
 -}
 -
@@ -76,7 +119,7 @@
 +
 +#if defined(SNX_OBJECT_ARENA)
  /* The module's objects (its descriptor and units, not the runtime library), loaded into the recompiler's arena: made
-@@ -899,5 +919,6 @@
+@@ -899,5 +886,6 @@
      }
 +    if (load_descriptor(r, m, (const Descriptor*)(uintptr_t)address)) return -1;
      m->arena_owner = r;
@@ -84,12 +127,12 @@
 -    return load_descriptor(r, m, (const Descriptor*)(uintptr_t)address);
 +    return 0;
  }
-@@ -913,3 +934,3 @@
+@@ -913,3 +901,3 @@
      if (rc) {
 -        free(m->dispatch);
 +        if (m->dispatch) free((void**)m->dispatch - 1);
          m->dispatch = NULL;
-@@ -943,5 +964,7 @@
+@@ -943,5 +931,7 @@
      }
 -    if (r->cache) {
 +    if (r->static_path) {
@@ -99,11 +142,11 @@
 -#if defined(__powerpc64__)
 +#if defined(SNX_OBJECT_ARENA)
          if (!load_cached_objects(r, m, cached)) {
-@@ -954,2 +977,3 @@
+@@ -954,2 +944,3 @@
      }
 +    ++r->backend_runs;
      units = chunks(codegen, r->jobs, &count);
-@@ -1039,6 +1063,17 @@
+@@ -1039,6 +1030,17 @@
      exports[0] = DESCRIPTOR_SYMBOL;
 -#if defined(__powerpc64__)
 +#if defined(SNX_OBJECT_ARENA)
@@ -123,7 +166,7 @@
 +#endif
 +    }
      if (cached) {
-@@ -1046,4 +1081,8 @@
+@@ -1046,4 +1048,8 @@
          unsigned char* packed = snx_objects_pack(inputs + 1, n - 1, &packed_size);
 -        if (packed) save_cached(cached, packed, packed_size);
 +        int failed = !packed || save_cached(cached, packed, packed_size);
@@ -133,18 +176,25 @@
 +            goto done;
 +        }
      }
-@@ -1051,2 +1090,5 @@
+@@ -1051,2 +1057,5 @@
      goto done;
 +#if defined(__ANDROID__) && defined(__x86_64__)
 +link_image:
 +#endif
  #endif
-@@ -1277,3 +1319,3 @@
+@@ -1277,3 +1286,3 @@
      m->features = r->features;
 -    if (keep_code(r, m, ranges, range_count)) {
 +    if (!r->sparse && keep_code(r, m, ranges, range_count)) {
          free(views);
-@@ -1363,2 +1405,11 @@
+@@ -1345,6 +1354,2 @@
+     }
+-    if (atomic_load_explicit(&m->jit, memory_order_relaxed) &&
+-        atomic_load_explicit(&m->jit, memory_order_relaxed) != JIT_NONE)
+-        snx_jit_service_free(
+-            atomic_load_explicit(&m->jit, memory_order_relaxed)); /* its threads stop before the code they read goes */
+     destroy_code_update_lock(m);
+@@ -1363,2 +1368,11 @@
      if (code_hi) *code_hi = m->code_hi;
 +}
 +
@@ -156,3 +206,11 @@
 +    *functions = m->entry_functions;
 +    return m->entry_count;
  }
+@@ -1478,7 +1492,2 @@
+     }
+-    /* Invalidate overlapping lazy JIT units */
+-    {
+-        SnxJitService* jit = atomic_load_explicit(&m->jit, memory_order_acquire);
+-        if (jit && jit != JIT_NONE) snx_jit_invalidate_ranges(jit, addr, size, callback, context);
+-    }
+     return count;

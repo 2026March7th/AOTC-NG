@@ -476,8 +476,6 @@ static int64_t set_action(CPU* c, int sig, const SnxLinuxSigaction* action, SnxL
         fprintf(stderr, "scarletnx-android: signal %d: handler 0x%llx, flags 0x%llx, mask 0x%llx\n", sig,
                 (unsigned long long)action->handler, (unsigned long long)action->flags,
                 (unsigned long long)action->mask);
-    /* compiled now: a handler that a waiting thread runs from the carrier compiles nothing there */
-    if (action->handler > SNX_SIG_IGN) bridge_prepare(action->handler);
     return 0;
 }
 

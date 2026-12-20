@@ -25,8 +25,8 @@ void bridge_add_code(uint64_t address, size_t size);
 /* Sort and deduplicate the caller's scratch array in place. */
 bool bridge_precompile(uint64_t address, uint64_t* roots, size_t count, char* error, size_t capacity);
 bool bridge_preparing(void);
-/* Replace/remove pages of guest-generated code after a successful mapping change. */
-void bridge_remap_code(uint64_t address, size_t size, bool executable, bool protect);
+/* Retire static translations affected by a mapping change. */
+void bridge_invalidate(uint64_t address, size_t size);
 
 /* A host function that guest code calls: handler runs with the caller's CPU (its arguments in the registers), then
    the call returns to x30. data is the handler's own. The same name gives the same address */
@@ -43,15 +43,13 @@ CPU* bridge_cpu(void);
 uint64_t bridge_call(uint64_t fn, const uint64_t* args, unsigned count);
 
 /* for the guest's signals (hle_signal.c): the address a handler returns to, which ends its run; the run of a handler
-   from c's state, true at that return and false when it left through the end of a host call (c is at its end); and
-   the code at address compiled ahead of its first call */
+   from c's state, true at that return and false when it left through the end of a host call (c is at its end) */
 uint64_t bridge_sigreturn(void);
 /* the guest address whose compiled code starts nearest below host address host (a function's or a block leader's,
    in any translated module): the guest code that a host fault at host is in. 0 when none is below it. For a crash
    report: it reads the units without the lock */
 uint64_t bridge_guest_of_host(uintptr_t host);
 bool bridge_run_handler(CPU* c);
-void bridge_prepare(uint64_t address);
 bool bridge_is_guest_code(uint64_t address);
 
 /* the calling thread's guest stack: its lowest address and its size */

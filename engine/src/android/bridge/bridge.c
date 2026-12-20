@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
    Copyright 2026 the ScarletNX contributors */
-/* Immutable ELF segments are built before their first guest call. Only
-   explicitly enabled, guest-generated code may use the incremental backend. */
+/* Immutable executable segments are translated before their first guest
+   call. Dispatch never invokes the compiler. */
 #include "android/bridge/bridge.h"
 #include "android/bridge/hle_impl.h"
 #include "android/bridge/hle.h"
@@ -33,7 +33,6 @@
 #define WINDOW_ADDRESS ((uint64_t)256 << 30)
 #define EXPORTS_SIZE  ((uint64_t)16 << 20)
 #define TABLE_BYTES   (WINDOW_SIZE / 4 * sizeof(GuestFn))
-#define TRACE_PAGE 4096
 /* a guest thread's stack */
 #define STACK_SIZE    ((size_t)8 << 20)
 
@@ -58,17 +57,12 @@ typedef struct Module {
     size_t count;
     struct snx_recompiled* code; /* owns the descriptor for the life of the process */
     struct Module* next;
-    /* Only accessed under b.lock. Generated code can be republished after
-       a permission change if the source instructions still match. */
-    struct Module* live;
-    unsigned char* source;
 } Module;
 
 typedef struct {
     uint64_t address;
     size_t size;
-    Module* units;
-    bool generated, suspended;
+    Module* module;
 } CodeRange;
 
 static struct {
@@ -77,8 +71,8 @@ static struct {
     uint64_t next;         /* the first free address for a library */
     _Atomic GuestFn* table;
     struct snx_recompiler* recompiler;
-    bool prepare, load_only, generated;
-    uint64_t traces;
+    bool prepare, load_only;
+    _Atomic uint64_t misses;
     _Atomic uint64_t guest_runs;
     _Atomic(Module*) modules;
     CodeRange* ranges;
@@ -132,16 +126,15 @@ bool bridge_preparing(void) { return b.prepare; }
 
 /* Public diagnostics for embedders, independent of the device's log filters. */
 __attribute__((visibility("default")))
-void aotc_translation_stats(uint64_t* builds, uint64_t* hits, uint64_t* traces, uint64_t* runs) {
+void aotc_translation_stats(uint64_t* builds, uint64_t* hits, uint64_t* misses, uint64_t* runs) {
     pthread_mutex_lock(&b.lock);
     aotc_counts(b.recompiler, builds, hits);
-    *traces = b.traces;
+    *misses = atomic_load_explicit(&b.misses, memory_order_relaxed);
     *runs = atomic_load_explicit(&b.guest_runs, memory_order_relaxed);
     pthread_mutex_unlock(&b.lock);
 }
 
-static int compiled(void* context, uint64_t address) {
-    (void)context;
+static bool compiled(uint64_t address) {
     return !(address & 3) && address >= b.lo && address < b.hi &&
            atomic_load_explicit(&b.table[(address - b.lo) >> 2], memory_order_relaxed);
 }
@@ -152,8 +145,7 @@ static CodeRange* range_of(uint64_t pc) {
     return NULL;
 }
 
-/* Do not clear an entry subsequently replaced by a different unit. Restore
-   newer units first and never overwrite their entries with older ones. */
+/* Retire only entries owned by the module being unmapped. */
 static void publish(Module* m, bool enable) {
     for (size_t i = 0; i < m->count; ++i) {
         uint64_t a = m->addresses[i];
@@ -173,33 +165,10 @@ static void install_module(CodeRange* r, struct snx_recompiled* m) {
     module->hi = hi;
     module->code = m;
     module->count = aotc_entries(m, &module->addresses, &module->functions);
-    module->source = NULL;
-    if (r->generated && hi > lo && lo >= r->address && hi <= r->address + r->size) {
-        module->source = malloc(hi - lo);
-        if (module->source) memcpy(module->source, (const void*)(uintptr_t)lo, hi - lo);
-    }
-    module->live = r->units;
-    r->units = module;
+    r->module = module;
     module->next = atomic_load_explicit(&b.modules, memory_order_relaxed);
     atomic_store_explicit(&b.modules, module, memory_order_release);
     publish(module, true);
-}
-
-/* This opt-in path is limited to code written by the guest after ELF load.
-   It cannot translate a missing library entry. Called with b.lock held. */
-static bool compile_trace(uint64_t pc) {
-    if (!b.generated || (pc & 3)) return false;
-    CodeRange* r = range_of(pc);
-    if (!r || !r->generated || r->suspended) return false;
-    uint64_t start = pc - (pc - r->address) % TRACE_PAGE;
-    size_t left = r->size - (start - r->address);
-    struct snx_code_range range = {start, (const void*)(uintptr_t)start, left < TRACE_PAGE ? left : TRACE_PAGE};
-    ++b.traces;
-    struct snx_recompiled* m = snx_recompile_from(b.recompiler, &range, 1, &pc, 1, TRACE_PAGE / 4,
-                                                  compiled, NULL);
-    if (!m) return false;
-    install_module(r, m);
-    return compiled(NULL, pc);
 }
 
 static int compare_entry(const void* x, const void* y) {
@@ -211,7 +180,7 @@ bool bridge_precompile(uint64_t address, uint64_t* roots, size_t count, char* er
     pthread_mutex_lock(&b.lock);
     CodeRange* r = range_of(address);
     bool ok = false;
-    if (!r || r->generated || r->suspended || r->address != address) {
+    if (!r || r->module || r->address != address) {
         snprintf(error, capacity, "invalid executable segment at 0x%llx", (unsigned long long)address);
         goto done;
     }
@@ -230,11 +199,11 @@ bool bridge_precompile(uint64_t address, uint64_t* roots, size_t count, char* er
     }
     install_module(r, m);
     size_t ready = 0;
-    for (size_t i = 0; i < n; ++i) ready += compiled(NULL, roots[i]) != 0;
+    for (size_t i = 0; i < n; ++i) ready += compiled(roots[i]) != 0;
     uint64_t builds, hits;
     aotc_counts(b.recompiler, &builds, &hits);
     aotc_logf(4, "aotc-diag", "AOT", "ready=%zu roots=%zu entries=%zu builds=%llu hits=%llu ms=%.1f",
-              ready, n, r->units->count, (unsigned long long)builds, (unsigned long long)hits,
+              ready, n, r->module->count, (unsigned long long)builds, (unsigned long long)hits,
               (snx_seconds() - start) * 1000);
     ok = ready == n;
     if (!ok) snprintf(error, capacity, "static translation covered %zu/%zu roots", ready, n);
@@ -245,17 +214,22 @@ done:
 
 /* a guest address with no function in the table */
 static void miss(CPU* c, u64 pc) {
-    pthread_mutex_lock(&b.lock);
-    GuestFn entry = NULL;
-    if (compiled(NULL, pc) || compile_trace(pc))
-        entry = atomic_load_explicit(&b.table[(pc - b.lo) >> 2], memory_order_relaxed);
-    pthread_mutex_unlock(&b.lock);
-    if (!entry) {
-        bdiag("NO_CODE guest jumped to 0x%llx (no code) from LR 0x%llx",
-              (unsigned long long)pc, (unsigned long long)c->x[30]);
-        abort();
+    if (compiled(pc)) {
+        GuestFn entry = atomic_load_explicit(&b.table[(pc - b.lo) >> 2], memory_order_acquire);
+        if (entry) {
+            entry(c, pc);
+            return;
+        }
     }
-    entry(c, pc);
+    atomic_fetch_add_explicit(&b.misses, 1, memory_order_relaxed);
+    const char *name, *symbol;
+    uint64_t base, at;
+    if (linker_address(pc, &name, &base, &symbol, &at))
+        bdiag("NO_CODE %s+0x%llx LR=0x%llx", name, (unsigned long long)(pc - base),
+              (unsigned long long)c->x[30]);
+    else
+        bdiag("NO_CODE pc=0x%llx LR=0x%llx", (unsigned long long)pc, (unsigned long long)c->x[30]);
+    abort();
 }
 
 /* an undefined instruction is the guest's SIGILL, as on Linux: OpenSSL's CPU probes (armcap.c) run an instruction
@@ -269,6 +243,9 @@ static void undef(CPU* c, u64 pc, u32 word) {
     abort();
 }
 static void guest_brk(CPU* c, u64 pc, u32 imm) {
+    c->pc = pc;
+    /* Linux AArch64 BRK reports SIGTRAP/TRAP_BRKPT at the faulting PC. */
+    if (signals_fault(c, 5, 1, pc)) return;
     const char *name, *symbol;
     uint64_t base, at;
     if (linker_address(pc, &name, &base, &symbol, &at))
@@ -392,8 +369,7 @@ bool bridge_init(const char* cache, char* error, size_t error_size) {
     const char* mode = getenv("AOTC_MODE");
     b.prepare = mode && !strcmp(mode, "prepare");
     b.load_only = mode && !strcmp(mode, "load-only");
-    b.generated = mode && !strcmp(mode, "generated");
-    if (mode && *mode && !b.prepare && !b.load_only && !b.generated && strcmp(mode, "static")) {
+    if (mode && *mode && !b.prepare && !b.load_only && strcmp(mode, "static")) {
         snprintf(error, error_size, "unknown AOTC_MODE");
         return false;
     }
@@ -480,68 +456,17 @@ void bridge_add_code(uint64_t address, size_t size) {
     pthread_mutex_unlock(&b.lock);
 }
 
-/* LuaJIT toggles a whole buffer between RW and RX to append a trace.
-   Withdraw entry points while the buffer is writable. On RX only retire
-   units whose instructions changed. In-flight host code stays mapped. */
-static void protect_range(CodeRange* r, bool executable) {
-    Module** link = &r->units;
-    while (*link) {
-        Module* m = *link;
-        bool keep = m->source && (!executable ||
-                    !memcmp(m->source, (const void*)(uintptr_t)m->lo, m->hi - m->lo));
-        if (!r->suspended && (!keep || !executable)) publish(m, false);
-        if (keep) {
-            if (r->suspended && executable) publish(m, true);
-            link = &m->live;
-        } else {
-            *link = m->live;
-            free(m->source);
-            m->source = NULL;
-        }
-    }
-    r->suspended = !executable;
-}
-
-void bridge_remap_code(uint64_t address, size_t size, bool executable, bool protect) {
+/* A replaced or writable text page invalidates its entire static object.
+   Never translate newly allocated pages from a dispatch miss. */
+void bridge_invalidate(uint64_t address, size_t size) {
     if (!size || address < b.lo || address >= b.exports_base || size > b.exports_base - address) return;
-    uint64_t end = address + size;
     pthread_mutex_lock(&b.lock);
     for (size_t i = b.range_count; i-- > 0;) {
-        CodeRange r = b.ranges[i];
-        uint64_t limit = r.address + r.size;
-        if (address >= limit || end <= r.address) continue;
-        if (protect && r.generated && address == r.address && end == limit) {
-            protect_range(&b.ranges[i], executable);
-            pthread_mutex_unlock(&b.lock);
-            return;
-        }
+        CodeRange* r = &b.ranges[i];
+        if (address >= r->address + r->size || address + size <= r->address) continue;
+        if (r->module) publish(r->module, false);
         b.ranges[i] = b.ranges[--b.range_count];
-        CodeRange left = r, right = r;
-        left.units = right.units = NULL;
-        for (Module* m = r.units; m;) {
-            Module* next = m->live;
-            CodeRange* side = m->hi <= address ? &left : m->lo >= end ? &right : NULL;
-            if (side) {
-                m->live = side->units;
-                side->units = m;
-            } else {
-                if (!r.suspended) publish(m, false);
-                free(m->source);
-                m->source = NULL;
-            }
-            m = next;
-        }
-        if (address > r.address) {
-            left.size = address - r.address;
-            append_range(left);
-        }
-        if (limit > end) {
-            right.address = end;
-            right.size = limit - end;
-            append_range(right);
-        }
     }
-    if (executable) append_range((CodeRange){.address = address, .size = size, .generated = true});
     pthread_mutex_unlock(&b.lock);
 }
 
@@ -726,14 +651,7 @@ bool bridge_is_guest_code(uint64_t address) {
     if ((address & 3) || address < b.lo || address >= b.exports_base) return false;
     pthread_mutex_lock(&b.lock);
     const CodeRange* range = range_of(address);
-    bool code = range && !range->suspended;
+    bool code = range && range->module && compiled(address);
     pthread_mutex_unlock(&b.lock);
     return code;
-}
-
-void bridge_prepare(uint64_t address) {
-    if (!b.generated || address < b.lo || address >= b.exports_base || compiled(NULL, address)) return;
-    pthread_mutex_lock(&b.lock);
-    if (!compiled(NULL, address)) compile_trace(address);
-    pthread_mutex_unlock(&b.lock);
 }

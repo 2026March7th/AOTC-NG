@@ -889,7 +889,7 @@ static GuestLibrary* load_file(const char* path, const LibraryFile* file, char* 
     free(r.resolvers);
     if (r.failed) {
         *tail = NULL;
-        bridge_remap_code(l->start, l->size, false, false);
+        bridge_invalidate(l->start, l->size);
         return NULL;
     }
 

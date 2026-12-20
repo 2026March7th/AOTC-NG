@@ -78,6 +78,8 @@
 #include <sys/eventfd.h>
 #ifdef __ANDROID__
 #include <sys/timerfd.h>
+#include <ifaddrs.h>
+#include <regex.h>
 #include <mntent.h>
 #include <sys/syscall.h>
 #endif
@@ -173,6 +175,12 @@ static void read_zone_names(void) {
 }
 
 void hle_posix_init(void) {
+#ifdef __ANDROID__
+    /* NativeBridge already runs under the application's Android UID and
+       network policy. The desktop emulator's offline default does not apply. */
+    const char* offline = getenv("AOTC_OFFLINE");
+    g_posix.online = !offline || strcmp(offline, "1");
+#endif
     uint64_t base = (uint64_t)(uintptr_t)g_posix.sF;
     g_posix.guest_stdin = base;
     g_posix.guest_stdout = base + BIONIC_FILE_SIZE;
@@ -1294,41 +1302,20 @@ static int host_access(int prot) {
     return (prot & 1 ? HOST_READ : 0) | (prot & 2 ? HOST_READ | HOST_WRITE : 0);
 }
 /* Linux applies mapping changes to whole pages, even for a short final page. */
-static void mapping_changed(CPU* c, uint64_t address, uint64_t size, bool executable, bool protect) {
+static void mapping_changed(CPU* c, uint64_t address, uint64_t size) {
     if (address < c->code_lo || address >= c->code_hi || size > c->code_hi - address) return;
-    bridge_remap_code(address, (size + 4095) & ~(uint64_t)4095, executable, protect);
+    bridge_invalidate(address, (size + 4095) & ~(uint64_t)4095);
 }
 static void g_mmap(CPU* c, void* data) {
     (void)data;
     int prot = (int)X(2), flags = (int)X(3);
     void* hint = PTR(0);
-    /* AArch64 JITs request writable anonymous pages within branch range of
-       their VM and only make them executable after emitting instructions.
-       Honour advisory hints near guest text inside the dispatch window. */
-    const uint64_t reach = UINT64_C(1) << 27;
-    bool near_text = X(0) && (X(0) < c->code_lo ? c->code_lo - X(0) <= reach :
-                               X(0) - c->code_lo < c->code_hi - c->code_lo + reach);
-    bool jit_hint = near_text && (prot & 2) && (flags & L_MAP_ANONYMOUS) &&
-                    (flags & L_MAP_PRIVATE) && X(1) && X(1) < reach;
-    if (((prot & L_PROT_EXEC) || jit_hint) && !(flags & (L_MAP_FIXED | L_MAP_FIXED_NOREPLACE))) {
-        uint64_t at = X(1) && X(1) <= SIZE_MAX - 0xffff
-                          ? bridge_window_reserve((X(1) + 0xffff) & ~(uint64_t)0xffff, 0x10000) : 0;
-        if (!at && (prot & L_PROT_EXEC)) {
-            X(0) = (uint64_t)(uintptr_t)map_failed();
-            hle_set_errno(GNU_ENOMEM);
-            return;
-        }
-        if (at) {
-            hint = (void*)(uintptr_t)at;
-            flags |= L_MAP_FIXED;
-        }
-    }
     /* the guest's code is never run as it is: its pages need reading, not executing */
     int host_prot = (prot & ~L_PROT_EXEC) | (prot & L_PROT_EXEC ? 1 : 0);
     /* mmap does not extend files. In particular MAP_PRIVATE must leave the
        backing file intact. Callers needing more space must allocate it first. */
     void* r = host_mmap(hint, X(1), host_prot, flags, (int)X(4), X(5));
-    if (r != map_failed()) mapping_changed(c, (uintptr_t)r, X(1), (prot & L_PROT_EXEC) != 0, false);
+    if (r != map_failed()) mapping_changed(c, (uintptr_t)r, X(1));
     /* a private anonymous mapping is recorded for MADV_DONTNEED (host.h), any other forgotten over its range */
     if (r != map_failed()) {
         if ((flags & L_MAP_ANONYMOUS) && !(flags & L_MAP_SHARED))
@@ -1343,7 +1330,7 @@ static void g_mprotect(CPU* c, void* data) {
     int prot = (int)X(2);
     int access = (prot & 1 || prot & L_PROT_EXEC ? HOST_READ : 0) | (prot & 2 ? HOST_READ | HOST_WRITE : 0);
     if (!plat_mem_protect(PTR(0), X(1), (unsigned)access)) {
-        mapping_changed(c, X(0), X(1), (prot & L_PROT_EXEC) != 0, true);
+        if ((prot & 2) || !(prot & L_PROT_EXEC)) mapping_changed(c, X(0), X(1));
         host_anon_protect(X(0), X(1), access);
         X(0) = 0;
     } else {
@@ -1360,7 +1347,7 @@ static void g_munmap(CPU* c, void* data) {
     X(0) = wide_int(munmap(PTR(0), X(1)));
 #endif
     if (!X(0)) {
-        mapping_changed(c, address, X(1), false, false);
+        mapping_changed(c, address, X(1));
         host_anon_unmap(address, X(1));
     }
 }
@@ -2089,6 +2076,12 @@ static void g_getnameinfo(CPU* c, void* data) {
    addresses (a game's LAN search) finds none, as on a device without Wi-Fi; one block, which freeifaddrs frees */
 static void g_getifaddrs(CPU* c, void* data) {
     (void)data;
+#ifdef __ANDROID__
+    if (g_posix.online) {
+        X(0) = (uint64_t)(int64_t)getifaddrs(PTR(0));
+        return;
+    }
+#endif
     enum { ENTRY = 56, NAME = ENTRY, ADDR = NAME + 8, MASK = ADDR + 16, SIZE = MASK + 16 };
     unsigned char* block = calloc(1, SIZE);
     if (!block || !X(0)) {
@@ -2115,6 +2108,12 @@ static void g_getifaddrs(CPU* c, void* data) {
 }
 static void g_freeifaddrs(CPU* c, void* data) {
     (void)data;
+#ifdef __ANDROID__
+    if (g_posix.online) {
+        freeifaddrs(PTR(0));
+        return;
+    }
+#endif
     free(PTR(0));
 }
 
@@ -2646,6 +2645,11 @@ const HleSymbol hle_posix[] = {
     K(sched_get_priority_max, 125), K(sched_get_priority_min, 126), K(sched_getscheduler, 120),
     K(sched_getparam, 121), K(sched_setscheduler, 119), K(sched_setparam, 118), K(getrandom, 278), P(getenv),
 #if defined(__linux__)
+#ifdef __ANDROID__
+    /* Both sides use bionic LP64. No function pointer crosses these APIs. */
+    P(regcomp), P(regexec), P(regerror), P(regfree), P(getgroups),
+    P(writev), P(readv), P(nice), P(inotify_init), P(mkfifo), P(sched_setaffinity),
+#endif
     P(if_indextoname), P(sched_getaffinity), P(getpwuid), P(getpwuid_r),
 #else
     A(getpwuid, g_getpwuid), A(getpwuid_r, g_getpwuid_r),

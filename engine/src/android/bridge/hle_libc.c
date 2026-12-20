@@ -1790,6 +1790,9 @@ const HleSymbol hle_libc[] = {
     /* bionic uses 32-bit wchar_t on both 64-bit architectures. */
     P(wcscat), P(wcsncat), P(wcscpy), P(wcsncpy), P(wcschr), P(wcsrchr), P(wcsstr),
     P(wcscmp), P(wcsncmp), P(wcsnlen), P(wmemset), P(wmemmove),
+#ifdef __ANDROID__
+    P(btowc), P(wctob), P(wctype), P(iswctype), P(iswspace), P(strlcat),
+#endif
     P(wcslen), P(wmemchr), P(wmemcmp), P(wmemcpy), P(mbrlen), P(mbrtowc), P(mbsnrtowcs), P(mbsrtowcs), P(mbtowc),
     P(wcrtomb), P(wcsnrtombs), P(towlower), PH(iswlower_l, iswlower), P(mbstowcs), P(wcstombs),
 #else

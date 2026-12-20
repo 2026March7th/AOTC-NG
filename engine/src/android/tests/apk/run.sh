@@ -20,8 +20,37 @@ cd "$tmp"
 cc=("$tc/aarch64-linux-android26-clang" -fPIC -shared -O2 "-Wl,-z,max-page-size=16384")
 "${cc[@]}" -fno-builtin "$here/activity.c" -landroid -o "$arm/libactivity.so"
 "${cc[@]}" -Wl,--pack-dyn-relocs=relr,--use-android-relr-tags,-soname,libsibling.so -x c - -o "$arm/libsibling.so" <<'C'
+#include <ctype.h>
+#include <ifaddrs.h>
+#include <netdb.h>
+#include <regex.h>
+#include <string.h>
+#include <sys/uio.h>
+#include <unistd.h>
+#include <wchar.h>
+#include <wctype.h>
 static int bias;
-__attribute__((constructor)) static void init(void) { bias = 6; }
+__attribute__((constructor)) static void init(void) {
+    regex_t pattern;
+    regmatch_t match[2];
+    if (regcomp(&pattern, "^arm([0-9]+)$", REG_EXTENDED)) return;
+    int ok = !regexec(&pattern, "arm64", 2, match, 0) && match[1].rm_so == 3 && match[1].rm_eo == 5 &&
+             regexec(&pattern, "x86", 2, match, 0) == REG_NOMATCH;
+    regfree(&pattern);
+    if (!ok || getgroups(0, NULL) < 0 || !iswspace(btowc(' ')) || wctob(L'Z') != 'Z' ||
+        !iswctype(L'A', wctype("alpha"))) return;
+    struct addrinfo hint = {.ai_flags = AI_NUMERICHOST}, *out = NULL;
+    if (getaddrinfo("192.0.2.1", NULL, &hint, &out) || !out) return;
+    freeaddrinfo(out);
+    int fd[2];
+    char buf[4] = {0};
+    struct iovec v[] = {{"a", 1}, {"ot", 2}};
+    if (pipe(fd)) return;
+    ok = writev(fd[1], v, 2) == 3 && read(fd[0], buf, 3) == 3 && !strcmp(buf, "aot");
+    close(fd[0]);
+    close(fd[1]);
+    if (ok) bias = 6;
+}
 int twice(int n) { return 2 * n + bias; }
 C
 "${cc[@]}" -Wl,-soname,libanswer.so -x c - -L"$arm" -lsibling -ljnigraphics -o "$arm/libanswer.so" <<'C'
