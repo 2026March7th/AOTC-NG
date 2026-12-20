@@ -161,11 +161,11 @@ def reader_control(frame, labels):
     if frame.size != (720, 1100) or frame.mode != "L" or RESTRICTED.search("\n".join(labels)):
         return None
 
-    def match(box, threshold, expected):
+    def match(box, threshold, *expected):
         left, top, right, bottom = box
         pixels = frame.crop((left, top - 80, right, bottom - 80)).tobytes()
         mask = bytes(p < threshold for p in pixels)
-        return hashlib.sha256(mask).hexdigest()[:24] == expected
+        return hashlib.sha256(mask).hexdigest()[:24] in expected
 
     if (match((580, 298, 628, 345), 100, "38d4e04f022ef8ab3bf88f59")
             and match((263, 692, 460, 742), 128, "2af926f397284c62d588e272")):
@@ -174,7 +174,7 @@ def reader_control(frame, labels):
             and match((263, 692, 460, 742), 128, "a7f2f3596a30426fb4ecee15")):
         return "dismiss", "取消推送通知", 237, 883
     if ({"音乐", "听书", "首页", "推荐"}.issubset(labels)
-            and match((588, 909, 666, 981), 180, "d390f66f8aab46a60c984f60")):
+            and match((588, 909, 666, 981), 180, "d390f66f8aab46a60c984f60", "ed3fa4131dc9e37df94109b8")):
         return "feature", "播放", 625, 945
     return None
 
