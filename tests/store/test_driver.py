@@ -110,6 +110,21 @@ class DriverTest(unittest.TestCase):
         self.assertFalse(yingyongbao.deny_optional_prompt(Mock(side_effect=[focus, xml, "changed"])))
         self.assertFalse(yingyongbao.deny_optional_prompt(Mock(side_effect=[focus, xml.replace("deny", "allow")])))
 
+    def test_permission_during_ui_dump_discards_old_coordinates(self):
+        row = {"package": "org.test"}
+        xml = ('<hierarchy><node package="org.test" enabled="true" clickable="true" '
+               'text="Play" bounds="[0,0][10,10]"/></hierarchy>')
+        with TemporaryDirectory() as folder, patch("time.sleep"), \
+                patch.object(drive, "sh", return_value=xml) as shell, \
+                patch.object(drive, "foreground", return_value=False), \
+                patch.object(yingyongbao, "deny_optional_prompt", side_effect=[False, True, False, False]):
+            status = yingyongbao.exercise(row, Path(folder), "org.test/.Main", ["7"])
+        self.assertTrue(row["denied_permission"])
+        self.assertEqual(status, "lost-focus")
+        self.assertEqual(row["actions"], [])
+        self.assertEqual(shell.call_count, 2)
+        self.assertTrue(all(call.args[0].startswith("uiautomator dump") for call in shell.call_args_list))
+
     def test_separate_avd(self):
         apps = [{"package": pkg} for pkg in ("a", "b", "c", "d", "e")]
         self.assertEqual([fetch_qq.shard_apps(apps, i, 2, "c") for i in range(3)],

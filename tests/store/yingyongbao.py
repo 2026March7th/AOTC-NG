@@ -113,25 +113,38 @@ def exercise(row, folder, component, pid):
     pkg = row["package"]
     dialogs = os.getenv("AOTC_QQ_DIALOGS") == "1"
     actions = row["actions"] = []
-    for step in range(5):
-        if deny_optional_prompt(sh):
-            row["denied_permission"] = True
-            time.sleep(1)
+
+    def dismiss_permission():
+        if not deny_optional_prompt(sh):
+            return False
+        row["denied_permission"] = True
+        time.sleep(1)
+        return True
+
+    for step in range(8):
+        if dismiss_permission():
             continue
         xml = sh("uiautomator dump /data/local/tmp/ui.xml >/dev/null && cat /data/local/tmp/ui.xml", seconds=8)
         choice, labels = choose(xml, pkg, not dialogs or row.get("privacy"), {a["label"] for a in actions})
         if not foreground(pkg):
+            # A permission request may arrive while uiautomator is waiting
+            # for idle. Never tap coordinates from the now stale XML.
+            if dismiss_permission():
+                continue
             return "lost-focus"
         (folder / f"screen-{step}.json").write_text(json.dumps(labels, ensure_ascii=False))
         before = shot(folder / f"screen-{step}.png")
         if not choice:
-            if step < 3 and (not labels or step == 0 or (actions and actions[-1]["role"] == "privacy")):
+            if (not labels and step < 5) or (step < 3 and
+                    (step == 0 or (actions and actions[-1]["role"] == "privacy"))):
                 time.sleep(3)
                 continue
             break
         role, label, x, y = choice
         focus = sh("dumpsys window | grep -m1 'mCurrentFocus='")
         if " " + pkg + "/" not in focus or not foreground(pkg):
+            if dismiss_permission():
+                continue
             return "overlay"
         if sh(f"input tap {x} {y}"):
             return "input-failed"
@@ -140,9 +153,7 @@ def exercise(row, folder, component, pid):
         row[role] = True
         time.sleep(3)
         if not foreground(pkg):
-            if deny_optional_prompt(sh):
-                row["denied_permission"] = True
-                time.sleep(1)
+            dismiss_permission()
             if not foreground(pkg):
                 return "left-app"
         after = shot(folder / f"after-{step}.png")
