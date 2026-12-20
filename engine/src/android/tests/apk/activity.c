@@ -13,6 +13,8 @@
 #include <string.h>
 #include <pthread.h>
 #include <poll.h>
+#include <signal.h>
+#include <sys/ucontext.h>
 #include <sys/eventfd.h>
 #include <sys/statfs.h>
 #include <sys/system_properties.h>
@@ -113,8 +115,27 @@ static int check_runtime(void) {
    No relocation names the individual cases. */
 extern int hidden_switch(unsigned index);
 extern int link_offset(void);
+extern int table_switch(unsigned index);
 __asm__(".text\n"
         ".p2align 2\n"
+        ".pushsection .rodata\n"
+        ".p2align 1\n"
+        ".Lcases: .hword 0, 2, 0, 3\n"
+        ".popsection\n"
+        ".hidden table_switch\n"
+        "table_switch:\n"
+        "adrp x9, .Lcases\n"
+        "add x9, x9, :lo12:.Lcases\n"
+        "adr x10, 1f\n"
+        "ldrh w11, [x9, x0, lsl #1]\n"
+        "add x10, x10, x11, lsl #2\n"
+        "mov w0, #41\n"
+        "br x10\n"
+        "1: mov w0, #40\n"
+        "ret\n"
+        "mov w0, #42\n"
+        "add w0, w0, #1\n"
+        "ret\n"
         ".hidden link_offset\n"
         "link_offset:\n"
         "mov x9, x30\n"
@@ -142,7 +163,31 @@ __asm__(".text\n"
         "mov w0, #42\n"
         "2: ret\n");
 
+/* A guest fetch from a non-executable data page must reach its signal
+   handler, without starting a compiler or executing host bytes. */
+static volatile sig_atomic_t caught_fetch;
+static void fetch_fault(int signo, siginfo_t* info, void* context) {
+    ucontext_t* uc = context;
+    caught_fetch = signo == SIGSEGV && info->si_code == SEGV_ACCERR &&
+                   (uintptr_t)info->si_addr == uc->uc_mcontext.pc;
+    uc->uc_mcontext.pc = uc->uc_mcontext.regs[30];
+}
+
+static int check_fetch_fault(void) {
+    struct sigaction action = {.sa_sigaction = fetch_fault, .sa_flags = SA_SIGINFO}, saved;
+    if (sigaction(SIGSEGV, &action, &saved)) return 0;
+    void* page = mmap(NULL, 4096, PROT_READ, MAP_ANONYMOUS | MAP_PRIVATE, -1, 0);
+    caught_fetch = 0;
+    if (page != MAP_FAILED) {
+        ((void (*)(void))page)();
+        munmap(page, 4096);
+    }
+    return !sigaction(SIGSEGV, &saved, NULL) && caught_fetch;
+}
+
 static int check_io(ANativeActivity* activity) {
+    if (!check_fetch_fault()) return 0;
+    if (table_switch(0) != 40 || table_switch(1) != 43 || table_switch(3) != 42) return 0;
     if (link_offset() != 42) return 0;
     if (hidden_switch(0) != 39 || hidden_switch(1) != 40 || hidden_switch(3) != 42) return 0;
     if (!check_timer_syscalls()) return 0;

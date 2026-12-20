@@ -20,6 +20,12 @@
 #include <string.h>
 #include <stdarg.h>
 #include <stdatomic.h>
+#ifdef __ANDROID__
+#include <errno.h>
+#include <signal.h>
+#include <sys/mman.h>
+#include <unistd.h>
+#endif
 #if defined(__has_feature)
 #if __has_feature(address_sanitizer)
 #include <sanitizer/lsan_interface.h>
@@ -222,6 +228,23 @@ static void miss(CPU* c, u64 pc) {
             return;
         }
     }
+#ifdef __ANDROID__
+    /* An instruction fetch outside the guest code window faults on ARM.
+       Let an installed guest handler inspect the original PC and si_addr.
+       A missing translation inside the window remains a bridge error. */
+    if (pc < b.lo || pc >= b.hi) {
+        c->pc = pc;
+        int saved = errno;
+        size_t page = (size_t)getpagesize();
+        unsigned char resident;
+        int unmapped = mincore((void*)(uintptr_t)(pc & ~(uint64_t)(page - 1)), page, &resident) < 0 &&
+                       errno == ENOMEM;
+        errno = saved;
+        if (pc & 3) {
+            if (signals_fault(c, SIGBUS, BUS_ADRALN, pc)) return;
+        } else if (signals_fault(c, SIGSEGV, unmapped ? SEGV_MAPERR : SEGV_ACCERR, pc)) return;
+    }
+#endif
     atomic_fetch_add_explicit(&b.misses, 1, memory_order_relaxed);
     const char *name, *symbol;
     uint64_t base, at;

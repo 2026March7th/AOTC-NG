@@ -23,6 +23,22 @@ static void link_relative_target(SnxCodegen* cg, SnxU64 pc, SnxU32 branch, Addre
     if (!(target & 3) && snx_codegen_module(cg, target)) set_add(extra, target);
 }
 
+/* Some optimized switches mask an index in another block or callee.
+   When there is no proven bound, keep a bounded set of additional case
+   labels. This cannot change the value loaded or select a branch. */
+static void indirect_entries(SnxCodegen* cg, SnxU64 pc, SnxU32 word, AddressSet* extra) {
+    if (!is_br(word)) return;
+    link_relative_target(cg, pc, word, extra);
+    JumpTable table;
+    if (!jump_table_shape(cg, pc, word, &table) || table.width > 2 ||
+        table.scale != 2 || table_bound(cg, table.load, table.index_reg)) return;
+    for (unsigned i = 0; i < 64; ++i) {
+        SnxU64 target;
+        if (!entry_target(cg, &table, i, &target)) break;
+        if (!(target & 3) && snx_codegen_module(cg, target)) set_add(extra, target);
+    }
+}
+
 static void android_static_blocks(SnxCodegen* cg, const size_t* explored, AddressSet* extra) {
     for (size_t i = 0; i < cg->module_count; ++i) {
         const SnxCodeImage* m = &cg->modules[i];
@@ -31,7 +47,7 @@ static void android_static_blocks(SnxCodegen* cg, const size_t* explored, Addres
         while (pc < end) {
             SnxU32 word;
             word = snx_code_image_word(m, (size_t)(pc - m->base));
-            if (is_br(word)) link_relative_target(cg, pc, word, extra);
+            indirect_entries(cg, pc, word, extra);
             if (explored_has(cg, explored, pc) || !word) {
                 pc += 4;
                 continue;
@@ -40,7 +56,7 @@ static void android_static_blocks(SnxCodegen* cg, const size_t* explored, Addres
                are common alignment padding. Don't span another function. */
             SnxU64 first = pc;
             do {
-                if (pc != first && is_br(word)) link_relative_target(cg, pc, word, extra);
+                if (pc != first) indirect_entries(cg, pc, word, extra);
                 SnxA64Insn insn;
                 SnxA64Flow flow = decode(cg, word, &insn);
                 SnxU64 target = 0;
