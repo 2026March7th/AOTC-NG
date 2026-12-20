@@ -10,7 +10,7 @@ emulator -list-avds
 emulator -avd aotc -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -cores 2 -memory 3584 >emulator.log 2>&1 </dev/null &
 pid=$!
 trap 'tail -40 emulator.log; timeout 8 adb logcat -d -t 100 | tail -35' ERR
-for i in {1..100}; do
+for _ in {1..100}; do
   kill -0 "$pid" || { tail -40 emulator.log; exit 1; }
   if timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
   sleep 2
@@ -49,7 +49,7 @@ benchmark() {
   local since
   since="$(adb shell "date '+%m-%d %H:%M:%S.%3N'" | tr -d '\r')"
   adb shell am start -n org.aotc.timing/.Main
-  for i in {1..25}; do
+  for _ in {1..25}; do
     sleep 1
     adb logcat -t "$since" -v raw -s AotcTiming:I > "evidence/timing-$1.txt"
     if grep -q '^11 ' "evidence/timing-$1.txt"; then break; fi
@@ -79,6 +79,9 @@ for _ in {1..45}; do
 done
 sleep 6
 adb shell input keyevent 82
+adb shell wm size 720x1280
+adb shell wm density 280
+adb shell wm size
 adb logcat -d >evidence/restart.log
 grep -iE 'nativebridge|native.bridge|aotc|ndk_translation|CANNOT LINK' evidence/restart.log | tail -20 || true
 benchmark aotc arm64-v8a

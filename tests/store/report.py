@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 from statistics import median
 
-FIELDS = ("mode", "package", "version", "status", "abi", "loaded", "mapped", "cold_ms",
+FIELDS = ("mode", "package", "version", "status", "abi", "loaded", "mapped", "cold_ms", "display_ms",
           "opened", "target", "tapped", "same_process", "idle_delta", "tap_delta", "restart_ms")
 STABLE = {"observed", "unchanged"}
 
@@ -55,7 +55,7 @@ def summarize(records):
         rows = [r for (m, _), r in records.items() if m == mode]
         confirmed = [r for r in rows if r["status"] in STABLE and r.get("cold_ms") and r.get("same_process")]
         print(mode, len(rows), dict(Counter(r["status"] for r in rows)))
-        for key in ("abi", "cold_ms", "opened", "tapped", "loaded"):
+        for key in ("abi", "cold_ms", "display_ms", "opened", "tapped", "loaded"):
             print(key, sum(bool(r.get(key)) for r in rows), end="  ")
         print("\nforeground with launch time", len(confirmed),
               "changed", sum(r["status"] == "observed" for r in confirmed))

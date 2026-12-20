@@ -13,7 +13,7 @@ ABI = "x86_64" if MODE == "native" else "arm64-v8a"
 OUT = Path("evidence") / MODE
 OUT.mkdir(parents=True, exist_ok=True)
 SAFE = re.compile(r"setting|options|preference|about|how to|tutorial|skip|close|dismiss|"
-                  r"not now|next|got it|start|new game|easy|level 1|play|practice|search|"
+                  r"not now|next|got it|start|new game|easy|play|practice|search|"
                   r"menu|more options|library|playlist|help|privacy policy|隐私政策|设置|跳过|稍后|"
                   r"navigation drawer|open navigation drawer|open menu|more|info|statistics|"
                   r"history|favorites|albums|artists|songs|tracks|folders|new puzzle|"
@@ -64,10 +64,11 @@ def target(pkg, folder):
         if not label or len(label) > 65 or len(bounds) != 4:
             continue
         x, y, xx, yy = map(int, bounds)
-        if 0 <= x < xx <= 1280 and 0 <= y < yy <= 1280:
+        if 0 <= x < xx <= 1920 and 0 <= y < yy <= 1920:
             nodes.append((label, (x+xx)//2, (y+yy)//2))
     (folder / "labels.json").write_text(json.dumps(nodes, ensure_ascii=False))
-    return next((n for n in nodes if SAFE.fullmatch(n[0])), None)
+    choices = [n for n in nodes if SAFE.fullmatch(n[0])]
+    return min(choices, key=lambda n: n[0].lower() not in {"play", "new game", "start"}, default=None)
 
 
 def foreground(pkg):
@@ -110,10 +111,12 @@ def exercise(row, folder):
     row["opened"] = True
     pid = sh("pidof " + pkg).split()
     row["pids"] = [p for p in pid if p.isdigit()]
-    if (not row["cold_ms"] and pid and pid[0].isdigit() and MODE == "aotc"
-            and pkg in ("com.xs.fm", "tv.danmaku.bili", "com.sidhant.binarypuzzle")):
-        (folder / "stack.txt").write_text(sh("debuggerd -b " + pid[0], seconds=14))
-        time.sleep(8)
+    if not row["cold_ms"]:
+        # Android 11's am start -W may stop waiting at ten seconds. Preserve
+        # that timeout, then give the app another chance to draw before input.
+        time.sleep(12)
+        if not foreground(pkg):
+            return "lost-focus"
     if pid and pid[0].isdigit():
         maps = sh("grep -E '(/lib/(arm64|x86_64)/|/lib[a-zA-Z0-9_.-]+.so|/recompiled.so)' /proc/" +
                   pid[0] + "/maps | awk '{print $6}' | sort -u | head -240")
@@ -189,8 +192,12 @@ def run(pkg, version, paired):
         pids.update(re.findall(r"pid: (\d+), tid: .*?>>> " + name, log))
         owned = "\n".join(line for line in log.splitlines()
                           if (m := re.match(r"\S+\s+\S+\s+(\d+)\s+", line)) and m[1] in pids)
+        displayed = re.search(r"Displayed (?:\w+ )?" + re.escape(pkg) +
+                              r"/[^ ]+.*?\+(?:(\d+)s)?(\d+)ms", log)
+        if displayed:
+            row["display_ms"] = int(displayed[1] or 0) * 1000 + int(displayed[2])
         matches = [line[:600] for line in log.splitlines() if re.search(
-            r"aotc-(diag|jni|fatal|debug|guest)|Fatal signal|F DEBUG|ANR in |AndroidRuntime|UnsatisfiedLinkError|"
+            r"Displayed |aotc-(diag|jni|fatal|debug|guest)|Fatal signal|F DEBUG|ANR in |AndroidRuntime|UnsatisfiedLinkError|"
             r"linker :|cannot locate symbol|dlopen failed|NativeBridge", line)]
         (folder / "events.txt").write_text("\n".join(matches[:300]+matches[300:][-100:]))
         row["loaded"] = "[LOAD] OK " in owned or any(
