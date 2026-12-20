@@ -123,12 +123,29 @@ def exercise(row, folder):
     idle = shot(folder / "idle.png")
     time.sleep(0.6)
     before = shot(folder / "before.png")
+    if pkg == "tv.danmaku.bili" and choice is None:
+        # Guest-mode prompt in the pinned English build. Its policy hyperlink
+        # has no separate accessibility node. Verify the colors and never tap
+        # the pink confirmation button. Screenshot uses physical coordinates.
+        with Image.open(folder / "before.png") as screen:
+            if screen.size == (1080, 1920):
+                red, green, blue = screen.getpixel((410, 1020))[:3]
+                link = screen.getpixel((531, 900))
+                if red > 225 and green < 150 and blue < 190 and link[2] > link[0] + 35:
+                    choice = ("Guest Mode Privacy Policy", 426, 601)
+        if choice is None:
+            return "prompt-unrecognized"
     if choice is None:
         # A canvas may not expose any accessible children. Avoid the bottom
         # strip used for consent and destructive confirmation buttons.
-        choice = ("canvas", before.width // 2, 80 + before.height // 3)
-    row["tap"] = choice
-    response = sh("input tap %d %d" % tuple(choice[1:]), seconds=9)
+        choice = ("canvas", 360, 430) if before.width < before.height else ("canvas", 640, 240)
+    if pkg == "io.github.pastthepixels.freepaint" and choice[0] == "canvas":
+        # A tap creates an empty path in this version. Draw an actual stroke.
+        row["tap"] = ("draw", 220, 440, 490, 710)
+        response = sh("input swipe 220 440 490 710 360", seconds=9)
+    else:
+        row["tap"] = choice
+        response = sh("input tap %d %d" % tuple(choice[1:]), seconds=9)
     if response:
         row["error"] = response[:150]
         return "input"
