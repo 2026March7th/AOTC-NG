@@ -52,10 +52,13 @@ class DriverTest(unittest.TestCase):
         self.assertNotIn("I other", events)
 
     def test_profile_layout_and_privacy(self):
-        data = drive.PROFILE.pack(2, 42, 7, 3, 1, 2, 1, 1000000, 500000, 3000000, 3000,
+        data = drive.PROFILE_V2.pack(2, 42, 7, 3, 1, 2, 1, 1000000, 500000, 3000000, 3000,
                                   2, 0x987650, 12, 2048, 0x987640, 0x1018, 0x1000, 0, 16, b"libok.so",
                                   *([0] * 7), 0x1030, *([b""] * 7), b"getpid")
         self.assertEqual(len(data), 704)
+        v3 = b"\x03" + data[1:] + (0x1024).to_bytes(8, "little")
+        self.assertEqual(drive.decode_profile(v3, 42)["fault"]["source_pc"], 0x1024)
+        self.assertIsNone(drive.decode_profile(v3[:-8], 42))
         self.assertIsNone(drive.decode_profile(data, 43))
         self.assertIsNone(drive.decode_profile(data[:-1], 42))
         p = drive.decode_profile(data, 42)
@@ -63,6 +66,10 @@ class DriverTest(unittest.TestCase):
         row = dict(profiles={"42": p})
         report.profile_metrics(row)
         self.assertEqual(row["fault_blocks"], "aot/libok.so+0x18")
+        self.assertNotIn("fault_instructions", row)
+        exact = dict(profiles={"42": drive.decode_profile(v3, 42)})
+        report.profile_metrics(exact)
+        self.assertEqual(exact["fault_instructions"], "aot/libok.so+0x24")
         self.assertEqual((row["aot_dispatches"], row["jit_dispatches"]), (7, 3))
         self.assertEqual((row["static_load_ms"], row["compile_wait_ms"]), (0.5, 0.003))
         p["fault"]["library"] = "/data/user/0/sample/libok.so"
