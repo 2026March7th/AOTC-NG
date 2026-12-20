@@ -1,5 +1,25 @@
 # 商店应用测试 · Store app tests
 
+## 固定样本与诊断
+
+选择 `daily120` 会在 Android 16 QPR2 和 17 上各测试同一组 120 个安装包。`daily120.tsv` 固定包名、版本、ABI、签名和摘要。`baseline_api` 仅用于复核早期每款单系统的结果。公开工作流使用断网容器，不能据此证明联网播放、登录或服务响应。每轮实验单独标明网络条件。
+
+解压每组产物并保留 `store-*/` 目录。使用实际装载的 `libaotc.so` 的 SHA-256 生成汇总。版本、下载摘要和挂载摘要必须匹配。缺失行留在表内并使命令报错，不能用其他样本替代。
+
+```sh
+python3 tests/store/daily_matrix.py evidence "$BRIDGE_SHA256" matrix.tsv
+python3 tests/store/fault_cluster.py evidence faults.tsv
+python3 tests/store/daily_matrix.py baseline 277bba41be4d217fb2579db95fdb9f4cd233d6053bfbed00f4f7245e2379e875 baseline.tsv --baseline
+```
+
+- `profile` 默认关闭。驱动通过 `AOTC_PROFILE=1` 在测试应用私有目录放置开关，只读取 PID、格式版本与长度相符的记录。进程未留下记录时，执行证据为未知。完整匹配日志、ANR 线程栈和故障地址仅用于本地排查，公开表保留包名和相对偏移。
+- 如需定位原始指令，在干净的测试容器内设置 `AOTC_PROFILE=1 AOTC_TRACE_LIBRARY=libexample.so`。驱动创建 `code_cache/.aotc-profile/trace-libexample.so` 目录。仅在重新编译选定库时生成有上限的指令映射。缓存命中或映射缺失时，不用最近入口推测故障指令。
+- `fault_blocks` 记录最近的已登记入口。`fault_instructions` 仅记录宿主指令区间对应的 ARM64 来源。`jit_percent` 的分母仅含分派表计数，不含直连调用。`jit_fills` 为成功补编次数。编译、加载和锁等待时间按进程累计，不等同于冷启动延迟。
+- `prepare` 只在新建的测试环境中按观察到的加载顺序预编译哔哩哔哩和番茄畅听，单列准备耗时和启动时缓存命中。其他应用保留 `no-recipe`。测试与性能对照要分别报告预编译、缓存和诊断开关。
+- `recovered` 要求进入前台、进入后台、原进程恢复且未观测到崩溃和 ANR。`feature_changed` 仅代表点击后的页面变化。协议、弹窗和页面切换不能代替播放、保存或重开文档等核心功能断言。
+
+[审查记录与故障证据](../../docs/review/README.md)
+
 在 GitHub Actions 手动运行 [Isolated store APK comparison](../../.github/workflows/compatibility.yml)。默认测试 Android 11，分 16 组。选择 `yingyongbao` 可在 Android 16 QPR2 和 17 上分组测试。下载在宿主完成，应用运行在断网的 Docker 容器内。需要 Linux、KVM 和兼容的 Android SDK。该工作流不会在提交时自动运行。
 
 Run the workflow manually on GitHub Actions. Each shard starts its own Google APIs x86-64 AVD inside a Docker container with networking disabled. Package downloads run on the host. Use only disposable runners with KVM. Do not point the driver at a personal device.

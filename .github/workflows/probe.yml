@@ -1,90 +1,19 @@
-name: Rebuild and test Android ARM64 bridge
+name: ARM64 AOT and fallback store regression
 on:
   push:
     branches: [verify/arm64-apk]
 permissions:
   contents: read
+  actions: read
 jobs:
-  android:
+  apps:
     if: github.repository == '2026March7th/AOTC-NG'
     runs-on: ubuntu-24.04
-    timeout-minutes: 36
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - name: Prepare pinned sources and check scripts
-        run: |
-          set -euxo pipefail
-          python3 scripts/verify_logic.py
-          clang -std=c11 -Wall -Wextra -Werror tests/static_entries.c -o "$RUNNER_TEMP/static-entries"
-          "$RUNNER_TEMP/static-entries"
-          clang -std=c11 -Wall -Wextra -Werror tests/source_map.c -o "$RUNNER_TEMP/source-map"
-          "$RUNNER_TEMP/source-map"
-          python3 scripts/test_review.py
-          bash tests/device-fixture.sh
-          git init -q ScarletNX
-          git -C ScarletNX fetch -q --depth=1 https://github.com/scarletnx/ScarletNX.git 0f247545850ba123ba0e30045d08fa2c74bbc99e
-          git -C ScarletNX checkout -q FETCH_HEAD
-          for f in scripts/*.sh engine/src/android/tests/apk/*.sh; do bash -n "$f"; done
-          echo "AOTC_WORK=$PWD" >> "$GITHUB_ENV"
-          echo "NDK=$ANDROID_HOME/ndk/26.3.11579264" >> "$GITHUB_ENV"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;26.3.11579264' >sdk.log 2>&1 || { tail -c 900 sdk.log; exit 1; }
-      - name: Build graphics inputs and all engine objects
-        run: |
-          set -eu
-          python3 tests/jni_table.py "$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/jni.h"
-          clang --version
-          cmake --version
-          bash scripts/prepare_gfx.sh
-          if ! bash scripts/build.sh; then
-            tail -90 scripts/build.log
-            for err in official/nb/full_objs/*.o.err official/nb/out/*.o.err; do
-              if [ -s "$err" ]; then echo "$err"; head -10 "$err"; fi
-            done
-            exit 1
-          fi
-          grep 'warning:' scripts/build.log || true
-          tail -36 scripts/build.log
-          bash scripts/package.sh
-          cd out
-          sha256sum libaotc.so aotc-prepare | tee SHA256SUMS
-          readelf -d libaotc.so | grep NEEDED
-          nm -D --defined-only libaotc.so > exports.txt
-          grep -E ' NativeBridgeItf$' exports.txt
-          grep -E ' aotc_translation_stats$' exports.txt
-          grep -E ' aotc_fallback_count$' exports.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: aotc-x86_64
-          path: |
-            out/libaotc.so
-            out/aotc-prepare
-            out/SHA256SUMS
-          if-no-files-found: error
-      - name: Analyze all maintained C translation units
-        run: |
-          bash scripts/analyze.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: staged-prebuilt
-          path: out/prebuilt.zip
-          retention-days: 1
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: audit
-          path: audit/**/*.txt
-          retention-days: 4
-  probe:
-    needs: android
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 65
     strategy:
       fail-fast: false
       matrix:
-        api: ['30', '36.1', '37.0']
+        shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -92,65 +21,83 @@ jobs:
       - uses: actions/download-artifact@v5
         with:
           name: aotc-x86_64
-          path: out
-      - name: Select the pinned NDK
-        run: echo "NDK=$ANDROID_HOME/ndk/26.3.11579264" >> "$GITHUB_ENV"
-      - name: Exercise APK, JNI and NativeActivity on Android x86_64
+          run-id: 50653959216
+          github-token: ${{ github.token }}
+          path: smoke
+      - name: Prepare system bridge probe
+        run: |
+          mkdir -p smoke/evidence
+          cp tests/store/{*.py,*.sh,*.tsv} smoke/
+          cd smoke
+          sha256sum -c SHA256SUMS
+          export AOTC_DAILY=1 AOTC_PACKAGES="tv.danmaku.bili com.xs.fm com.jdd.motorfans com.baidu.tieba com.qiyi.video"
+          n=${{ matrix.shard }}
+          SHARD=$((n/2)) TOTAL=2 python3 -u fetch_qq.py | tee evidence/fetch.log
+          cp selection.tsv evidence/
+          du -sh arm64-v8a
+      - name: Create a clean x86-64 AVD
         run: |
           set -eu
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
-          target=android-${{ matrix.api }}
-          image="system-images;$target;google_apis;x86_64"
-          (cd out && sha256sum -c SHA256SUMS)
-          sdkmanager --install "ndk;26.3.11579264" "platforms;android-34" "build-tools;34.0.0" "emulator" "$image" >sdk.log 2>&1 || { tail -c 1200 sdk.log; exit 1; }
-          sudo setfacl -m "u:$USER:rw" /dev/kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sdkmanager --list --channel=3 > packages.txt 2>sdkerr.log
+          awk '$1 ~ /system-images;android-(3[67]|Cinn).*;x86_64$/ {print $1}' packages.txt | tee smoke/evidence/available.txt
+          api=${{ matrix.shard }}
+          if [ "$((api%2))" = 0 ]; then image='system-images;android-36.1;google_apis;x86_64'; else image='system-images;android-37.0;google_apis;x86_64'; fi
+          echo "Image: $image"
+          test -n "$image"
+          target=$(echo "$image" | cut -d';' -f2)
+          sdkmanager --install "emulator" "$image" >sdk.log 2>&1 || { tail -c 1200 sdk.log; exit 1; }
+          tail -c 900 sdk.log; echo
+          find "$ANDROID_HOME/system-images" -name system.img || true
+          sdkmanager --list_installed | grep -E 'emulator|system-images'
           export ANDROID_AVD_HOME="$PWD/smoke/avd"
-          mkdir -p "$ANDROID_AVD_HOME" smoke/engine/src/android
-          echo no | avdmanager create avd -f -n aotc -k "$image" -d pixel_2 -p "$ANDROID_AVD_HOME/aotc.avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -f -n aotc -k "$image" -d pixel_2 -p "$ANDROID_AVD_HOME/aotc.avd" || {
+            imagefile=$(find "$ANDROID_HOME/system-images" -path "*/$target/google_apis/x86_64/system.img" -print -quit)
+            test -s "$imagefile"
+            mkdir -p "$ANDROID_AVD_HOME/aotc.avd"
+            printf 'AvdId=aotc\nabi.type=x86_64\nhw.cpu.arch=x86_64\nhw.lcd.width=1080\nhw.lcd.height=1920\nhw.lcd.density=420\nhw.gpu.enabled=yes\nimage.sysdir.1=system-images/%s/google_apis/x86_64/\ntag.id=google_apis\ndisk.dataPartition.size=6G\n' "$target" > "$ANDROID_AVD_HOME/aotc.avd/config.ini"
+          }
           printf 'avd.ini.encoding=UTF-8\npath=%s/aotc.avd\ntarget=%s\n' "$ANDROID_AVD_HOME" "$target" > "$ANDROID_AVD_HOME/aotc.ini"
           sed -i '/^disk.dataPartition.size/d' "$ANDROID_AVD_HOME/aotc.avd/config.ini"
           echo 'disk.dataPartition.size=6144M' >> "$ANDROID_AVD_HOME/aotc.avd/config.ini"
-          cp -r engine/src/android/{tests,bridge,nativebridge} smoke/engine/src/android/
-          cp -r out tests/store/{probe,start-avd}.sh smoke/
+          df -h .
           cat >Dockerfile <<'DOCKER'
           ARG BASE
           FROM ${BASE}
-          RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 zip unzip libpulse0 libnss3 libgl1 libx11-6 libxcb1 libxcomposite1 libxkbcommon0 libxdamage1 libxfixes3 libxrandr2 libasound2t64 libdbus-1-3 libfontconfig1 libxext6 libxrender1 libxshmfence1 libxkbcommon-x11-0 libx11-xcb1 libxtst6 libxi6 libsm6 libusb-1.0-0 libvulkan1
+          RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends iptables util-linux python3 python3-pil libpulse0 libnss3 libgl1 libx11-6 libxcb1 libxcomposite1 libxkbcommon0 libxdamage1 libxfixes3 libxrandr2 libasound2t64 libdbus-1-3 libfontconfig1 libxext6 libxrender1 libxshmfence1 libxkbcommon-x11-0 libx11-xcb1 libxtst6 libxi6 libsm6 libusb-1.0-0 libvulkan1
           DOCKER
           mkdir -p empty-context
           for base in ubuntu:24.04 mirror.gcr.io/library/ubuntu:24.04 public.ecr.aws/ubuntu/ubuntu:24.04; do
             timeout 190 docker build --build-arg "BASE=$base" -t bridge-ci empty-context -f Dockerfile && break
           done
           docker image inspect bridge-ci >/dev/null
-          docker run --rm --network none --device=/dev/kvm --shm-size=1g \
-            -v "$ANDROID_HOME:$ANDROID_HOME:ro" -e ANDROID_HOME -e NDK \
-            -v "$JAVA_HOME:$JAVA_HOME:ro" -e JAVA_HOME \
-            -v "$PWD/smoke:$PWD/smoke" -w "$PWD/smoke" -e ANDROID_AVD_HOME \
-            bridge-ci bash probe.sh
-
-  package:
-    needs: probe
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/download-artifact@v5
-        with:
-          name: staged-prebuilt
-          path: out
-      - uses: actions/download-artifact@v5
-        with:
-          name: aotc-x86_64
-          path: tested
-      - name: Verify the entire package against the tested binaries
+      - name: Exercise in an isolated AVD with public web access
         run: |
+          docker network create avd-web
+          cat > smoke/web.sh <<'WEB'
+          # Apply rules inside the ephemeral container before starting the emulator.
           set -eu
-          unzip -q out/prebuilt.zip -d reviewed
-          (cd reviewed && sha256sum -c SHA256SUMS)
-          (cd tested && sha256sum -c SHA256SUMS)
-          cmp tested/libaotc.so reviewed/libaotc.so
-          cmp tested/aotc-prepare reviewed/bin/aotc-prepare
+          iptables -P OUTPUT DROP
+          iptables -A OUTPUT -o lo -j ACCEPT
+          for net in 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16 224.0.0.0/4; do
+            iptables -A OUTPUT -d "$net" -j REJECT
+          done
+          iptables -A OUTPUT -p udp --dport 53 -j ACCEPT
+          iptables -A OUTPUT -p tcp -m multiport --dports 53,80,443 -j ACCEPT
+          exec setpriv --no-new-privs --bounding-set=-net_admin,-net_raw bash -c 'python3 test_driver.py && bash run.sh'
+          WEB
+          sed -i '/^python3 -u drive.py aotc/i adb shell dumpsys connectivity | grep -i VALIDATED | head -c 900 >evidence/network.txt || true' smoke/run.sh
+          docker run --rm --network avd-web --cap-add NET_ADMIN -e AOTC_QQ=1 -e AOTC_QQ_DIALOGS=1 -e AOTC_ONLY=1 -e AOTC_PROFILE=1 -e AOTC_STAGE_ELF=1 -e AOTC_PREPARE=1 --device=/dev/kvm --shm-size=1g \
+            -v "$ANDROID_HOME:$ANDROID_HOME:ro" -e ANDROID_HOME \
+            -v "$PWD/smoke:$PWD/smoke" -w "$PWD/smoke" -e ANDROID_AVD_HOME="$PWD/smoke/avd" \
+            bridge-ci bash web.sh
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: full-prebuilt
-          path: out/prebuilt.zip
-          if-no-files-found: error
+          name: store-${{ matrix.shard }}
+          path: smoke/evidence/
+          if-no-files-found: warn
+          retention-days: 2
+
+

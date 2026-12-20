@@ -1,6 +1,6 @@
 # AOTC-NG
 
-[中文](README.md) · English
+[中文](README.md) · English · [Source review and crash evidence](docs/review/README.en.md)
 
 AOTC-NG is an experimental Android NativeBridge for x86-64. ScarletNX compiles ARM64 ELF executable segments to x86-64 objects before each library’s constructors run. By default compilation happens on first library load. A separate `aotc-prepare` process can build those objects ahead of time for a load-only runtime. ART handles Java and Kotlin.
 

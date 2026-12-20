@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One deterministic CPU workload built from the same C file for two ABIs.
+# Deterministic CPU workloads built from identical sources for both ABIs.
 # This companion probe is excluded from the store application count.
 set -euo pipefail
 tc="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
@@ -15,11 +15,16 @@ import android.app.Activity;
 import android.os.Bundle;
 import android.os.Debug;
 import android.util.Log;
-public final class Main extends Activity {
+public final class Main extends Activity implements Runnable {
+    static native long work(int kind, int seed, byte[] payload);
     static native int render(int seed);
     public void onCreate(Bundle state) {
         super.onCreate(state);
         System.loadLibrary("render");
+        if (getIntent().getBooleanExtra("suite", false)) {
+            new Thread(this, "bench").start();
+            return;
+        }
         for (int i=0; i<12; ++i) {
             long cpuStart = Debug.threadCpuTimeNanos();
             long start = System.nanoTime();
@@ -29,6 +34,25 @@ public final class Main extends Activity {
             Log.i("AotcCpu", i + " " + result + " " + cpuDuration);
             Log.i("AotcTiming", i + " " + result + " " + duration);
         }
+        finish();
+    }
+
+    public void run() {
+        String[] cases = {"integer", "fp64", "vector128", "memory", "zlib", "mulaw", "threads", "jni"};
+        for (int i = 0; i < 12; ++i) {
+            byte[] payload = new byte[32+i];
+            for (int k = 0; k < cases.length; ++k) {
+                int which = (k+i) % cases.length;
+                long cpuStart = Debug.threadCpuTimeNanos();
+                long start = System.nanoTime();
+                long result = work(which, i, payload);
+                long ns = System.nanoTime() - start;
+                long cpu = Debug.threadCpuTimeNanos() - cpuStart;
+                if (result < 0) throw new AssertionError(cases[which]);
+                Log.i("AotcSuite", cases[which]+" "+i+" "+result+" "+ns+" "+cpu);
+            }
+        }
+        Log.i("AotcSuite", "complete");
         finish();
     }
 }
@@ -70,7 +94,10 @@ for abi in arm64-v8a x86_64; do
     arch=x86_64
     if [[ $abi = arm64-v8a ]]; then arch=aarch64; fi
     mkdir -p "lib/$abi"
-    "$tc/$arch-linux-android26-clang" -O2 -fno-vectorize -fno-slp-vectorize -fPIC -shared render.c -o "lib/$abi/librender.so"
+    sources=(render.c)
+    if [[ ${AOTC_EXTENDED:-0} == 1 ]]; then sources+=("$out/workloads.c" -lz); fi
+    "$tc/$arch-linux-android26-clang" -O2 -ffp-contract=off -fno-builtin-memcpy \
+      -fno-vectorize -fno-slp-vectorize -fPIC -shared "${sources[@]}" -o "lib/$abi/librender.so"
     "$bt/aapt" package -M AndroidManifest.xml -I "$jar" -F "$abi.apk"
     zip -q -0 "$abi.apk" classes.dex "lib/$abi/librender.so"
     "$bt/zipalign" -p 4 "$abi.apk" "$abi.aligned.apk"

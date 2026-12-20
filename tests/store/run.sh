@@ -41,6 +41,18 @@ benchmark() {
   adb logcat -t "$since" -v raw -s AotcCpu:I > "evidence/cpu-$1.txt"
   adb logcat -t "$since" -b crash > "evidence/crash-$1.txt"
   adb logcat -t "$since" -s aotc-diag aotc-fatal AndroidRuntime > "evidence/bench-$1.log"
+  if [[ ${AOTC_EXTENDED:-0} == 1 ]]; then
+    adb shell am force-stop org.aotc.timing
+    adb logcat -c
+    adb shell am start -W --user 0 -n org.aotc.timing/.Main --ez suite true
+    for _ in {1..35}; do
+      sleep 1
+      adb logcat -d -v raw -s AotcSuite:I > "evidence/suite-$1.txt"
+      if grep -qx complete "evidence/suite-$1.txt"; then break; fi
+    done
+    adb logcat -d -b crash > "evidence/suite-crash-$1.log"
+    adb logcat -d -s aotc-diag aotc-fatal AndroidRuntime > "evidence/suite-$1.log"
+  fi
   timeout 20 adb uninstall org.aotc.timing
 }
 benchmark native x86_64

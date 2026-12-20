@@ -14,6 +14,7 @@ import drive
 import prepare
 import fetch_qq
 import daily_matrix
+import fault_cluster
 import yingyongbao
 import report
 
@@ -129,6 +130,21 @@ class DriverTest(unittest.TestCase):
         row = dict(profiles={})
         report.profile_metrics(row)
         self.assertNotIn("jit_dispatches", row)
+
+    def test_fault_grouping(self):
+        lines = [
+            "date time 31 34 I aotc-diag: [LOAD] OK /app/libok.so",
+            "date time 31 35 I aotc-diag: [LOAD] OK /app/libother.so",
+            "date time 51 51 F DEBUG : pid: 31, ppid: 10, tid: 34, name: worker  >>> a.b:task <<<",
+            "date time 52 52 F DEBUG : pid: 35, tid: 40, name: worker  >>> a.bc <<<",
+            "date time 52 52 F DEBUG : signal 11 (SIGSEGV), fault addr 0xc (read)",
+            "date time 51 51 F DEBUG : signal 11 (SIGSEGV), fault addr 0x0000000c (read)",
+            "date time 52 52 F DEBUG : #00 pc 0010 /lib/abc.so",
+            "date time 51 51 F DEBUG : #00 pc 0010 /memfd:snx-jit-code (deleted)",
+        ]
+        self.assertEqual(list(fault_cluster.faults(lines, "a.b")), [("a.b:task", "libok.so", "snx")])
+        lines[5] = lines[5].replace("(read)", "(write)")
+        self.assertFalse(list(fault_cluster.faults(lines, "a.b")))
 
     def test_digest_and_denominator(self):
         with TemporaryDirectory() as base:

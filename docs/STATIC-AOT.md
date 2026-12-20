@@ -1,6 +1,6 @@
 # ARM64 静态翻译与补编实测
 
-中文 · [English](STATIC-AOT.en.md) · [构建与预编译](BUILD.md) · [实现](HOW-TO-EDIT.md)
+中文 · [English](STATIC-AOT.en.md) · [构建与预编译](BUILD.md) · [实现](HOW-TO-EDIT.md) · [审查与指令定位](review/README.md)
 
 **实验版本，建议在可重置的模拟器中测试。** 测试对象是 x86-64 模拟器上的 ARM64 原生库。主要问题是加载时编译耗时、缺失的分派入口、原生崩溃和 ANR。没有验证所有 Android 版本、真机、长期后台运行或全量功能。
 
