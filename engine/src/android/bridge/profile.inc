@@ -13,6 +13,7 @@ static _Atomic GuestFn* targets;
 static char trace_marker[640];
 static _Atomic uint64_t trace_base;
 static _Atomic unsigned trace_events;
+#include "android/bridge/source_map.inc"
 
 /* A second explicit opt-in selects one soname for startup tracing. Do not
    print app strings, arguments, absolute addresses or return values. */
@@ -70,7 +71,7 @@ static void profile_open(const char* cache) {
         targets = plat_mem_alloc(TABLE_BYTES);
         if (targets) {
             p->pid = getpid();
-            p->version = 2;
+            p->version = 3;
             profile = p;
             aotc_logf(4, "aotc-diag", "PROFILE", "dispatch counters enabled");
             return;
@@ -150,7 +151,9 @@ bool bridge_profile_fault(const CPU* c, uintptr_t pc, uintptr_t address) {
     p->address = address;
     p->guest = c->pc;
     p->lr = c->x[30];
-    if (found && pc - best < 65536) {
+    uint64_t source = found ? source_at(found, pc) : 0;
+    if (found && (source || pc - best < 65536)) {
+        p->source_pc = source;
         p->host_entry = best;
         p->guest_entry = entry;
         p->elf_base = found->base;

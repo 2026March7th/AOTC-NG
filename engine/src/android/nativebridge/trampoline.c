@@ -37,8 +37,10 @@ typedef struct {
     unsigned char xmm[128]; /* 0x48 .. 0xc8, 8 xmm 16B each */
 } AotcFrame;
 
-_Static_assert(offsetof(AotcFrame, entry_rsp) == 16 && offsetof(AotcFrame, gpr) == 24 &&
-               offsetof(AotcFrame, xmm) == 72 && sizeof(AotcFrame) == 200, "aotc_stub.S layout");
+_Static_assert(offsetof(AotcFrame, entry_rsp) == 16, "aotc_stub.S stack");
+_Static_assert(offsetof(AotcFrame, gpr) == 24, "aotc_stub.S general registers");
+_Static_assert(offsetof(AotcFrame, xmm) == 72, "aotc_stub.S vector registers");
+_Static_assert(sizeof(AotcFrame) == 200, "aotc_stub.S frame size");
 
 /* Tags passed in the stub's private metadata slot; neither is a JNI shorty. */
 static const char activity_tag, looper_tag;
