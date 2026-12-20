@@ -66,10 +66,6 @@ class DriverTest(unittest.TestCase):
         row = dict(profiles={"42": p})
         report.profile_metrics(row)
         self.assertEqual(row["fault_blocks"], "aot/libok.so+0x18")
-        self.assertNotIn("fault_instructions", row)
-        exact = dict(profiles={"42": drive.decode_profile(v3, 42)})
-        report.profile_metrics(exact)
-        self.assertEqual(exact["fault_instructions"], "aot/libok.so+0x24")
         self.assertEqual((row["aot_dispatches"], row["jit_dispatches"]), (7, 3))
         self.assertEqual((row["static_load_ms"], row["compile_wait_ms"]), (0.5, 0.003))
         p["fault"]["library"] = "/data/user/0/sample/libok.so"

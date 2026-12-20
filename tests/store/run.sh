@@ -108,8 +108,4 @@ if [[ ${AOTC_PROFILE:-0} == 1 ]]; then
   test "$(adb shell getprop ro.debuggable | tr -d '\r')" = 1
   # Profiling is only enabled for the selected package by drive.py.
 fi
-if [[ ${AOTC_PREPARE:-0} == 1 ]]; then
-  adb push aotc-prepare /data/local/tmp/aotc-prepare
-  adb shell chmod 755 /data/local/tmp/aotc-prepare
-fi
 python3 -u drive.py aotc
