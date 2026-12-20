@@ -2538,7 +2538,7 @@ const HleSymbol hle_posix[] = {
     A(eventfd, g_eventfd),
 #ifdef __ANDROID__
     /* CLOCK_*, TFD_* and struct itimerspec match between the LP64 ABIs. */
-    P(timerfd_create), P(timerfd_settime), P(timerfd_gettime), P(mkdirat), P(renameat),
+    P(timerfd_create), P(timerfd_settime), P(timerfd_gettime), P(mkdirat), P(renameat), P(fdopendir),
 #endif
 #else
     ABSENT_ENTRY(eventfd),

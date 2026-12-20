@@ -101,13 +101,15 @@ def exercise(row, folder):
     if not re.fullmatch(re.escape(pkg) + r"/[a-zA-Z0-9_.$]+", component):
         return "no-launcher"
     component = "'" + component + "'"
-    adb("logcat", "-b", "all", "-c")
+    adb("logcat", "-b", "main", "-b", "system", "-b", "crash", "-c")
+    row["since"] = sh("date '+%m-%d %H:%M:%S.%3N'")
     row["cold_ms"] = launch(component, folder, "cold")
     time.sleep(4 if pkg in ("com.xs.fm", "tv.danmaku.bili") else 2)
     if not foreground(pkg):
         return "launch"
     row["opened"] = True
     pid = sh("pidof " + pkg).split()
+    row["pids"] = [p for p in pid if p.isdigit()]
     if (not row["cold_ms"] and pid and pid[0].isdigit() and MODE == "aotc"
             and pkg in ("com.xs.fm", "tv.danmaku.bili", "com.sidhant.binarypuzzle")):
         (folder / "stack.txt").write_text(sh("debuggerd -b " + pid[0], seconds=14))
@@ -132,7 +134,10 @@ def exercise(row, folder):
                 red, green, blue = screen.getpixel((410, 1020))[:3]
                 link = screen.getpixel((531, 900))
                 if red > 225 and green < 150 and blue < 190 and link[2] > link[0] + 35:
-                    choice = ("Guest Mode Privacy Policy", 426, 601)
+                    size = sh("wm size")
+                    (folder / "size.txt").write_text(size)
+                    choice = (("Guest Mode Privacy Policy", 426, 601) if "720x1280" in size
+                              else ("Guest Mode Privacy Policy", 639, 902))
         if choice is None:
             return "prompt-unrecognized"
     if choice is None:
@@ -150,7 +155,7 @@ def exercise(row, folder):
         row["error"] = response[:150]
         return "input"
     row["tapped"] = True
-    time.sleep(2)
+    time.sleep(8 if pkg == "tv.danmaku.bili" else 2)
     after = shot(folder / "after.png")
     row["idle_delta"] = changed_pixels(idle, before)
     row["tap_delta"] = changed_pixels(before, after)
@@ -175,18 +180,27 @@ def run(pkg, version, paired):
         row["status"] = exercise(row, folder)
     except Exception as exc:
         row.update(status="driver-error", error=str(exc)[:180])
-    if "abi" in row:
-        log = adb("logcat", "-d", seconds=18)
+    if "since" in row:
+        log = adb("logcat", "-b", "main", "-b", "system", "-b", "crash", "-t", row.pop("since"),
+                  "-v", "threadtime", seconds=18)
+        name = re.escape(pkg) + r"(?=[:/,\s]|$)"
+        pids = set(row.pop("pids", []))
+        pids.update(re.findall(r"Start proc (\d+):" + name, log))
+        pids.update(re.findall(r"pid: (\d+), tid: .*?>>> " + name, log))
+        owned = "\n".join(line for line in log.splitlines()
+                          if (m := re.match(r"\S+\s+\S+\s+(\d+)\s+", line)) and m[1] in pids)
         matches = [line[:600] for line in log.splitlines() if re.search(
             r"aotc-(diag|jni|fatal|debug|guest)|Fatal signal|F DEBUG|ANR in |AndroidRuntime|UnsatisfiedLinkError|"
             r"linker :|cannot locate symbol|dlopen failed|NativeBridge", line)]
         (folder / "events.txt").write_text("\n".join(matches[:300]+matches[300:][-100:]))
-        row["loaded"] = "[LOAD] OK " in log
+        row["loaded"] = "[LOAD] OK " in owned or any(
+            "[LOAD] OK " in line and pkg in line for line in log.splitlines())
         if not log or log == "TIMEOUT":
             row["status"] = "missing-log"
         elif ("ANR in " + pkg) in log:
             row["status"] = "anr"
-        elif re.search(r"aotc-fatal|FATAL EXCEPTION|Fatal signal \d+", log) and pkg in log:
+        elif (re.search(r"aotc-fatal|FATAL EXCEPTION|Fatal signal \d+", owned)
+              or re.search(r"(?:>>> |AndroidRuntime: Process: )" + name, log)):
             row["status"] = "crash-log"
     if row["status"] != "unavailable":
         sh("am force-stop " + pkg)

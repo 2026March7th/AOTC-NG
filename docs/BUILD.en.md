@@ -1,30 +1,8 @@
-# Build Guide
+# Build and verify
 
-> English | [中文](BUILD.md)
+[中文](BUILD.md) · English · [Source guide](HOW-TO-EDIT.en.md)
 
-For source modification, see [`HOW-TO-EDIT.md`](HOW-TO-EDIT.en.md). The `prebuilt/` directory already contains compiled artifacts; a build is only needed when modifying system-layer source.
-
-## Prerequisites
-
-- Android NDK r26 (clang); default `/opt/android-ndk`, override with `NDK=/path/to/ndk`
-- `git`, `cmake`, `ninja`, `python3`, `make`
-- Official ScarletNX recompiler core source (fetched from upstream; this repo contains only the `src/android` system-layer source)
-
-## Build flow
-
-`scripts/build.sh` expects the following workspace layout:
-
-```
-WORK/
-├── ScarletNX/                      # official source tree (build target)
-├── official/nb/out/                # artifact directory
-├── gfx-deps.tar.gz                 # graphics HLE dependencies (or unpacked gfx-deps/)
-└── AOTC-NG/                        # this repo
-    ├── engine/src/android/         # single source of truth
-    └── scripts/                    # build.sh and rebuild_official_engine.sh
-```
-
-Use a dedicated ScarletNX tree on Linux x86-64. The default workspace is `/workspace`. The following commands create a fresh workspace from this checkout. Install CMake 3.28 or newer, host Clang, GCC, `curl` and `tar` first.
+Use Linux x86-64 with Android NDK r26d, CMake 3.28 or newer, Ninja, Clang, GCC, Git, Python 3, Make, curl and tar. Run these commands from this repository in a dedicated scratch build tree.
 
 ```bash
 export AOTC_WORK="$(mktemp -d)"
@@ -34,37 +12,21 @@ git -C "$AOTC_WORK/ScarletNX" fetch --depth=1 https://github.com/scarletnx/Scarl
 git -C "$AOTC_WORK/ScarletNX" checkout --detach FETCH_HEAD
 bash scripts/prepare_gfx.sh
 bash scripts/build.sh
+sha256sum out/libaotc.so
 ```
 
-`prepare_gfx.sh` downloads and checks volk and Vulkan-Headers against ScarletNX's `cpmfile.json`, compiles eight shaders with the NDK's glslc and generates the minimal SDL surface adapter used by this bridge. It provides no desktop SDL window. Skip this step if you already have `gfx-deps.tar.gz` or a complete `gfx-deps/` directory.
-
-The script first syncs `engine/src/android` to the build tree with byte-verification, then calls `rebuild_official_engine.sh`:
-
-1. Recompile the recompiler core with NDK clang (33 `.o`, TLS model changed to global-dynamic)
-2. Compile bridge source and the adaptation layer
-3. Compile official libdeflate v1.26 with NDK and link statically
-4. Link into `libaotc.so`, collected to `out/libaotc.so`
+`prepare_gfx.sh` verifies and stages volk and Vulkan-Headers, compiles eight shaders and generates a minimal SDL adapter. `build.sh` copies and verifies bridge sources before calling `rebuild_official_engine.sh`. That script generates an EGL/GLES interface list from the NDK, compiles the core and bridge with NDK Clang, links libdeflate statically and checks the ELF output. See `scripts/build.log` for details.
 
 ## Verification
 
-### ARM64 libraries inside an APK
-
-Use Linux x86-64, JDK 17, Android SDK platform 34 and Build Tools 34.0.0, the NDK, `zip`, and one running x86-64 test emulator. Set `ANDROID_HOME` and `NDK` with `adb` on PATH. The script installs and removes `org.aotc.probe` without changing the system bridge.
+The first two commands check library routing and exercise install and rollback in a temporary directory. The APK probe requires JDK 17, Android SDK platform 34, Build Tools 34.0.0, `zip` and one running x86-64 test emulator. Set `ANDROID_HOME` and put `adb` on PATH. Use `prebuilt/libaotc.so` in the last command to test the bundled binary.
 
 ```bash
-bash engine/src/android/tests/apk/run.sh prebuilt/libaotc.so
-# Or check a local build
+python3 scripts/verify_logic.py
+bash tests/device-fixture.sh
 bash engine/src/android/tests/apk/run.sh out/libaotc.so
 ```
 
-The app's x86-64 driver invokes NativeBridge callbacks directly and loads three stored ARM64 libraries from its APK. It checks a sibling constructor, `JNI_OnLoad`, `GetEnv`, two JNI calls, `ANativeActivity_onCreate`, start and destroy callbacks, `AConfiguration`, `dirname`, `lldiv` and an ARM64 function generated in writable memory and then made executable. Expect `PASS arm64 result=42`. Test system ABI selection, real window input and ROM integration separately.
+The script installs and removes `org.aotc.probe`. It invokes NativeBridge callbacks directly and expects `PASS arm64 result=42`. It covers APK entry validation, sibling constructors, overloaded JNI registration, 25 mixed arguments, NativeActivity callbacks, device API level, errno, timerfd, the looper and dynamically generated ARM64 code.
 
-### Routing checks
-
-```bash
-python3 scripts/verify_logic.py    # system-lib routing equivalence, expect 13/13
-```
-
-On-device verification uses `prebuilt/scripts/verify.sh`, capturing `aotc-diag` / `aotc-fatal` / `aotc-jni` logs.
-
-> When integrating into Android-x86, write `ro.dalvik.vm.native.bridge=libaotc.so` in both `build.prop` and the ramdisk `default.prop`, otherwise an old bridge is loaded.
+Run the [store application tests](../tests/store/README.md) to exercise Android's system bridge. See the [README](../README.en.md) for device scripts and ROM properties.

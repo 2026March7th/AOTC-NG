@@ -611,6 +611,11 @@ static void read_chk(CPU* c, void* data) {
     if (X(2) > X(3)) fortify_fail("read");
     X(0) = (uint64_t)read((int)X(0), PTR(1), X(2));
 }
+static void write_chk(CPU* c, void* data) {
+    (void)data;
+    if (X(2) > X(3)) fortify_fail("write");
+    X(0) = (uint64_t)write((int)X(0), PTR(1), X(2));
+}
 /* __pread_chk(fd, buffer, count, offset, buffer_size) and __pread64_chk: pread, fortified */
 static void pread_chk(CPU* c, void* data) {
     (void)data;
@@ -1718,6 +1723,7 @@ const HleSymbol hle_libc[] = {
     {"__strchr_chk", strchr_chk, NULL},
     {"__strrchr_chk", strrchr_chk, NULL},
     {"__read_chk", read_chk, NULL},
+    {"__write_chk", write_chk, NULL},
     {"__pread_chk", pread_chk, NULL},
     {"__pread64_chk", pread_chk, NULL},
     {"__FD_SET_chk", fd_set_chk, NULL},

@@ -253,7 +253,20 @@ static bool nb_is_compatible(uint32_t v) { return v != 0 && v <= 3; }
 static NativeBridgeSignalHandlerFn nb_get_signal_handler(int signal) { (void)signal; return NULL; }
 static int nb_unload_library(void* handle) { if (!handle) return -1; return 0; }
 static const char* nb_get_error(void) { return g_error; }
-static bool nb_is_path_supported(const char* p) { (void)p; return true; }
+/* ART also asks about class-loader search paths, including the system
+   WebView provider. Let the platform linker own explicitly host-only paths. */
+static bool nb_is_path_supported(const char* path) {
+    if (!path || !*path) return false;
+    bool host = false;
+    for (const char* p = path; *p;) {
+        p += strspn(p, "/:");
+        size_t n = strcspn(p, "/:");
+        if ((n == 5 && !memcmp(p, "arm64", 5)) || (n == 9 && !memcmp(p, "arm64-v8a", 9))) return true;
+        if ((n == 3 && !memcmp(p, "x86", 3)) || (n == 6 && !memcmp(p, "x86_64", 6))) host = true;
+        p += n;
+    }
+    return !host;
+}
 static bool nb_init_ns(const char* a, const char* b) { (void)a; (void)b; return true; }
 static struct native_bridge_namespace_t* nb_create_ns(const char* name, const char* lp, const char* dp,
                           uint64_t type, const char* pw, struct native_bridge_namespace_t* parent) {
