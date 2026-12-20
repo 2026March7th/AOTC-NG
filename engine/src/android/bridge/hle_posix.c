@@ -1284,9 +1284,9 @@ static int host_access(int prot) {
     return (prot & 1 ? HOST_READ : 0) | (prot & 2 ? HOST_READ | HOST_WRITE : 0);
 }
 /* Linux applies mapping changes to whole pages, even for a short final page. */
-static void mapping_changed(CPU* c, uint64_t address, uint64_t size, bool executable) {
+static void mapping_changed(CPU* c, uint64_t address, uint64_t size, bool executable, bool protect) {
     if (address < c->code_lo || address >= c->code_hi || size > c->code_hi - address) return;
-    bridge_remap_code(address, (size + 4095) & ~(uint64_t)4095, executable);
+    bridge_remap_code(address, (size + 4095) & ~(uint64_t)4095, executable, protect);
 }
 static void g_mmap(CPU* c, void* data) {
     (void)data;
@@ -1318,7 +1318,7 @@ static void g_mmap(CPU* c, void* data) {
     /* mmap does not extend files. In particular MAP_PRIVATE must leave the
        backing file intact. Callers needing more space must allocate it first. */
     void* r = host_mmap(hint, X(1), host_prot, flags, (int)X(4), X(5));
-    if (r != map_failed()) mapping_changed(c, (uintptr_t)r, X(1), (prot & L_PROT_EXEC) != 0);
+    if (r != map_failed()) mapping_changed(c, (uintptr_t)r, X(1), (prot & L_PROT_EXEC) != 0, false);
     /* a private anonymous mapping is recorded for MADV_DONTNEED (host.h), any other forgotten over its range */
     if (r != map_failed()) {
         if ((flags & L_MAP_ANONYMOUS) && !(flags & L_MAP_SHARED))
@@ -1333,7 +1333,7 @@ static void g_mprotect(CPU* c, void* data) {
     int prot = (int)X(2);
     int access = (prot & 1 || prot & L_PROT_EXEC ? HOST_READ : 0) | (prot & 2 ? HOST_READ | HOST_WRITE : 0);
     if (!plat_mem_protect(PTR(0), X(1), (unsigned)access)) {
-        mapping_changed(c, X(0), X(1), (prot & L_PROT_EXEC) != 0);
+        mapping_changed(c, X(0), X(1), (prot & L_PROT_EXEC) != 0, true);
         host_anon_protect(X(0), X(1), access);
         X(0) = 0;
     } else {
@@ -1350,7 +1350,7 @@ static void g_munmap(CPU* c, void* data) {
     X(0) = wide_int(munmap(PTR(0), X(1)));
 #endif
     if (!X(0)) {
-        mapping_changed(c, address, X(1), false);
+        mapping_changed(c, address, X(1), false, false);
         host_anon_unmap(address, X(1));
     }
 }
@@ -2579,7 +2579,7 @@ const HleSymbol hle_posix[] = {
     A(access, g_access_proc), P(fchmod), P(flock), P(fsync), P(ftruncate), P(lseek), P(mkdir), P(pipe), P(pread), P(read),
     A(readlink, g_readlink_proc), P(realpath), P(truncate), P(utime), P(write), P(getcwd), P(dirfd),
 #if defined(__linux__)
-    P(statfs), P(lseek64), P(readdir), P(posix_fallocate),
+    P(statfs), P(fstatfs), PH(statfs64, statfs), PH(fstatfs64, fstatfs), P(lseek64), P(readdir), P(posix_fallocate),
 #else
     A(statfs, g_statfs), PH(lseek64, lseek), A(readdir, g_readdir),
 #endif

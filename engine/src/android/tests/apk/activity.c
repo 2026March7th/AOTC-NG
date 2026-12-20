@@ -92,11 +92,19 @@ static void start(ANativeActivity* activity) {
     if (mem == MAP_FAILED) return;
     const uint32_t code[] = {0x52800540, 0xd65f03c0}; /* mov w0, #42; ret */
     memcpy(mem, code, sizeof code);
-    if (!mprotect(mem, size, PROT_READ | PROT_EXEC) && ((int (*)(void))mem)() == 42 &&
+    int (*volatile invoke)(void) = mem;
+    int (*volatile appended)(void) = (char*)mem + 64;
+    for (int i = 0; i < 16; ++i) {
+        if (mprotect(mem, size, PROT_READ | PROT_EXEC) || invoke() != 42 ||
+            mprotect(mem, size, PROT_READ | PROT_WRITE)) goto unmap;
+        memcpy((char*)mem + 64 + i * sizeof code, code, sizeof code);
+    }
+    if (!mprotect(mem, size, PROT_READ | PROT_EXEC) && appended() == 42 &&
         !mprotect(mem, size, PROT_READ | PROT_WRITE)) {
         *(uint32_t*)mem = 0x52800560; /* replace with mov w0, #43 */
-        if (!mprotect(mem, size, PROT_READ | PROT_EXEC) && ((int (*)(void))mem)() == 43) *state = 2;
+        if (!mprotect(mem, size, PROT_READ | PROT_EXEC) && invoke() == 43 && appended() == 42) *state = 2;
     }
+unmap:
     munmap(mem, size);
 }
 

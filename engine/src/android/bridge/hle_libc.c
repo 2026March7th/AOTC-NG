@@ -1718,7 +1718,7 @@ const HleSymbol hle_libc[] = {
     /* memory */
     {"reallocarray", g_reallocarray, NULL},
 #if defined(__linux__)
-    P(malloc), P(calloc), P(realloc), P(free), P(memalign), P(posix_memalign), P(malloc_usable_size),
+    P(memrchr), P(malloc), P(calloc), P(realloc), P(free), P(memalign), P(posix_memalign), P(malloc_usable_size),
 #elif defined(_WIN32)
     P(malloc), P(calloc), {"realloc", g_realloc, NULL}, {"free", g_free, NULL}, {"memalign", g_memalign, NULL},
     {"posix_memalign", g_posix_memalign, NULL}, {"malloc_usable_size", g_malloc_usable_size, NULL},

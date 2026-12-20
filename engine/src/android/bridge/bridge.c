@@ -61,11 +61,17 @@ typedef struct Module {
     size_t count;
     struct snx_recompiled* code; /* owns the descriptor for the life of the process */
     struct Module* next;
+    /* Only accessed under b.lock. Generated code can be republished after
+       a permission change if the source instructions still match. */
+    struct Module* live;
+    unsigned char* source;
 } Module;
 
 typedef struct {
     uint64_t address;
     size_t size;
+    Module* units;
+    bool generated, suspended;
 } CodeRange;
 
 static struct {
@@ -128,7 +134,7 @@ static int compiled(void* context, uint64_t address) {
            atomic_load_explicit(&b.table[(address - b.lo) >> 2], memory_order_relaxed);
 }
 
-static const CodeRange* range_of(uint64_t pc) {
+static CodeRange* range_of(uint64_t pc) {
     for (size_t i = 0; i < b.range_count; ++i)
         if (pc >= b.ranges[i].address && pc - b.ranges[i].address < b.ranges[i].size) return &b.ranges[i];
     return NULL;
@@ -143,18 +149,33 @@ static int skip_callee(void* context, uint64_t address) {
     return address < block->lo || address >= block->hi || compiled(NULL, address);
 }
 
+/* Do not clear an entry subsequently replaced by a different unit. Restore
+   newer units first and never overwrite their entries with older ones. */
+static void publish(Module* m, bool enable) {
+    for (size_t i = 0; i < m->count; ++i) {
+        uint64_t a = m->addresses[i];
+        if (a < m->lo || a >= m->hi || (a & 3)) continue;
+        GuestFn f = atomic_load_explicit(&m->functions[i], memory_order_relaxed);
+        if (!f) continue;
+        GuestFn expected = enable ? NULL : f;
+        atomic_compare_exchange_strong(&b.table[(a - b.lo) >> 2], &expected, enable ? f : NULL);
+    }
+}
+
 static bool compile(uint64_t pc) {
     if (pc < b.lo || pc >= b.exports_base || (pc & 3)) return false;
-    const CodeRange* r = range_of(pc);
-    if (!r) {
+    CodeRange* r = range_of(pc);
+    if (!r || r->suspended) {
         bdiag("COMPILE_NO_RANGE pc=0x%llx (not in any bridge_add_code range)", (unsigned long long)pc);
         return false;
     }
     /* the library's tables cover at most 1 GiB: the part of the range around pc */
     struct snx_code_range range = {r->address, (const void*)(uintptr_t)r->address, r->size};
-    const size_t most = (size_t)1 << 30;
+    /* Keep generated traces local. A single branch into another JIT trace
+       can otherwise pull most of a VM's code buffer into each translation. */
+    const size_t most = r->generated ? 4096 : (size_t)1 << 30;
     if (range.size > most) {
-        uint64_t start = pc - (pc - r->address) % (most / 2);
+        uint64_t start = pc - (pc - r->address) % (r->generated ? most : most / 2);
         range.address = start;
         range.code = (const void*)(uintptr_t)start;
         range.size = r->address + r->size - start < most ? (size_t)(r->address + r->size - start) : most;
@@ -177,14 +198,16 @@ static bool compile(uint64_t pc) {
     module->hi = hi;
     module->code = m;
     module->count = aotc_entries(m, &module->addresses, &module->functions);
+    module->source = NULL;
+    if (r->generated && hi > lo && lo >= range.address && hi <= range.address + range.size) {
+        module->source = malloc(hi - lo);
+        if (module->source) memcpy(module->source, (const void*)(uintptr_t)lo, hi - lo);
+    }
+    module->live = r->units;
+    r->units = module;
     module->next = atomic_load_explicit(&b.modules, memory_order_relaxed);
     atomic_store_explicit(&b.modules, module, memory_order_release);
-    for (size_t i = 0; i < module->count; ++i) {
-        uint64_t a = module->addresses[i];
-        if (a < lo || a >= hi || (a & 3)) continue;
-        GuestFn f = atomic_load_explicit(&module->functions[i], memory_order_relaxed);
-        if (f) atomic_store_explicit(&b.table[(a - b.lo) >> 2], f, memory_order_release);
-    }
+    publish(module, true);
     if (b.verbose)
         fprintf(stderr, "scarletnx-android: JIT 0x%llx: 0x%llx-0x%llx, %.2f s\n", (unsigned long long)pc,
                 (unsigned long long)lo, (unsigned long long)hi, snx_seconds() - started);
@@ -404,50 +427,83 @@ uint64_t bridge_window_reserve(size_t size, size_t align) {
     return address;
 }
 
-static void append_range(uint64_t address, size_t size) {
+static void append_range(CodeRange range) {
     if (b.range_count == b.range_capacity) {
         b.range_capacity = b.range_capacity ? b.range_capacity * 2 : 32;
         b.ranges = snx_realloc(b.ranges, b.range_capacity * sizeof *b.ranges);
     }
-    b.ranges[b.range_count++] = (CodeRange){address, size};
+    b.ranges[b.range_count++] = range;
 }
 
 void bridge_add_code(uint64_t address, size_t size) {
     if (!size || address < b.lo || address >= b.exports_base || size > b.exports_base - address) return;
     pthread_mutex_lock(&b.lock);
-    append_range(address, size);
+    append_range((CodeRange){.address = address, .size = size});
     pthread_mutex_unlock(&b.lock);
 }
 
-/* A VM may rewrite a previously compiled page and make it executable again.
-   Retire whole intersecting units, including their direct callers within the
-   unit. Old code stays mapped for threads already running in it. */
-void bridge_remap_code(uint64_t address, size_t size, bool executable) {
+/* LuaJIT toggles a whole buffer between RW and RX to append a trace.
+   Withdraw entry points while the buffer is writable. On RX only retire
+   units whose instructions changed. In-flight host code stays mapped. */
+static void protect_range(CodeRange* r, bool executable) {
+    Module** link = &r->units;
+    while (*link) {
+        Module* m = *link;
+        bool keep = m->source && (!executable ||
+                    !memcmp(m->source, (const void*)(uintptr_t)m->lo, m->hi - m->lo));
+        if (!r->suspended && (!keep || !executable)) publish(m, false);
+        if (keep) {
+            if (r->suspended && executable) publish(m, true);
+            link = &m->live;
+        } else {
+            *link = m->live;
+            free(m->source);
+            m->source = NULL;
+        }
+    }
+    r->suspended = !executable;
+}
+
+void bridge_remap_code(uint64_t address, size_t size, bool executable, bool protect) {
     if (!size || address < b.lo || address >= b.exports_base || size > b.exports_base - address) return;
     uint64_t end = address + size;
     pthread_mutex_lock(&b.lock);
-    bool overlap = false;
     for (size_t i = b.range_count; i-- > 0;) {
         CodeRange r = b.ranges[i];
         uint64_t limit = r.address + r.size;
         if (address >= limit || end <= r.address) continue;
-        overlap = true;
+        if (protect && r.generated && address == r.address && end == limit) {
+            protect_range(&b.ranges[i], executable);
+            pthread_mutex_unlock(&b.lock);
+            return;
+        }
         b.ranges[i] = b.ranges[--b.range_count];
-        if (address > r.address) append_range(r.address, address - r.address);
-        if (limit > end) append_range(end, limit - end);
-    }
-    if (overlap) {
-        for (Module* m = b.modules; m; m = m->next) {
-            if (address >= m->hi || end <= m->lo) continue;
-            for (size_t i = 0; i < m->count; ++i) {
-                uint64_t a = m->addresses[i];
-                if (a < m->lo || a >= m->hi || (a & 3)) continue;
-                GuestFn old = atomic_load_explicit(&m->functions[i], memory_order_relaxed);
-                atomic_compare_exchange_strong(&b.table[(a - b.lo) >> 2], &old, NULL);
+        CodeRange left = r, right = r;
+        left.units = right.units = NULL;
+        for (Module* m = r.units; m;) {
+            Module* next = m->live;
+            CodeRange* side = m->hi <= address ? &left : m->lo >= end ? &right : NULL;
+            if (side) {
+                m->live = side->units;
+                side->units = m;
+            } else {
+                if (!r.suspended) publish(m, false);
+                free(m->source);
+                m->source = NULL;
             }
+            m = next;
+        }
+        if (address > r.address) {
+            left.size = address - r.address;
+            append_range(left);
+        }
+        if (limit > end) {
+            right.address = end;
+            right.size = limit - end;
+            append_range(right);
         }
     }
-    if (executable) append_range(address, size);
+    if (executable) append_range((CodeRange){.address = address, .size = size, .generated = true});
     pthread_mutex_unlock(&b.lock);
 }
 
