@@ -107,6 +107,10 @@ class DriverTest(unittest.TestCase):
         shell = Mock(side_effect=[focus, xml, focus, ""])
         self.assertTrue(yingyongbao.deny_optional_prompt(shell))
         shell.assert_called_with("input tap 30 21")
+        google = "com.google.android.permissioncontroller"
+        window = focus.replace(owner, google)
+        mixed = xml.replace(owner, google, 1)
+        self.assertTrue(yingyongbao.deny_optional_prompt(Mock(side_effect=[window, mixed, window, ""])))
         self.assertFalse(yingyongbao.deny_optional_prompt(Mock(side_effect=[focus, xml, "changed"])))
         self.assertFalse(yingyongbao.deny_optional_prompt(Mock(side_effect=[focus, xml.replace("deny", "allow")])))
 

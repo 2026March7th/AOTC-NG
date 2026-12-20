@@ -86,9 +86,12 @@ def deny_optional_prompt(sh):
         tree = ET.fromstring(xml)
     except ET.ParseError:
         return False
+    # Google system images may keep the AOSP resource namespace.
+    deny_ids = {package + ":id/permission_deny_button",
+                "com.android.permissioncontroller:id/permission_deny_button"}
     for node in tree.iter("node"):
         if (node.get("package") != package or node.get("enabled") != "true" or
-                node.get("resource-id") != package + ":id/permission_deny_button"):
+                node.get("resource-id") not in deny_ids):
             continue
         bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
         if bounds and sh("dumpsys window | grep -m1 'mCurrentFocus='") == focus:

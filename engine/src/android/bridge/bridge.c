@@ -279,6 +279,8 @@ static uint64_t platform_entry(uint64_t pc) {
     const char* path = info.dli_fname;
     const char* file = strrchr(path, '/');
     file = file ? file + 1 : path;
+    if (!strcmp(file, "libart.so") && !strcmp(info.dli_sname, "JNI_GetCreatedJavaVMs"))
+        return hle_symbol("JNI_GetCreatedJavaVMs");
     if (strcmp(file, "libc.so") && strcmp(file, "libm.so") && strcmp(file, "libdl.so")) return 0;
     const HleSymbol* s = hle_find(info.dli_sname);
     if (!s || !s->handler) return 0;

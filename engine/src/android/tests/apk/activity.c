@@ -28,6 +28,7 @@
 #include <sched.h>
 #include <wchar.h>
 #include <sys/mman.h>
+#include <sys/socket.h>
 #include <sys/timerfd.h>
 #include <unistd.h>
 
@@ -404,6 +405,7 @@ done:
 
 static int check_io(ANativeActivity* activity) {
     if (!check_process(activity->internalDataPath)) return 0;
+    if (accept4(-1, NULL, NULL, SOCK_CLOEXEC) != -1 || errno != EBADF) return 0;
     if (!check_scope() || !check_system_cpp()) return 0;
     if (!check_fetch_fault()) return 0;
     if (table_switch(0) != 40 || table_switch(1) != 43 || table_switch(96) != 42 || table_switch(97) != 0) return 0;
@@ -439,8 +441,16 @@ static int check_io(ANativeActivity* activity) {
     int intact = page != MAP_FAILED && lseek(file, 0, SEEK_END) == 4096;
     if (page != MAP_FAILED) munmap(page, 8192);
     int decoded = !ftruncate(file, 0) && !lseek(file, 0, SEEK_SET) && check_media(file);
-    close(file);
-    if (!allocated || !intact || !decoded) return 0;
+    FILE* stream = fdopen(file, "r");
+    if (!stream) {
+        close(file);
+        return 0;
+    }
+    fpos_t pos;
+    int restored = !fseek(stream, 0, SEEK_SET) && !fgetpos(stream, &pos) &&
+                   fgetc(stream) == 0xff && !fsetpos(stream, &pos) && fgetc(stream) == 0xff;
+    fclose(stream);
+    if (!allocated || !intact || !decoded || !restored) return 0;
     if (android_get_device_api_level() != activity->sdkVersion) return 0;
     int fd = open("/proc/self/aotc-missing-file", O_RDONLY);
     if (fd >= 0 || errno != ENOENT) return 0;

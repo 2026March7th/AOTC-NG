@@ -90,8 +90,9 @@ C
 # Exercise an ELF whose DT_STRSZ includes a non-string trailer. Keep all
 # symbol, dependency and SONAME bytes (including their terminators) intact.
 python3 "$here/pad_dynstr.py" "$arm/libsibling.so"
-"${cc[@]}" -Wl,-soname,libanswer.so -x c - -L"$arm" -lsibling -ljnigraphics -o "$arm/libanswer.so" <<'C'
+"${cc[@]}" -Wl,-soname,libanswer.so -x c - -L"$arm" -lsibling -ljnigraphics -ldl -o "$arm/libanswer.so" <<'C'
 #include <jni.h>
+#include <dlfcn.h>
 #include <stdint.h>
 #include <android/bitmap.h>
 static jint inspect(JNIEnv* env, jclass cls, jobject image) {
@@ -130,6 +131,11 @@ static jdouble mixed(JNIEnv* env, jclass cls, double a, double b, double c, doub
     return sum;
 }
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
+    jint (*created)(JavaVM**, jsize, jsize*) = dlsym(RTLD_DEFAULT, "JNI_GetCreatedJavaVMs");
+    JavaVM* found = NULL;
+    jsize count = -1;
+    if (!created || created(NULL, 0, &count) || count != 0 ||
+        created(&found, 1, &count) || count != 1 || found != vm) return JNI_ERR;
     if (scope_value() != 19 || from_parent() != 23) return JNI_ERR;
     int state = 0;
     luaL_openlibs(&state);

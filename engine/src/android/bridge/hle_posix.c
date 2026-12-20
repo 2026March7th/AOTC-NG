@@ -269,10 +269,16 @@ static void g_ftell(CPU* c, void* data) {
 #else
 #define WIDE_FILE_CALLS(F) F(fputwc, 1) F(getwc, 0) F(ungetwc, 1)
 #endif
+#ifdef __ANDROID__
+/* Both sides use bionic LP64 fpos_t. Other hosts can have a larger type. */
+#define POSITION_CALLS(F) F(fgetpos, 0) F(fsetpos, 0)
+#else
+#define POSITION_CALLS(F)
+#endif
 #define FILE_CALLS(F)                                                                                                  \
     F(fclose, 0) F(feof, 0) F(ferror, 0) F(clearerr, 0) F(fflush, 0) F(fgets, 2) F(fileno, 0) F(fputc, 1) F(fputs, 1)  \
     F(fread, 3) F(fwrite, 3) F(getc, 0) F(fgetc, 0) F(ungetc, 1) F(rewind, 0) F(setbuf, 0) F(freopen, 2) F(pclose, 0)             \
-    SEEK_FILE_CALLS(F) WIDE_FILE_CALLS(F)
+    SEEK_FILE_CALLS(F) WIDE_FILE_CALLS(F) POSITION_CALLS(F)
 #define FILE_CALL_OBJECT(name, k) static const FileCall fc_##name = {(void*)name, k};
 FILE_CALLS(FILE_CALL_OBJECT)
 #define FILE_CALL_ENTRY(name, k) {#name, file_pass, (void*)&fc_##name},
@@ -2660,7 +2666,7 @@ const HleSymbol hle_posix[] = {
     P(select), /* fd_set's bits and timeval's fields are where bionic has them on every POSIX host */
 #endif
 #if defined(__linux__)
-    P(socket), P(socketpair), P(bind), P(listen), P(accept), P(shutdown), P(send), P(recv), P(recvfrom),
+    P(socket), P(socketpair), P(bind), P(listen), P(accept), P(accept4), P(shutdown), P(send), P(recv), P(recvfrom),
     P(recvmsg), P(getsockname), P(getpeername), P(getsockopt), P(setsockopt), P(inet_ntop), P(inet_pton),
     P(inet_aton),
 #else

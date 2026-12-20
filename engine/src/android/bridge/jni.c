@@ -145,7 +145,7 @@ static struct {
         uint64_t fn;
     }* natives;
     size_t native_capacity, native_count;
-    bool started;
+    _Atomic bool started;
 } j = {.lock = PTHREAD_MUTEX_INITIALIZER};
 
 static _Thread_local GuestEnv* t_env;
@@ -790,6 +790,25 @@ bool bridge_jni_bootstrap(JavaVM* vm) {
 }
 uint64_t bridge_jni_guest_vm(void) {
     return (uint64_t)(uintptr_t)&j.guest_vm;
+}
+
+/* ART exposes one VM. Report only a published guest invocation table,
+   including when this entry was obtained by native symbol lookup. */
+static void created_vms(CPU* c, void* data) {
+    (void)data;
+    jsize capacity = (jsize)X(1);
+    jsize* count = PTR(2);
+    if (!count || capacity < 0 || (capacity && !X(0))) {
+        X(0) = (uint64_t)(int64_t)JNI_EINVAL;
+        return;
+    }
+    *count = capacity && j.started ? 1 : 0;
+    if (*count) *(uint64_t*)PTR(0) = bridge_jni_guest_vm();
+    X(0) = JNI_OK;
+}
+
+uint64_t bridge_jni_created_vms(void) {
+    return bridge_export("JNI_GetCreatedJavaVMs", created_vms, NULL);
 }
 
 /* ---- NativeBridge's natives ---- */
