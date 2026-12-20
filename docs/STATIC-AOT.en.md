@@ -4,6 +4,23 @@
 
 **Experimental branch. Keep the system bridge on daily devices.** These results cover ARM64 libraries in x86-64 emulators. Load-time compilation, missing dispatch targets, native crashes and ANRs still limit use. The tests do not cover every Android release, physical devices, prolonged background use or every app feature.
 
+## Current prebuilt versus the previous bridge
+
+The `libaotc.so` SHA-256 for [build 87edec8](https://github.com/2026March7th/AOTC-NG/actions/runs/50621491098) is `88282fc29cb4a5a7cfbc48b642b36c92d556e6f5f43bb7a08bff7b899681d559`. Probes on Android 11, 16 QPR2 and 17 passed event waits, temporary signal mask restoration, property reads and cache checks. After truncating one of four objects, preparation rebuilt only that object, hit the other three and hit all four on the next invocation. Preparation executed no guest code.
+
+The new bridge streams units to a temporary file before replacement and maps the cache read-only. The previous version made an additional heap copy of the entire object pack. The [paired experiment](https://github.com/2026March7th/AOTC-NG/actions/runs/50621674129) compares `c1332de` with this build. Each row uses the same libraries, emulator and preparation tool for both versions. Cold trials ran once each, old first on Android 16 and new first on Android 17. Warm times are medians of five calls each with alternating order. Times include tool startup and exclude app launch and playback.
+
+| Library source | Android | Cold peak MiB, old → new | Cold seconds, old → new | Warm seconds, old → new |
+| --- | --- | ---: | ---: | ---: |
+| Bilibili | 16 QPR2 | 622.8 → 489.6 | 31.171 → 20.519 | 2.933 → 1.757 |
+| Fanqie Changting | 17 | 453.5 → 373.4 | 8.847 → 17.136 | 1.177 → 1.372 |
+
+The [28 measurements](measurements/cache-pair.tsv) include cross-loading each version's cache. Both directions hit all nine or seven objects. Cold peak RSS decreased in both groups. Warm peak RSS barely changed. Timing moved in opposite directions and can depend on order and host load. The results do not establish a consistent speedup.
+
+The [nine store retests](measurements/static-cache.tsv) all confirmed ARM64 and library loading. Seven reached privacy taps. The dictionary and PDF reader reached feature taps and resumed. WPS, iReader and the fuel log app showed crashes. Bilibili and Maoer FM had ANRs, Fanqie Changting failed the foreground check and QQ Music lost focus. Playback was unverified. The fuel log and Maoer FM stopped reporting missing `epoll_pwait` and `__assert` imports. Both still reported `pthread_atfork`. KOReader was not rerun.
+
+[Image smoothing](measurements/static-timings.tsv) follows the CPU protocol below. Native, AOTC and NDK Translation medians were 7.423, 10.173 and 9.102 ms on Android 16 QPR2 and 4.550, 9.893 and 16.572 ms on Android 17. Houdini was not rerun. The four-way comparison below uses an earlier build.
+
 ## What runs statically
 
 - ScarletNX translates ELF executable segments using symbols, relocations, unwind metadata, control flow and additional jump table discovery. By default each library is compiled at load time before its constructors run. A later `dlopen` can still incur compilation.
@@ -13,7 +30,7 @@
 
 ## Tencent YingYongBao
 
-Batch runs predate the final LuaJIT change. Each linked revision opens the corresponding test run.
+The batch runs in this table predate the LuaJIT change. Each linked revision opens the corresponding test run.
 
 The [manifest](../tests/store/yingyongbao.tsv) pins package versions, SHA-256 hashes and certificate fingerprints. The first 139 packages form the original set. The remaining 151 are new. Each APK has a single native ABI, `arm64-v8a`. These runs used isolated Google APIs emulators with public DNS, HTTP and HTTPS access. Each package was assigned to one OS per batch, Android 16 QPR2 or 17. Repeat runs do not increase the unique count.
 
@@ -42,11 +59,11 @@ The retest included all 151 additions and 23 older packages. All 16 shards logge
 - Bilibili 9.24.0 reached Accept on both first launches. Five of six attempts produced ANRs. The earlier missing target at `libsqliteJni.so+0x83da0` did not recur in these records after the switch fix. Playback remains unverified.
 - Fanqie Changting 6.8.6.32 failed the foreground or focus checks on all six attempts. Even cache hits did not yield verified playback.
 - **KOReader v2026.07.1** came from the official ARM64 release and is separate from the store counts. The previous static build exited at `libluajit.so+0x808b8`. For PLT calls to an imported `luaL_openlibs`, the linker now selects interpreter mode using the [LuaJIT C API](https://luajit.org/ext_c_api.html) only when the same provider exports `luaJIT_setmode`. LuaJIT interprets the Lua bytecode. ScarletNX statically translates the interpreter's ARM64 machine code. The bridge still rejects dynamic executable pages. Inlined, manually resolved or subsequently re-enabled JIT paths are outside this fix.
-- [Final build 397cb18](https://github.com/2026March7th/AOTC-NG/actions/runs/50618657338) used a synthetic 240-line text file on an offline Android 11 emulator with storage access granted. Screenshots from the [test script](https://github.com/2026March7th/AOTC-NG/blob/397cb18abc1898f1f966545069534051313f78cb/.github/reader-test.py) showed pages 1/15, 2/15, 1/15 and the reader menu. The same process stayed in the foreground with no recorded ANR. The stock control produced only a startup screenshot this time. The preceding stock control completed page turns. PDF, EPUB and other devices remain unverified.
+- [Reader build 397cb18](https://github.com/2026March7th/AOTC-NG/actions/runs/50618657338) used a synthetic 240-line text file on an offline Android 11 emulator with storage access granted. Screenshots from the [test script](https://github.com/2026March7th/AOTC-NG/blob/397cb18abc1898f1f966545069534051313f78cb/.github/reader-test.py) showed pages 1/15, 2/15, 1/15 and the reader menu. The same process stayed in the foreground with no recorded ANR. The stock control produced only a startup screenshot this time. The preceding stock control completed page turns. PDF, EPUB and other devices remain unverified.
 
 ## Preparation and execution
 
-The packaged `libaotc.so` has SHA-256 `6912e2d57a7a8a7bf24d2263c822bea7ea2bbd743c0e7dc9c6fa3d8075e02c99`, matching the file mounted in the reader emulator. Final checks covered probes on Android 11, 16 QPR2 and 17 plus reading on Android 11. **Batch app tests, real-library preparation and timings predate the LuaJIT change.** Each table identifies its own build.
+The reader build of `libaotc.so` has SHA-256 `6912e2d57a7a8a7bf24d2263c822bea7ea2bbd743c0e7dc9c6fa3d8075e02c99`, matching the file mounted in the reader emulator. That build covered probes on Android 11, 16 QPR2 and 17 plus reading on Android 11. **Batch app tests, real-library preparation and timings predate the LuaJIT change.** Each table identifies its own build.
 
 The [b85dcea bridge](https://github.com/2026March7th/AOTC-NG/actions/runs/50617236983) has SHA-256 `de04f038d25f0e627232b1c1beea4d3314f60f2795d1454de6c15c26b81dc675`. [Separate-process probes](https://github.com/2026March7th/AOTC-NG/actions/runs/50618275896) passed on API 26, 36 and 37. Load-only rejected an empty cache. Preparation built four objects with `guest=0`. Load-only and default runs each hit four objects with no builds or missed dispatches and returned 42 from ARM64.
 

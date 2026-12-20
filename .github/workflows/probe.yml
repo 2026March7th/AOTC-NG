@@ -1,4 +1,4 @@
-name: Static ARM64 store verification
+name: Offline ARM64 ELF constructor regression
 on:
   push:
     branches: [verify/arm64-apk]
@@ -6,126 +6,30 @@ permissions:
   contents: read
   actions: read
 jobs:
-  apps:
+  prepare:
     if: github.repository == '2026March7th/AOTC-NG'
     runs-on: ubuntu-24.04
     timeout-minutes: 65
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1]
+        shard: [0]
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v5
-        with:
-          name: aotc-x86_64
-          run-id: 50621491098
-          github-token: ${{ github.token }}
-          path: smoke
       - name: Prepare system bridge probe
         run: |
           mkdir -p smoke/evidence
           cp tests/store/{*.py,*.sh,yingyongbao.tsv} smoke/
           cd smoke
-          sha256sum -c SHA256SUMS
-          export ADDITIONAL="com.tencent.qqmusic com.chaozh.iReaderFree cn.missevan com.jujie.xbreader tv.danmaku.bili com.zivn.cloudbrush3 cn.wps.moffice_eng com.firebear.androil com.xs.fm"
-          python3 - <<'PY'
-          from pathlib import Path
-          import os
-          p=Path('fetch_qq.py')
-          s=p.read_text().replace('    with ThreadPoolExecutor(3)', '    selected = [r for r in selected if r["package"] in set(os.environ["ADDITIONAL"].split())]\n    with ThreadPoolExecutor(3)')
-          p.write_text(s)
-          PY
-          SHARD=${{ matrix.shard }} TOTAL=2 python3 -u fetch_qq.py | tee evidence/fetch.log
+          grep -E '^(com\.chaozh\.iReaderFree|cn\.wps\.moffice_eng|tv\.danmaku\.bili)[[:space:]]' yingyongbao.tsv > media.tsv
+          head -n 1 yingyongbao.tsv > control.tsv
+          cat media.tsv >>control.tsv
+          mv control.tsv yingyongbao.tsv
+          SHARD=${{ matrix.shard }} TOTAL=1 python3 -u fetch_qq.py | tee evidence/fetch.log
           cp selection.tsv evidence/
           du -sh arm64-v8a
-          cp ../prebuilt/libaotc.so baseline.so
-          echo "6912e2d57a7a8a7bf24d2263c822bea7ea2bbd743c0e7dc9c6fa3d8075e02c99  baseline.so" | sha256sum -c -
-          cat > measure.c <<'CC'
-          #include <stdio.h>
-          #include <sys/wait.h>
-          #include <sys/resource.h>
-          #include <time.h>
-          #include <unistd.h>
-          #include <errno.h>
-          static long long nanos(void) {
-              struct timespec ts;
-              clock_gettime(CLOCK_MONOTONIC, &ts);
-              return ts.tv_sec * 1000000000LL + ts.tv_nsec;
-          }
-          int main(int argc, char **argv) {
-              struct rusage r;
-              int st;
-              if (argc < 2) return 2;
-              long long start = nanos();
-              pid_t child = fork();
-              if (child < 0) return 3;
-              if (!child) {
-                  execv(argv[1], argv + 1);
-                  _exit(127);
-              }
-              while (wait4(child, &st, 0, &r) < 0)
-                  if (errno != EINTR) return 4;
-              printf("wall_ns=%lld peak_kib=%ld\n", nanos()-start, (long)r.ru_maxrss);
-              return WIFEXITED(st) ? WEXITSTATUS(st) : 5;
-          }
-          CC
-          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android26-clang" measure.c -o measure
-          cat > paired.sh <<'SCRIPT'
-          set -eu
-          test "$(adb shell id -u)" = 2000
-          remote=/data/local/tmp/cache-bench
-          adb shell "mkdir -m 700 $remote && mkdir -m 700 $remote/old $remote/new"
-          adb push libaotc.so baseline.so aotc-prepare measure "$remote/" >/dev/null
-          adb shell "chmod 700 $remote/aotc-prepare $remote/measure"
-          pick=$(awk '/^(com.xs.fm|tv.danmaku.bili)[[:space:]]/ {print $1}' selection.tsv)
-          if [[ -f "arm64-v8a/$pick.apk" ]]; then
-              case $pick in
-                com.xs.fm) units="libsscronet.so libbytehook.so libmetasec_ml.so"; series="new old" ;;
-                tv.danmaku.bili) units="libblkv.so libbili_core.so libignet.so libijkffmpeg.so"; series="old new" ;;
-                *) exit 1 ;;
-              esac
-              mkdir inputs
-              python3 - "$pick" <<'INPUTS'
-          import sys,pathlib,zipfile,shutil
-          with zipfile.ZipFile('arm64-v8a/'+sys.argv[1]+'.apk') as apk:
-           for f in apk.namelist():
-            if f.startswith('lib/arm64-v8a/') and f.endswith('.so') and len(f.split('/'))==3:
-             with apk.open(f) as src,open(pathlib.Path('inputs')/pathlib.Path(f).name,'wb') as dst:
-              shutil.copyfileobj(src,dst)
-          INPUTS
-              adb push inputs "$remote/" >/dev/null
-              run_pair() {
-                 local phase=$1 label=$2 cache=$3 bridge=libaotc.so
-                 if [[ $label == old ]]; then bridge=baseline.so; fi
-                 local cmd="$remote/measure $remote/aotc-prepare $remote/$bridge $remote/$cache"
-                 for unit in $units; do cmd="$cmd $remote/inputs/$unit"; done
-                 echo "$phase $label $cache"
-                 timeout 300 adb shell "$cmd" 2>&1
-              }
-              {
-                echo "$pick"
-                for label in $series; do run_pair cold "$label" "$label"; done
-                for k in 1 2 3 4 5; do
-                  if (( k % 2 )); then order="old new"; else order="new old"; fi
-                  for label in $order; do run_pair warm "$label" "$label"; done
-                done
-                run_pair cross new old
-                run_pair cross old new
-                adb shell "du -sk $remote/old $remote/new"
-              } | tee evidence/compare.txt
-          fi
-          SCRIPT
-          sed -i '/^for _ in {1..5}; do/i bash paired.sh' run.sh
-          bash -n paired.sh
-          bash -n run.sh
-      - name: Build timing probes on a matched sample
-        if: matrix.shard == 0 || matrix.shard == 1
-        run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-34" "build-tools;34.0.0" >bt.log 2>&1 || { tail -c 600 bt.log; exit 1; }
-          cd smoke && bash benchmark.sh
       - name: Create a clean x86-64 AVD
         run: |
           set -eu
@@ -163,32 +67,54 @@ jobs:
             timeout 190 docker build --build-arg "BASE=$base" -t bridge-ci empty-context -f Dockerfile && break
           done
           docker image inspect bridge-ci >/dev/null
-      - name: Exercise in an isolated AVD with public web access
+      - uses: actions/download-artifact@v5
+        with:
+          name: aotc-x86_64
+          run-id: 50621491098
+          github-token: ${{ github.token }}
+          path: smoke
+      - run: cd smoke && sha256sum -c SHA256SUMS
+      - name: Exercise original ELF constructors in an isolated AVD
         run: |
-          docker network create avd-web
-          cat > smoke/web.sh <<'WEB'
-          # Apply rules inside the ephemeral container before starting the emulator.
           set -eu
-          iptables -P OUTPUT DROP
-          iptables -A OUTPUT -o lo -j ACCEPT
-          for net in 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16 224.0.0.0/4; do
-            iptables -A OUTPUT -d "$net" -j REJECT
+          src=engine/src/android
+          sed 's/"AOTC_MODE", "prepare"/"AOTC_MODE", "static"/;s/return misses || runs ||/return misses ||/' "$src/tools/precompile.c" > smoke/check_load.c
+          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android26-clang" -O2 -I"$src/nativebridge" smoke/check_load.c -ldl -o smoke/check-load
+          cd smoke
+          mkdir inputs
+          for app in arm64-v8a/*.apk; do
+            dest="inputs/$(basename "$app" .apk)"
+            mkdir "$dest"
+            unzip -qj "$app" 'lib/arm64-v8a/*.so' -d "$dest/"
           done
-          iptables -A OUTPUT -p udp --dport 53 -j ACCEPT
-          iptables -A OUTPUT -p tcp -m multiport --dports 53,80,443 -j ACCEPT
-          exec setpriv --no-new-privs --bounding-set=-net_admin,-net_raw bash -c 'python3 test_driver.py && bash run.sh'
-          WEB
-          sed -i '/^python3 -u drive.py aotc/i adb shell dumpsys connectivity | grep -i VALIDATED | head -c 900 >evidence/network.txt || true' smoke/run.sh
-          docker run --rm --network avd-web --cap-add NET_ADMIN -e AOTC_QQ=1 -e AOTC_QQ_DIALOGS=1 -e AOTC_ONLY=1 --device=/dev/kvm --shm-size=1g \
+          sed '/^for _ in {1..5}; do/,$d' run.sh > offline.sh
+          cat >>offline.sh <<'BOOT'
+          set -eu
+          adb shell getprop ro.build.fingerprint | tee evidence/props.txt
+          test "$(adb shell id -u)" = 2000
+          remote=/data/local/tmp/ctor-check
+          adb shell "mkdir -m 700 $remote && mkdir -m 700 $remote/cache"
+          adb push libaotc.so check-load inputs "$remote/" >/dev/null
+          adb shell chmod 700 "$remote/check-load"
+          for so in inputs/*/lib{msaoaidsec,mmkv,blkv}.so; do
+            test -f "$so" || continue
+            log=evidence/$(basename "$(dirname "$so")")-$(basename "$so").txt
+            sha256sum "$so" >"$log"
+            rc=0
+            adb logcat -c
+            timeout 40 adb shell "$remote/check-load $remote/libaotc.so $remote/cache $remote/$so" >> "$log" 2>&1 || rc=$?
+            echo "exit=$rc" >> "$log"
+            adb logcat -d -s aotc-fatal aotc-diag > "$log-android"
+            grep -E '^builds=|^exit=|^  code|^  x30|^  pc  ' "$log" || true
+          done
+          BOOT
+          docker run --rm --network none --device=/dev/kvm --shm-size=1g \
             -v "$ANDROID_HOME:$ANDROID_HOME:ro" -e ANDROID_HOME \
-            -v "$PWD/smoke:$PWD/smoke" -w "$PWD/smoke" -e ANDROID_AVD_HOME="$PWD/smoke/avd" \
-            bridge-ci bash web.sh
+            -v "$PWD:$PWD" -w "$PWD" -e ANDROID_AVD_HOME="$PWD/avd" bridge-ci bash offline.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: store-${{ matrix.shard }}
+          name: ctor-${{ matrix.shard }}
           path: smoke/evidence/
           if-no-files-found: warn
           retention-days: 2
-
-
