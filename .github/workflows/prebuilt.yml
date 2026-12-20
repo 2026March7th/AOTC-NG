@@ -31,6 +31,7 @@ jobs:
       - name: Build graphics inputs and all engine objects
         run: |
           set -eu
+          python3 tests/jni_table.py "$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/jni.h"
           clang --version
           cmake --version
           bash scripts/prepare_gfx.sh

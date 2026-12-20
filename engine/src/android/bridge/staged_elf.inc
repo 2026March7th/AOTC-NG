@@ -4,6 +4,7 @@
    entire RX segment. The host mapping is never executable. */
 #include "android/bridge/staged_elf.h"
 #include "android/bridge/log.h"
+#include "android/bridge/host.h"
 #include <pthread.h>
 
 typedef struct {
@@ -53,6 +54,31 @@ static void stage_forget(uint64_t at, size_t size) {
         StagedImage m = staging_elf.images[i];
         if (at < m.base + m.span && (at >= m.base || size > m.base - at))
             staging_elf.images[i] = staging_elf.images[--staging_elf.count];
+    }
+    pthread_mutex_unlock(&staging_elf.lock);
+}
+
+/* A dispatch miss never grants executable status. Record only the layout
+   class of a previously reserved image, without saving page contents. */
+void bridge_stage_diagnose(uint64_t pc) {
+    pthread_mutex_lock(&staging_elf.lock);
+    for (size_t i = 0; i < staging_elf.count; ++i) {
+        StagedImage m = staging_elf.images[i];
+        if (pc < m.base || pc - m.base >= m.span) continue;
+        union { Elf64_Ehdr eh; unsigned char page[4096]; } h;
+        if (!host_copy_checked(h.page, (void*)(uintptr_t)m.base, sizeof h)) break;
+        bool elf = !memcmp(h.eh.e_ident, ELFMAG, SELFMAG);
+        size_t offset = pc - m.base;
+        stage_log("unsealed offset=%zu ELF=%d", offset, elf);
+        if (!elf || h.eh.e_phoff >= sizeof h || h.eh.e_phentsize != sizeof(Elf64_Phdr) ||
+            h.eh.e_phnum > (sizeof h - h.eh.e_phoff) / sizeof(Elf64_Phdr)) break;
+        for (unsigned n = 0; n < h.eh.e_phnum; n++) {
+            Elf64_Phdr p;
+            memcpy(&p, h.page + h.eh.e_phoff + n * sizeof p, sizeof p);
+            if (p.p_type == PT_LOAD && offset >= p.p_vaddr && offset - p.p_vaddr < p.p_memsz)
+                stage_log("PT_LOAD flags=%x size=%zu", p.p_flags, (size_t)p.p_filesz);
+        }
+        break;
     }
     pthread_mutex_unlock(&staging_elf.lock);
 }

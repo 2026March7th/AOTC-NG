@@ -461,9 +461,15 @@ uint64_t bridge_jni_created_vms(void) {
    the opaque identity (including null on detached threads) without guessing
    a TLS offset. platform_entry already checked the exact symbol and address.
    Require the same loaded image that services this VM's GetEnv. */
+static _Thread_local uint64_t current_art_thread;
+
+bool bridge_jni_is_current(uint64_t thread) {
+    return thread && thread == current_art_thread;
+}
+
 static void art_current_thread(CPU* c, void* data) {
     typedef void* (*CurrentThread)(void);
-    X(0) = (uintptr_t)((CurrentThread)data)();
+    current_art_thread = X(0) = (uintptr_t)((CurrentThread)data)();
 }
 
 uint64_t bridge_jni_current_thread(const void* image, void* address) {

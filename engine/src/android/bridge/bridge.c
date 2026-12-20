@@ -360,6 +360,8 @@ static void miss(CPU* c, u64 pc) {
         return;
     }
 #ifdef __ANDROID__
+    if (b.stage_elf && profile && pc >= b.lo && pc < b.exports_base)
+        bridge_stage_diagnose(pc);
     /* An instruction fetch outside the guest code window faults on ARM.
        Let an installed guest handler inspect the original PC and si_addr.
        A missing translation inside the window remains a bridge error. */
@@ -393,6 +395,10 @@ static void miss(CPU* c, u64 pc) {
         Dl_info info;
         if (dladdr((void*)(uintptr_t)pc, &info) && info.dli_fname) {
             const char* slash = strrchr(info.dli_fname, '/');
+            if (profile && info.dli_sname &&
+                !strcmp(info.dli_sname, "_ZNK3art6Thread13DumpJavaStackERNSt3__113basic_ostreamIcNS1_11char_traitsIcEEEEbb"))
+                aotc_logf(4, "aotc-diag", "ART", "stack self=%d suspended=%d locks=%d",
+                          bridge_jni_is_current(c->x[0]), (int)(c->x[2] & 1), (int)(c->x[3] & 1));
             bdiag("NO_CODE outside guest text: %s+0x%llx (%s) LR=0x%llx",
                   slash ? slash + 1 : info.dli_fname,
                   (unsigned long long)(pc - (uintptr_t)info.dli_fbase),

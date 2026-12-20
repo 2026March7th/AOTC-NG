@@ -14,7 +14,8 @@ FIELDS = ("mode", "package", "version", "status", "abi", "loaded", "mapped", "co
           "resumed", "playback", "controls", "crash", "anr", "backend_calls", "object_hits",
           "dispatch_entries", "translation_ms", "missing_imports", "bridge_errors", "reported_jit_fills",
           "host_helper", "aot_dispatches", "jit_dispatches", "jit_fills", "static_build_ms",
-          "static_load_ms", "jit_ms", "compile_wait_ms", "fault_blocks", "fault_instructions")
+          "static_load_ms", "jit_ms", "compile_wait_ms", "fault_blocks", "fault_instructions",
+          "jit_percent", "prepared", "prepare_ms")
 STABLE = {"observed", "unchanged"}
 
 
@@ -57,11 +58,18 @@ def timings(shard):
 
 
 def profile_metrics(row):
+    if "prepare" in row:
+        row["prepared"] = row["prepare"]["status"]
+        row["prepare_ms"] = row["prepare"].get("ms", "-")
     traces = row.get("profiles", {})
     if not traces:
         return
-    for key, field in (("aot", "aot_dispatches"), ("jit", "jit_dispatches"), ("fills", "jit_fills")):
+    for key, field in (("aot", "aot_dispatches"), ("jit", "jit_dispatches"), ("fills", "jit_fills"),
+                       ("hits", "object_hits"), ("builds", "backend_calls")):
         row[field] = sum(t[key] for t in traces.values())
+    total = row["aot_dispatches"] + row["jit_dispatches"]
+    if total:
+        row["jit_percent"] = round(100 * row["jit_dispatches"] / total, 6)
     for key, field in (("build_ns", "static_build_ms"), ("load_ns", "static_load_ms"),
                        ("recover_ns", "jit_ms"), ("wait_ns", "compile_wait_ms")):
         row[field] = round(sum(t[key] for t in traces.values()) / 1e6, 3)
@@ -101,13 +109,15 @@ def read_results(folder, restart=0):
                 if key in records or row["mode"] != log.parent.name:
                     raise ValueError(f"duplicate or inconsistent result {key}")
                 row.update(api=api, shard=shard.name)
-                profile_metrics(row)
                 modules = list(row.get("translation", {}).values())
                 if modules:
                     row["backend_calls"] = sum(m["builds"] for m in modules)
                     row["object_hits"] = sum(m["hits"] for m in modules)
                     row["dispatch_entries"] = sum(m["entries"] for m in modules)
                     row["translation_ms"] = round(sum(m["ms"] for m in modules), 1)
+                # Profile counters survive logcat rollover. Don't add module
+                # records to them or overwrite them with partial log totals.
+                profile_metrics(row)
                 if "missing" in row:
                     row["missing_imports"] = ",".join(row["missing"])
                 failures = "\n".join(row.get("failures", []))

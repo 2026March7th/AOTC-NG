@@ -12,8 +12,8 @@ from report import read_results
 APIS = ("36", "37")
 COLUMNS = ("api", "package", "version", "status", "opened", "background", "resumed", "same_process",
            "crash", "anr", "recovered", "tapped", "feature_changed", "playback", "arm64_executed",
-           "prepared", "prepare_ms", "aot_dispatches", "jit_dispatches", "jit_fills", "object_hits",
-           "static_build_ms", "static_load_ms", "compile_wait_ms", "cold_ms", "display_ms", "fault_blocks",
+           "prepared", "prepare_ms", "aot_dispatches", "jit_dispatches", "jit_percent", "jit_fills", "object_hits", "backend_calls",
+           "static_build_ms", "static_load_ms", "jit_ms", "compile_wait_ms", "cold_ms", "display_ms", "fault_blocks",
            "fault_instructions", "bridge_errors", "shard", "bridge_sha256")
 
 
@@ -43,9 +43,7 @@ def matrix(folder, records, apps, digest, baseline=False):
             if f"{pkg} {expected[key]['abis']} {expected[key]['sha256']}" not in fetch:
                 raise ValueError(f"unverified APK: {key}")
         seen.add(key)
-        prepared = row.get("prepare", {})
-        result = dict(row, recovered=recovered(row), prepared=prepared.get("status", "-"),
-                      prepare_ms=prepared.get("ms", "-"), bridge_sha256=digest)
+        result = dict(row, recovered=recovered(row), bridge_sha256=digest)
         counts = [row.get(k) for k in ("aot_dispatches", "jit_dispatches")]
         if all(isinstance(n, int) for n in counts):
             result["arm64_executed"] = row.get("abi") == "arm64-v8a" and sum(counts) > 0
@@ -72,7 +70,10 @@ def main():
         group = [r for r in rows if r["api"] == api]
         print(api, len(group), dict(Counter(r["status"] for r in group)))
         print({k: sum(r.get(k) is True for r in group)
-               for k in ("opened", "recovered", "feature_changed", "playback", "arm64_executed", "crash", "anr")})
+               for k in ("opened", "recovered", "playback", "crash", "anr")})
+        print("changed and recovered", sum(bool(r.get("recovered") and r.get("feature_changed")) for r in group),
+              "ARM64 confirmed", sum(r.get("arm64_executed") is True for r in group),
+              "unknown", sum("arm64_executed" not in r for r in group))
     if any(r["status"] in {"missing", "unavailable", "driver-error", "missing-log"} for r in rows):
         sys.exit("incomplete matrix, keep missing rows in the denominator")
 

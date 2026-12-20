@@ -13,6 +13,7 @@ from PIL import Image
 import drive
 import prepare
 import fetch_qq
+import daily_matrix
 import yingyongbao
 import report
 
@@ -101,6 +102,12 @@ class DriverTest(unittest.TestCase):
         self.assertEqual(len(data), 704)
         v3 = b"\x03" + data[1:] + (0x1024).to_bytes(8, "little")
         self.assertEqual(drive.decode_profile(v3, 42)["fault"]["source_pc"], 0x1024)
+        totals = dict(profiles={"42": drive.decode_profile(v3, 42)}, object_hits=10,
+                      prepare=dict(status="ready", ms=23))
+        report.profile_metrics(totals)
+        self.assertEqual(totals["jit_percent"], 30.0)
+        self.assertEqual(totals["object_hits"], 1)
+        self.assertEqual((totals["prepared"], totals["prepare_ms"]), ("ready", 23))
         self.assertIsNone(drive.decode_profile(v3[:-8], 42))
         self.assertIsNone(drive.decode_profile(data, 43))
         self.assertIsNone(drive.decode_profile(data[:-1], 42))
@@ -122,6 +129,40 @@ class DriverTest(unittest.TestCase):
         row = dict(profiles={})
         report.profile_metrics(row)
         self.assertNotIn("jit_dispatches", row)
+
+    def test_digest_and_denominator(self):
+        with TemporaryDirectory() as base:
+            root = Path(base)
+            folder = root / "store-0"
+            folder.mkdir()
+            app = dict(package="a.b", version="1", sha256="1"*64, abis="arm64-v8a", baseline_api="36")
+            key = ("aotc", "a.b", "36")
+            row = dict(shard=folder.name, package="a.b", version="1", status="tap-only", opened=True,
+                       background=True, resumed=True, same_process=True, crash=False, anr=False,
+                       abi="arm64-v8a", aot_dispatches=10, jit_dispatches=0)
+            digest = "2"*64
+            (folder / "mount.txt").write_text("Bridge mounted in emulator: " + digest + "\n")
+            fetch = folder / "fetch.log"
+            fetch.write_text("a.b arm64-v8a " + app["sha256"] + "\n")
+            def run(hash_value=digest, baseline=False):
+                return list(daily_matrix.matrix(root, {key: row}, [app], hash_value, baseline))
+            first, absent = run()
+            self.assertTrue(first["recovered"] and first["arm64_executed"])
+            self.assertEqual((absent["api"], absent["status"]), ("37", "missing"))
+            self.assertEqual(len(run(baseline=True)), 1)
+            with self.assertRaisesRegex(ValueError, "wrong bridge"):
+                run("3"*64)
+            row["anr"] = True
+            row.pop("jit_dispatches")
+            self.assertFalse(run()[0]["recovered"])
+            self.assertNotIn("arm64_executed", run()[0])
+            row["version"] = "2"
+            with self.assertRaisesRegex(ValueError, "unrecognized APK"):
+                run()
+            row["version"] = "1"
+            fetch.write_text("a.b arm64-v8a " + digest)
+            with self.assertRaisesRegex(ValueError, "unverified APK"):
+                run()
 
     def test_daily_matrix(self):
         daily = fetch_qq.manifest(True)
