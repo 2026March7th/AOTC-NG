@@ -11,12 +11,55 @@ import zipfile
 
 from PIL import Image
 import drive
+import prepare
 import fetch_qq
 import yingyongbao
 import report
 
 
 class DriverTest(unittest.TestCase):
+    def test_prepare_only_publishes_checked_nonroot_output(self):
+        calls = []
+        reply = "builds=4 hits=3 misses=0 guest=0"
+
+        def sh(cmd, **kw):
+            calls.append(cmd)
+            if cmd.startswith("stat ") or cmd.endswith(" id -u"):
+                return "10432"
+            if cmd.startswith("pm path "):
+                return "package:/data/app/~~xx==/tv.danmaku.bili-yy==/base.apk"
+            if cmd.endswith("echo yes"):
+                return "yes"
+            self.assertTrue(cmd.startswith("su 10432 "))
+            if "mkdir -m 700" in cmd:
+                return "ready"
+            if "aotc-prepare " in cmd:
+                self.assertIn("/lib/arm64/libignet.so", cmd)
+                return reply
+            if "test ! -e" in cmd and "mv " in cmd:
+                return "published"
+            raise AssertionError(cmd)
+
+        self.assertEqual(prepare.prepare(sh, "org.unlisted")["status"], "no-recipe")
+        self.assertFalse(calls)
+        out = prepare.prepare(sh, "tv.danmaku.bili")
+        self.assertEqual((out["status"], out["builds"], out["hits"]), ("ready", 4, 3))
+        for reply in ("TIMEOUT", "builds=4 hits=3 misses=0 guest=1",
+                      "ADB failed (1) \nbuilds=4 hits=3 misses=0 guest=0"):
+            calls.clear()
+            self.assertEqual(prepare.prepare(sh, "tv.danmaku.bili")["status"], "preparation-failed")
+            self.assertFalse(any("mv " in cmd for cmd in calls))
+
+    def test_prepare_rejects_untrusted_paths_and_uid(self):
+        self.assertEqual(prepare.prepare(lambda cmd: "0", "com.xs.fm")["status"], "no-app-uid")
+        for path in ("x;exit", "../x", "bad name", "x$(whoami)"):
+            def sh(cmd):
+                if cmd.startswith("stat "):
+                    return "10432"
+                self.assertEqual(cmd, "pm path com.xs.fm")
+                return f"package:/data/app/{path}/com.xs.fm-xx==/base.apk"
+            self.assertEqual(prepare.prepare(sh, "com.xs.fm")["status"], "no-base")
+
     def test_anr_stack_requires_current_process_and_package(self):
         part = ('----- pid 17 at 2026-12-20 -----\nCmd line: org.sample:media\n'
                 '"main" prio=5 tid=1 Blocked\n  at com.example.Player.load(Player.java:13)\n\n'
@@ -66,6 +109,10 @@ class DriverTest(unittest.TestCase):
         row = dict(profiles={"42": p})
         report.profile_metrics(row)
         self.assertEqual(row["fault_blocks"], "aot/libok.so+0x18")
+        self.assertNotIn("fault_instructions", row)
+        exact = dict(profiles={"42": drive.decode_profile(v3, 42)})
+        report.profile_metrics(exact)
+        self.assertEqual(exact["fault_instructions"], "aot/libok.so+0x24")
         self.assertEqual((row["aot_dispatches"], row["jit_dispatches"]), (7, 3))
         self.assertEqual((row["static_load_ms"], row["compile_wait_ms"]), (0.5, 0.003))
         p["fault"]["library"] = "/data/user/0/sample/libok.so"

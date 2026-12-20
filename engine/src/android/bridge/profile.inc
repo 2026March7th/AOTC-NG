@@ -13,6 +13,7 @@ static _Atomic GuestFn* targets;
 static char trace_marker[640];
 static _Atomic uint64_t trace_base;
 static _Atomic unsigned trace_events;
+static _Atomic uint64_t trace_seen[1024];
 #include "android/bridge/source_map.inc"
 
 /* A second explicit opt-in selects one soname for startup tracing. Do not
@@ -34,10 +35,26 @@ static void profile_event(uint64_t caller, const char* event, uint64_t value) {
     if (!base || caller < base || atomic_load_explicit(&trace_events, memory_order_relaxed) >= 512) return;
     for (Module* m = atomic_load_explicit(&b.modules, memory_order_acquire); m; m = m->next) {
         if (m->base != base || caller < m->lo || caller >= m->hi) continue;
-        if (atomic_fetch_add_explicit(&trace_events, 1, memory_order_relaxed) < 512)
-            aotc_logf(4, "aotc-diag", "ABI", "%s+0x%llx %s %s", m->library,
-                      (unsigned long long)(caller - base), event,
-                      !value ? "zero" : value == UINT64_MAX ? "minus-one" : "nonzero");
+        /* A tight file or string scan can emit thousands of identical
+           events before the next constructor. Keep the first occurrence
+           of each call site, symbol and result class. */
+        uint32_t kind = !value ? 1 : value == UINT64_MAX ? 2 : 3;
+        uint32_t tag = 2166136261u;
+        for (const char* s = event; *s; ++s) tag = (tag ^ (uint8_t)*s) * 16777619u;
+        uint64_t key = (caller - base) << 32 | (tag & ~3u) | kind;
+        unsigned i = ((uint32_t)((caller - base) >> 2) ^ tag ^ kind) & 1023;
+        for (unsigned n = 0; n < 1024; ++n, i = (i + 1) & 1023) {
+            uint64_t old = atomic_load_explicit(&trace_seen[i], memory_order_relaxed);
+            if (!old && atomic_compare_exchange_strong_explicit(&trace_seen[i], &old, key,
+                                                                 memory_order_relaxed, memory_order_relaxed)) {
+                if (atomic_fetch_add_explicit(&trace_events, 1, memory_order_relaxed) < 512)
+                    aotc_logf(4, "aotc-diag", "ABI", "%s+0x%llx %s %s", m->library,
+                              (unsigned long long)(caller - base), event,
+                              kind == 1 ? "zero" : kind == 2 ? "minus-one" : "nonzero");
+                return;
+            }
+            if (old == key) return;
+        }
         return;
     }
 }
