@@ -449,7 +449,7 @@ def profiles(pkg, pids):
     for pid in sorted(pids):
         if not re.fullmatch(r"[1-9][0-9]{0,8}", pid):
             continue
-        path = f"/data/user/0/{pkg}/code_cache/aotc-profile-{pid}.bin"
+        path = f"/data/user/0/{pkg}/code_cache/android-aot/aotc-profile-{pid}.bin"
         data = adb("exec-out", f"test -f {path} && test ! -L {path} && head -c 257 {path}",
                    binary=True, seconds=4)
         trace = decode_profile(data, pid)

@@ -17,6 +17,50 @@ import report
 
 
 class DriverTest(unittest.TestCase):
+    def test_middle_fault_evidence(self):
+        lines = ["I aotc-diag: [AOT] ok"] * 500
+        lines += ["E ActivityManager: ANR in org.sample", "E ActivityManager: Reason: input wait",
+                  "F DEBUG   : " + "x" * 800 + " #00 pc 00001234", "I other: noise"]
+        lines += ["I aotc-diag: [JIT] ok"] * 500
+        events = drive.event_log("\n".join(lines))
+        self.assertIn("ANR in org.sample", events)
+        self.assertIn("Reason: input wait", events)
+        self.assertIn("#00 pc 00001234", events)
+        self.assertNotIn("I other", events)
+
+    def test_profile_layout_and_privacy(self):
+        data = drive.PROFILE.pack(1, 42, 7, 3, 1, 2, 1, 1000000, 500000, 3000000, 3000,
+                                  2, 0x987650, 12, 2048, 0x987640, 0x1018, 0x1000, 0, 16, b"libok.so")
+        self.assertEqual(len(data), 256)
+        self.assertIsNone(drive.decode_profile(data, 43))
+        self.assertIsNone(drive.decode_profile(data[:-1], 42))
+        p = drive.decode_profile(data, 42)
+        row = dict(profiles={"42": p})
+        report.profile_metrics(row)
+        self.assertEqual(row["fault_blocks"], "aot/libok.so+0x18")
+        self.assertEqual((row["aot_dispatches"], row["jit_dispatches"]), (7, 3))
+        self.assertEqual((row["static_load_ms"], row["compile_wait_ms"]), (0.5, 0.003))
+        p["fault"]["library"] = "/data/user/0/sample/libok.so"
+        row = dict(profiles={"42": p})
+        report.profile_metrics(row)
+        self.assertNotIn("fault_blocks", row)
+        row = dict(profiles={})
+        report.profile_metrics(row)
+        self.assertNotIn("jit_dispatches", row)
+
+    def test_daily_matrix(self):
+        daily = fetch_qq.manifest(True)
+        self.assertEqual(len(daily), 120)
+        parts = [fetch_qq.manifest(True, baseline_api=api) for api in ("36", "37")]
+        self.assertEqual(list(map(len, parts)), [63, 57])
+        for total in (12, 16):
+            rows = [app for n in range(total + 1)
+                    for app in fetch_qq.shard_apps(daily, n, total, "com.microsoft.emmx")]
+            self.assertCountEqual([a["package"] for a in daily], [a["package"] for a in rows])
+        self.assertEqual(fetch_qq.manifest(True, "com.xs.fm")[0]["baseline_api"], "37")
+        with self.assertRaises(ValueError):
+            fetch_qq.manifest(True, "com.typo")
+
     def test_download_resume_and_cache(self):
         data = io.BytesIO()
         with zipfile.ZipFile(data, "w") as apk:

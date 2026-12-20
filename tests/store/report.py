@@ -13,7 +13,8 @@ FIELDS = ("mode", "package", "version", "status", "abi", "loaded", "mapped", "co
           "api", "shard", "aot_ready", "privacy", "guest", "feature", "feature_changed", "background",
           "resumed", "playback", "controls", "crash", "anr", "backend_calls", "object_hits",
           "dispatch_entries", "translation_ms", "missing_imports", "bridge_errors", "reported_jit_fills",
-          "host_helper")
+          "host_helper", "aot_dispatches", "jit_dispatches", "jit_fills", "static_build_ms",
+          "static_load_ms", "jit_ms", "compile_wait_ms", "fault_blocks")
 STABLE = {"observed", "unchanged"}
 
 
@@ -55,6 +56,28 @@ def timings(shard):
                           round(median(r[2] for r in samples[2:]) / 1e6, 4))
 
 
+def profile_metrics(row):
+    traces = row.get("profiles", {})
+    if not traces:
+        return
+    for key, field in (("aot", "aot_dispatches"), ("jit", "jit_dispatches"), ("fills", "jit_fills")):
+        row[field] = sum(t[key] for t in traces.values())
+    for key, field in (("build_ns", "static_build_ms"), ("load_ns", "static_load_ms"),
+                       ("recover_ns", "jit_ms"), ("wait_ns", "compile_wait_ms")):
+        row[field] = round(sum(t[key] for t in traces.values()) / 1e6, 3)
+    blocks = []
+    for t in traces.values():
+        f = t.get("fault")
+        if not f or not re.fullmatch(r"[\w.+-]+\.so", f["library"]):
+            continue
+        offset = f["guest_entry"] - f["elf_base"]
+        if f["host_entry"] and 0 <= offset < 1 << 31:
+            source = "jit" if f["recovered"] else "aot"
+            blocks.append(f"{source}/{f['library']}+0x{offset:x}")
+    if blocks:
+        row["fault_blocks"] = ",".join(sorted(set(blocks)))
+
+
 def read_results(folder, restart=0):
     records = {}
     for shard in sorted(folder.glob("store-*")):
@@ -72,6 +95,7 @@ def read_results(folder, restart=0):
                 if key in records or row["mode"] != log.parent.name:
                     raise ValueError(f"duplicate or inconsistent result {key}")
                 row.update(api=api, shard=shard.name)
+                profile_metrics(row)
                 modules = list(row.get("translation", {}).values())
                 if modules:
                     row["backend_calls"] = sum(m["builds"] for m in modules)
