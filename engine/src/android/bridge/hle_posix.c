@@ -105,6 +105,32 @@ static uint64_t wide_int(int64_t r) {
     return (uint64_t)r;
 }
 
+#ifdef __ANDROID__
+/* LP64 bionic dirents can be passed through unchanged. The selector and
+   comparator are guest addresses, including when a callback scans again. */
+typedef struct { uint64_t select, compare; } Scan;
+static _Thread_local Scan scan;
+
+static int scan_select(const struct dirent* entry) {
+    const uint64_t arg = (uintptr_t)entry;
+    return (int32_t)bridge_call(scan.select, &arg, 1);
+}
+
+static int scan_compare(const struct dirent** a, const struct dirent** b) {
+    const uint64_t args[] = {(uintptr_t)a, (uintptr_t)b};
+    return (int32_t)bridge_call(scan.compare, args, 2);
+}
+
+static void g_scandir(CPU* c, void* data) {
+    (void)data;
+    Scan previous = scan;
+    scan = (Scan){X(2), X(3)};
+    int n = scandir(STR(0), PTR(1), scan.select ? scan_select : NULL, scan.compare ? scan_compare : NULL);
+    scan = previous;
+    X(0) = wide_int(n);
+}
+#endif
+
 static struct {
     bool online; /* hle_set_network's */
     /* the objects of the host's C library that are no constant address on every host (Windows' environ is a
@@ -2571,7 +2597,8 @@ const HleSymbol hle_posix[] = {
     P(statvfs), P(fstatvfs), P(timerfd_create), P(timerfd_settime), P(timerfd_gettime), P(mkdirat), P(renameat), P(fdopendir),
     P(__sched_cpucount), P(getprogname), P(mkostemp), A(renameat2, g_renameat2),
     P(setmntent), P(getmntent), P(endmntent),
-    P(rewinddir), P(seekdir), P(telldir),
+    P(rewinddir), P(seekdir), P(telldir), PH(readdir64, readdir),
+    A(scandir, g_scandir), A(scandir64, g_scandir), P(alphasort), PH(alphasort64, alphasort),
     P(posix_openpt), P(grantpt), P(unlockpt), P(ptsname), P(ptsname_r),
     /* Both ABIs use 64-bit off_t. A missing preallocation call must not
        report success and leave a shared mapping beyond the end of its file. */

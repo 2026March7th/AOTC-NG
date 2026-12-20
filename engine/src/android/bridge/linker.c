@@ -17,6 +17,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef __ANDROID__
+#include <sys/mman.h>
+#endif
 #ifdef _WIN32
 #include <io.h>
 #define LIBRARY_OPEN_FLAGS (O_RDONLY | O_BINARY | O_NOINHERIT)
@@ -759,6 +762,32 @@ static bool read_library(const LibraryFile* file, void* out, uint64_t size, uint
            plat_pread_fd(file->fd, out, size, file->start + offset) == (int64_t)size;
 }
 
+/* The caller has reserved and committed this exact PT_LOAD range. Map
+   complete pages privately so relocations never write into the APK and
+   clean pages can be shared. Edges and unaligned ZIP members still use
+   bounded reads, leaving adjacent segments and zero-filled BSS intact. */
+static bool load_segment(const LibraryFile* file, const GuestLibrary* l, const Elf64_Phdr* ph) {
+    uint64_t at = l->base + ph->p_vaddr, size = ph->p_filesz, off = ph->p_offset;
+    if (!contains(l, at, size) || off > file->size || size > file->size - off) return false;
+#ifdef __ANDROID__
+    size_t mask = (size_t)getpagesize() - 1;
+    size_t head = (0 - at) & mask;
+    uint64_t position = file->start + off;
+    if (size > head && ((position ^ at) & mask) == 0) {
+        size_t whole = (size - head) & ~mask;
+        void* page = (void*)(uintptr_t)(at + head);
+        if (whole && mmap(page, whole, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_FIXED,
+                          file->fd, (off_t)(position + head)) != MAP_FAILED) {
+            if (head && !read_library(file, (void*)(uintptr_t)at, head, off)) return false;
+            size_t copied = head + whole;
+            return size == copied ||
+                   read_library(file, (void*)(uintptr_t)(at + copied), size - copied, off + copied);
+        }
+    }
+#endif
+    return read_library(file, (void*)(uintptr_t)at, size, off);
+}
+
 static bool read_header(const LibraryFile* file, Elf64_Ehdr* eh) {
     return read_library(file, eh, sizeof *eh, 0) && !memcmp(eh->e_ident, ELFMAG, SELFMAG) &&
            eh->e_ident[EI_CLASS] == ELFCLASS64 && eh->e_ident[EI_DATA] == ELFDATA2LSB &&
@@ -888,7 +917,7 @@ static GuestLibrary* load_file(const char* path, const LibraryFile* file, char* 
     l->path = copy(path);
     for (unsigned i = 0; i < eh.e_phnum; ++i) {
         if (ph[i].p_type != PT_LOAD || !ph[i].p_filesz) continue;
-        if (!read_library(file, (void*)(uintptr_t)(l->base + ph[i].p_vaddr), ph[i].p_filesz, ph[i].p_offset)) {
+        if (!load_segment(file, l, &ph[i])) {
             snprintf(error, error_size, "\"%s\": cannot read its segments", path);
             free(l->path);
             free(l);

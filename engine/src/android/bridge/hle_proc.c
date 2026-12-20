@@ -23,12 +23,10 @@
 #include <unistd.h>
 #endif
 
+#ifndef __ANDROID__
 static char g_package[256] = "app";
 
-/* A real arm64 device's /proc/cpuinfo (Cortex-A53), matching ndkTranslation's
-   /system/etc/cpuinfo.arm64.txt. Guest fingerprint/anti-abuse libraries read this
-   to decide whether they run on a genuine ARM device. Presenting the host x86
-   cpuinfo makes device registration (e.g. ByteDance did) fail. */
+/* Desktop CPU description for the emulated ARM64 target. */
 static const char arm64_cpuinfo[] =
     "processor\t: 0\n"
     "BogoMIPS\t: 1.00\n"
@@ -66,6 +64,8 @@ static const char* own_file(const char* path) {
     int n = snprintf(own, sizeof own, "/proc/%u/", (unsigned)host_pid());
     return n > 0 && !strncmp(path, own, (size_t)n) ? path + n : NULL;
 }
+
+#endif
 
 /* ---- the system's libraries as files ----
    /system/lib64/<name> and /system/lib/<name> of a library the HLE is (libvulkan.so, libEGL.so): an ELF shared
@@ -141,6 +141,7 @@ bool hle_proc_stub_library(int fd, char* name, size_t size) {
 #endif
 }
 
+#ifndef __ANDROID__
 /* the 15 bytes of a thread's name the kernel keeps: the package's first */
 static void comm(char out[16]) {
     snprintf(out, 16, "%s", g_package);
@@ -190,7 +191,15 @@ static int write_library(void* context, uint64_t base, const char* name, uint64_
     return 0;
 }
 
+#endif
+
 int hle_proc_open(const char* path) {
+#ifdef __ANDROID__
+    /* Android already provides this process's real /proc files. Leave
+       permissions, task IDs and the complete mapping list to the kernel. */
+    const char* library = path ? system_library(path) : NULL;
+    if (!library) return -2;
+#else
     /* Guest-facing /proc/cpuinfo: hand out a genuine arm64 (Cortex-A53) view
        instead of the host x86 one. Covered for fopen/open/openat via callers. */
     if (path && !strcmp(path, "/proc/cpuinfo")) {
@@ -219,9 +228,11 @@ int hle_proc_open(const char* path) {
     else if (!strcmp(file, "cmdline")) command = true;
     else if (!strcmp(file, "comm")) name = true;
     else return -2;
+#endif
     FILE* f = tmpfile();
     if (!f) return -1;
     if (library) write_stub(f, library);
+#ifndef __ANDROID__
     if (write) write(f);
     if (maps) linker_each(write_library, f);
     if (command) fwrite(g_package, 1, strlen(g_package) + 1, f);
@@ -230,6 +241,7 @@ int hle_proc_open(const char* path) {
         comm(n);
         fprintf(f, "%s\n", n);
     }
+#endif
     fflush(f);
     int fd = dup(fileno(f)); /* the descriptor keeps the file after the stream goes */
     fclose(f);
@@ -242,9 +254,16 @@ int hle_proc_open(const char* path) {
 }
 
 long hle_proc_readlink(const char* path, char* buffer, size_t size) {
+#ifdef __ANDROID__
+    (void)path;
+    (void)buffer;
+    (void)size;
+    return -2;
+#else
     const char* file = path ? own_file(path) : NULL;
     if (!file || strcmp(file, "exe")) return -2;
     size_t n = strlen(app_exe) < size ? strlen(app_exe) : size;
     memcpy(buffer, app_exe, n);
     return (long)n;
+#endif
 }

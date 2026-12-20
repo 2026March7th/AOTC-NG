@@ -5,6 +5,7 @@
 #include <android/api-level.h>
 #include <android/native_activity.h>
 #include <dlfcn.h>
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <fnmatch.h>
@@ -289,7 +290,38 @@ static int check_system_cpp(void) {
     return value == 42 && (guard & 1) && !acquire(&guard);
 }
 
+static int only_dots(const struct dirent* d) {
+    return !strcmp(d->d_name, ".") || !strcmp(d->d_name, "..");
+}
+static int reverse_names(const struct dirent** a, const struct dirent** b) {
+    return strcmp((*b)->d_name, (*a)->d_name);
+}
+static int check_process(const char* dir) {
+    struct dirent** list = NULL;
+    int count = scandir(dir, &list, only_dots, reverse_names);
+    if (count < 0) return 0;
+    int sorted = count == 2 && !strcmp(list[0]->d_name, "..") && !strcmp(list[1]->d_name, ".");
+    for (int i = 0; i < count; ++i) free(list[i]);
+    free(list);
+    if (!sorted) return 0;
+    FILE* f = fopen("/proc/self/status", "r");
+    if (!f) return 0;
+    char line[512];
+    unsigned uid = (unsigned)-1;
+    while (fgets(line, sizeof line, f))
+        if (sscanf(line, "Uid: %u", &uid) == 1) break;
+    fclose(f);
+    if (uid != getuid()) return 0;
+    int fd = open("/proc/self/cmdline", O_RDONLY);
+    if (fd < 0) return 0;
+    ssize_t n = read(fd, line, sizeof line);
+    close(fd);
+    return n >= (ssize_t)sizeof "org.aotc.probe" &&
+           !memcmp(line, "org.aotc.probe", sizeof "org.aotc.probe");
+}
+
 static int check_io(ANativeActivity* activity) {
+    if (!check_process(activity->internalDataPath)) return 0;
     if (!check_scope() || !check_system_cpp()) return 0;
     if (!check_fetch_fault()) return 0;
     if (table_switch(0) != 40 || table_switch(1) != 43 || table_switch(96) != 42 || table_switch(97) != 0) return 0;
