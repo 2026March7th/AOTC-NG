@@ -206,7 +206,7 @@ while i < len(lines):
         builds[o] = {"src": src, "attrs": attrs}; i = j; continue
     i += 1
 print("found", len(builds), "core objects", flush=True)
-EXTRA = "-fPIC -ftls-model=global-dynamic -Wno-error -Wno-unused-parameter"
+EXTRA = "-fPIC -ffunction-sections -fdata-sections -ftls-model=global-dynamic -Wno-error -Wno-unused-parameter"
 def compile_core(item):
     o, info = item
     a = info["attrs"]
@@ -327,6 +327,13 @@ if "$CC24" "${COMMON_GP[@]}" -include "$PREBUILT/android_prelude_renamed.h" \
      -c src/glslc/emit.c -o "$FULL/glslc_emit.o" 2>"$FULL/glslc_emit.o.err"; then
   OK=$((OK+1))
 else echo "FAIL emit: $(head -1 "$FULL/glslc_emit.o.err")"; FAIL=$((FAIL+1)); fi
+# The shared backend also refers to ARM/Thumb decoders. Only include
+# decoder tables and profile rules, never the ARM dynamic executor.
+for name in a32 thumb vector_decode profile; do
+  "$CC24" -std=gnu2x -O2 -fPIC -ffunction-sections -w -D_GNU_SOURCE -Dfar=aotc_far_unused -D I=I \
+    -D__ANDROID_API__=26 -ftls-model=global-dynamic "${INC[@]}" -c "src/common/cpu/arm/$name.c" \
+    -o "$FULL/decoder_$name.o" || die "ARM decoder $name"
+done
 # H. AArch64 runtime helpers
 comp src/common/cpu/aarch64/cpu_helpers.c armhlp_cpu_helpers
 comp src/common/utilities/c_locale.c armhlp_c_locale

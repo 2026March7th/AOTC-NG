@@ -31,6 +31,10 @@
 #endif
 #if defined(__linux__)
 #include <sys/syscall.h>
+#ifdef __ANDROID__
+#include <sys/timerfd.h>
+#include <sys/eventfd.h>
+#endif
 #include <poll.h>
 #elif defined(__FreeBSD__)
 #include <sys/thr.h>
@@ -422,6 +426,25 @@ uint32_t hle_kernel_tid(void) {
 }
 
 long hle_kernel_syscall(long number, const uint64_t a[6], CPU* c, bool* known) {
+#ifdef __ANDROID__
+    /* AArch64 Linux numbers, shared by bionic syscall() and raw SVC.
+       Bionic LP64 uses the same itimerspec layout on both architectures.
+       Return raw -errno and leave libc errno conversion to kernel_result. */
+    if (number == 19 || (number >= 85 && number <= 87)) {
+        int saved = errno, rc;
+        switch (number) {
+        case 19: rc = eventfd((unsigned)a[0], (int)a[1]); break;
+        case 85: rc = timerfd_create((int)a[0], (int)a[1]); break;
+        case 86: rc = timerfd_settime((int)a[0], (int)a[1], (const struct itimerspec*)(uintptr_t)a[2],
+                                      (struct itimerspec*)(uintptr_t)a[3]); break;
+        default: rc = timerfd_gettime((int)a[0], (struct itimerspec*)(uintptr_t)a[1]); break;
+        }
+        long result = rc < 0 ? -errno : rc;
+        errno = saved;
+        if (known) *known = true;
+        return result;
+    }
+#endif
     if (s.verbose && ((number >= 129 && number <= 138) || number == 240))
         fprintf(stderr, "scarletnx-android: syscall(%ld, 0x%llx, 0x%llx, 0x%llx, 0x%llx) from 0x%llx\n", number,
                 (unsigned long long)a[0], (unsigned long long)a[1], (unsigned long long)a[2],

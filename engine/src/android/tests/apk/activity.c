@@ -46,6 +46,27 @@ static long raw_syscall(long number) {
     return result;
 }
 
+static long raw_timerfd(long clock, long flags) {
+    register long id __asm__("x8") = 85;
+    register long result __asm__("x0") = clock;
+    register long mode __asm__("x1") = flags;
+    __asm__ volatile("svc #0" : "+r"(result) : "r"(id), "r"(mode) : "memory", "cc");
+    return result;
+}
+
+static int check_timer_syscalls(void) {
+    errno = ERANGE;
+    if (raw_timerfd(-1, 0) != -EINVAL || errno != ERANGE) return 0;
+    if (syscall(85, -1, 0) != -1 || errno != EINVAL) return 0;
+    long fd = syscall(85, CLOCK_MONOTONIC, TFD_NONBLOCK | TFD_CLOEXEC);
+    if (fd < 0) return 0;
+    struct itimerspec spec = {.it_value.tv_sec = 60}, observed = {0};
+    int ok = !syscall(86, fd, 0, &spec, NULL) && !syscall(87, fd, &observed) &&
+             observed.it_value.tv_sec > 0 && observed.it_value.tv_sec <= 60;
+    close((int)fd);
+    return ok;
+}
+
 static void increment(void* arg) { ++*(int*)arg; }
 
 static void check_abi(void* cookie, const char* name, const char* value, uint32_t serial) {
@@ -89,6 +110,7 @@ static int check_runtime(void) {
 }
 
 static int check_io(ANativeActivity* activity) {
+    if (!check_timer_syscalls()) return 0;
     errno = ERANGE;
     if (raw_syscall(-1) != -ENOSYS || errno != ERANGE ||
         raw_syscall(172) != getpid() || raw_syscall(178) != gettid()) return 0;

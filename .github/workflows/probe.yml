@@ -25,6 +25,12 @@ jobs:
           echo "AOTC_WORK=$PWD" >> "$GITHUB_ENV"
           echo "NDK=$ANDROID_HOME/ndk/26.3.11579264" >> "$GITHUB_ENV"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;26.3.11579264' >sdk.log 2>&1 || { tail -c 900 sdk.log; exit 1; }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ScarletNX/build/tools
+            ScarletNX/.cache/cpm
+          key: snx-0f24754585-static-backend-v2
       - name: Build graphics inputs and all engine objects
         run: |
           set -eu
@@ -83,7 +89,7 @@ jobs:
           set -exo pipefail
           timeout 10 adb logcat -c
           trap 'timeout 8 adb logcat -d -s AndroidRuntime:E DEBUG:E AotcProbe:I aotc-diag:I aotc-fatal:I | tail -50' ERR
-          timeout 180 bash -x engine/src/android/tests/apk/run.sh out/libaotc.so
+          timeout 180 bash engine/src/android/tests/apk/run.sh out/libaotc.so
       - name: Analyze all maintained C translation units
         if: always() && hashFiles('out/libaotc.so') != ''
         run: |
