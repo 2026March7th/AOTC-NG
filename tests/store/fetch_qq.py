@@ -13,7 +13,7 @@ import zipfile
 def download(url, path):
     # Resume at most once on an interrupted transfer. Only a verified full
     # archive is ever moved into the directory enumerated by the driver.
-    args = ["curl", "-fsS", "--proto", "=https", "--connect-timeout", "12",
+    args = ["curl", "-fsS", "--proto", "=https", "--connect-timeout", "22",
             "--max-time", "210", "--max-filesize", "980000000", "-o", str(path)]
     result = subprocess.run([*args, url])
     if result.returncode in (6, 7, 18, 28, 52, 55, 56, 92):
@@ -49,10 +49,9 @@ def fetch(app, folder=Path("arm64-v8a")):
         with tempfile.TemporaryDirectory(dir=folder) as tmp:
             path = Path(tmp) / "payload"
             if not download(url, path) or not verified(path, app):
-                print(package, "unavailable or mismatched", flush=True)
-                return
+                return f"{package} unavailable or mismatched"
             path.replace(target)
-    print(package, app["abis"], app["sha256"], flush=True)
+    return f"{package} {app['abis']} {app['sha256']}"
 
 
 def shard_apps(apps, shard, total, isolate):
@@ -92,7 +91,9 @@ if __name__ == "__main__":
     apps = manifest(os.getenv("AOTC_DAILY") == "1", os.getenv("AOTC_PACKAGES"), os.getenv("BASELINE_API"))
     selected = shard_apps(apps, shard, total, os.getenv("ISOLATE"))
     with ThreadPoolExecutor(3) as pool:
-        list(pool.map(fetch, selected))
+        # Keep each verified row intact even when several downloads finish together.
+        for result in pool.map(fetch, selected):
+            print(result, flush=True)
     with open("selection.tsv", "w", encoding="utf-8") as file:
         for app in selected:
             print(app["package"], app["version"], False, sep="\t", file=file)

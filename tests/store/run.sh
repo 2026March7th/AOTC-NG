@@ -106,7 +106,6 @@ grep -iE 'nativebridge|native.bridge|aotc|ndk_translation|CANNOT LINK' evidence/
 benchmark aotc arm64-v8a
 if [[ ${AOTC_PROFILE:-0} == 1 ]]; then
   test "$(adb shell getprop ro.debuggable | tr -d '\r')" = 1
-  adb shell setprop debug.aotc.profile 1
-  trap 'adb shell setprop debug.aotc.profile 0' EXIT
+  # Profiling is only enabled for the selected package by drive.py.
 fi
 python3 -u drive.py aotc

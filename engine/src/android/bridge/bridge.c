@@ -121,6 +121,12 @@ typedef struct {
     Dispatch* dispatch;
     unsigned char* stack;
     GuestSignals signals;
+    /* Only the owning thread and its synchronous fault handler use these. */
+    struct {
+        _Atomic(Export*) entry;
+        _Atomic uint64_t lr;
+    } recent[8];
+    _Atomic unsigned cursor;
     /* bionic arm64 reserves slots -3 through 7 relative to TPIDR_EL0. */
     uint64_t tls[3 + 8];
 } Thread;
@@ -424,6 +430,13 @@ static void svc(CPU* c, u32 imm) {
 static void call_export(CPU* c, u64 entry) {
     Export* e = &b.exports[(entry - b.exports_base) >> 2];
     if (b.trace_imports) fprintf(stderr, "guest import: %s\n", e->name);
+    if (profile) {
+        Thread* t = c->thread;
+        unsigned i = atomic_load_explicit(&t->cursor, memory_order_relaxed);
+        atomic_store_explicit(&t->recent[i & 7].entry, e, memory_order_relaxed);
+        atomic_store_explicit(&t->recent[i & 7].lr, c->x[30], memory_order_relaxed);
+        atomic_store_explicit(&t->cursor, i + 1, memory_order_release);
+    }
     signals_in_export(entry);
     hle_errno_begin();
     if (e->blocks) {

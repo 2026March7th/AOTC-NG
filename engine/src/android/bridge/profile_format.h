@@ -11,6 +11,8 @@ typedef struct {
     _Atomic uint64_t fault;
     uint64_t host, address, guest, host_entry, guest_entry, elf_base, recovered, lr;
     char library[96];
+    uint64_t callers[8];
+    char imports[8][48];
 } Profile;
-_Static_assert(sizeof(Profile) == 20 * 8 + 96, "store profile format v1");
+_Static_assert(sizeof(Profile) == 704, "store profile format v2");
 #endif
