@@ -3,11 +3,11 @@ cn.missevan	blkv msr msrkn blog shadowhook bytehook bili_core jl_bluetooth ignet
 com.autonavi.minimap	c++_shared mmkv amapcrash serverkey amapaccount amapnsq amapmain amapstore amaplog ajxbiz2 amapr amapdsl map_kit assembly_kit amapsync loc_base amaploc location_kit OSL_MNN amapml
 com.baidu.BaiduMap	wmAliAgainstId c++_shared baidumap_breakpad xcrash app_BaiduVIlib app_BaiduMapBaselib aime app_BaiduMapApplib mpcr fire yalog base64encoder_v2_0 Qt msaoaidsec
 com.baidu.newapp	c++_shared swanKV coroner protobuf-lite ai-entry yalog base64encoder_v2 fire zeuswebviewchromium
-com.dragon.read	c++_shared mmkv flipped dragoncore zoin keva jato sysoptimizer videodec monitorcollector-lib metasec_ml imagepipeline vcbasekit ttcrypto shadowhook sscronet ttheif_dec bdheif ttboringssl avmdlbase bytehook lynxsecurity lynxservice alog Encryptor npth lynxbase lynx_text_service godzilla-sysopt lynx_markdown ByteVC1_dec byteVC2dec
-com.gstarmc.android	jgdtc gstarcadmc
+com.dragon.read	c++_shared mmkv flipped dragoncore zoin keva jato sysoptimizer videodec monitorcollector-lib metasec_ml imagepipeline vcbasekit ttcrypto shadowhook sscronet ttheif_dec bdheif ttboringssl avmdlbase bytehook lynxsecurity lynxservice alog Encryptor npth lynxbase
+com.gstarmc.android	gstarcadmc
 com.lemon.lv	flipped keva jato metasec_ml sscronet gecko_encrypt res_pool
 com.meitu.wink	mmkv stephen_strange mttmo labdeviceinfo c++_shared Manis mtcrypt mtlabrecord vldp PVGLive vllog vlgru nativeff vlai MTLReportTool AIModelKit xcrash ffmpeg PVGVideoCodec mtmvcore mtmcollector ali-id-lib turingad pag httpelf aidetectionplugin glide-webp n Qt
-com.microsoft.emmx	oneds telclient mip_core_gn chrome
+com.microsoft.emmx	oneds telclient mip_core_gn
 com.microsoft.office.onenote	c++_shared plat 7zofficeassetdecoder stg appcodemarkerandroid logger msxml xmllite dwritecore dwriteshim gdi wic skiaoffice crypto mso20android csisoap mso30android licensebridge mso40uiandroid OcsClient ssl csiandroid mso50android mso98android
 com.microsoft.office.word	c++_shared plat 7zofficeassetdecoder stg appcodemarkerandroid dwritecore dwriteshim gdi wic skiaoffice msxml xmllite crypto mso20android csisoap mso30android licensebridge hockey_exception_handler jsi sdxruntime mso40uiandroid OcsClient ssl csiandroid mso50android mso98android msoandroid
 com.sohu.sohuvideo	mmkv c++_shared marsxlog sofaplayer

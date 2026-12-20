@@ -10,7 +10,7 @@ from fetch_qq import manifest
 from report import read_results
 
 APIS = ("36", "37")
-COLUMNS = ("api", "package", "version", "status", "opened", "background", "resumed", "same_process",
+COLUMNS = ("api", "package", "version", "status", "abi", "loaded", "opened", "background", "resumed", "same_process",
            "crash", "anr", "recovered", "tapped", "feature_changed", "playback", "audio_active", "paused",
            "played_again", "background_playing", "background_audio", "arm64_executed",
            "prepared", "prepare_ms", "aot_dispatches", "jit_dispatches", "jit_percent", "jit_fills", "object_hits", "backend_calls",
@@ -66,7 +66,8 @@ def main():
         writer = csv.DictWriter(out, COLUMNS, delimiter="\t", lineterminator="\n",
                                 extrasaction="ignore", restval="-")
         writer.writeheader()
-        writer.writerows(rows)
+        for row in rows:
+            writer.writerow({k: v for k, v in row.items() if v is not None})
     for api in APIS:
         group = [r for r in rows if r["api"] == api]
         print(api, len(group), dict(Counter(r["status"] for r in group)))
