@@ -1,5 +1,6 @@
 """Explicitly enabled, offline UI flow for the pinned YingYongBao corpus."""
 import json
+import os
 import re
 import time
 import xml.etree.ElementTree as ET
@@ -57,10 +58,11 @@ def exercise(row, folder, component, pid):
     from drive import changed_pixels, foreground, sh, shot
 
     pkg = row["package"]
+    dialogs = os.getenv("AOTC_QQ_DIALOGS") == "1"
     actions = row["actions"] = []
     for step in range(5):
         xml = sh("uiautomator dump /data/local/tmp/ui.xml >/dev/null && cat /data/local/tmp/ui.xml", seconds=8)
-        choice, labels = choose(xml, pkg, row.get("privacy"), {a["label"] for a in actions})
+        choice, labels = choose(xml, pkg, not dialogs or row.get("privacy"), {a["label"] for a in actions})
         if not foreground(pkg):
             return "lost-focus"
         (folder / f"screen-{step}.json").write_text(json.dumps(labels, ensure_ascii=False))

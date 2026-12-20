@@ -25,7 +25,7 @@ done
 test "$(adb shell id -u)" = 0
 test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 adb shell id
-adb shell getprop ro.product.cpu.abilist
+adb shell 'getprop ro.build.fingerprint; getprop ro.build.version.sdk; getprop ro.build.version.release; getprop ro.product.cpu.abilist' | tee evidence/props.txt
 name="$(adb shell getprop ro.dalvik.vm.native.bridge | tr -d '\r')"
 echo "Stock bridge = $name"
 case "$name" in lib*.so) ;; *) exit 1;; esac
@@ -75,7 +75,7 @@ adb shell chcon "$label" /data/local/tmp/libaotc.so
 adb shell stop
 adb shell "mount -o bind /data/local/tmp/libaotc.so $so"
 actual="$(adb shell sha256sum "/proc/1/root$so" | awk '{print $1}')"
-echo "Bridge mounted in emulator: $actual"
+echo "Bridge mounted in emulator: $actual" | tee evidence/mount.txt
 test "$actual" = "$(sha256sum libaotc.so | awk '{print $1}')"
 adb logcat -c
 adb shell start
