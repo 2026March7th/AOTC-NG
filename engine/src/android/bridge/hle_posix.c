@@ -78,6 +78,7 @@
 #include <sys/eventfd.h>
 #ifdef __ANDROID__
 #include <sys/timerfd.h>
+#include <mntent.h>
 #endif
 #include <sys/inotify.h>
 #include <sys/signalfd.h>
@@ -2537,7 +2538,7 @@ const HleSymbol hle_posix[] = {
     {"environ", NULL, &g_posix.environment},
     FILE_CALLS(FILE_CALL_ENTRY)
     A(__fread_chk, g_fread_chk), A(__fwrite_chk, g_fwrite_chk), A(__fgets_chk, g_fgets_chk), A(mkdtemp, g_mkdtemp), A(getdelim, g_getdelim), A(getline, g_getline),
-    A(fopen, g_fopen), A(fdopen, g_fdopen), A(rename, g_rename), A(setvbuf, g_setvbuf), P(tmpfile), P(remove),
+    A(fopen, g_fopen), A(fopen64, g_fopen), A(fdopen, g_fdopen), A(rename, g_rename), A(setvbuf, g_setvbuf), P(tmpfile), P(remove),
     A(tmpnam, refused), A(putchar, g_putchar), A(puts, g_puts), A(perror, g_perror), A(popen, g_popen),
     A(open, g_open), A(__open_2, g_open_2), A(fcntl, g_fcntl), A(ioctl, g_ioctl),
     A(open64, g_open), A(openat, g_openat), A(__openat_2, g_openat_2), A(creat, g_creat), A(pwrite, g_pwrite),
@@ -2547,7 +2548,8 @@ const HleSymbol hle_posix[] = {
     A(eventfd, g_eventfd), P(eventfd_read), P(eventfd_write), P(mlock), P(munlock),
 #ifdef __ANDROID__
     /* CLOCK_*, TFD_* and struct itimerspec match between the LP64 ABIs. */
-    P(timerfd_create), P(timerfd_settime), P(timerfd_gettime), P(mkdirat), P(renameat), P(fdopendir),
+    P(statvfs), P(fstatvfs), P(timerfd_create), P(timerfd_settime), P(timerfd_gettime), P(mkdirat), P(renameat), P(fdopendir),
+    P(setmntent), P(getmntent), P(endmntent),
     P(rewinddir), P(seekdir), P(telldir),
     P(posix_openpt), P(grantpt), P(unlockpt), P(ptsname), P(ptsname_r),
     /* Both ABIs use 64-bit off_t. A missing preallocation call must not
@@ -2626,7 +2628,7 @@ const HleSymbol hle_posix[] = {
     A(setenv, g_setenv), A(openlog, nothing), A(closelog, nothing),
 #else
     P(gmtime), P(gmtime_r), P(localtime), P(localtime_r), P(mktime), P(strftime), PH(strftime_l, strftime), P(alarm),
-    P(setenv), P(openlog), P(closelog),
+    P(setenv), P(putenv), P(unsetenv), P(openlog), P(closelog),
 #endif
     K(getpid, 172), K(getppid, 173), K(gettid, 178), K(getuid, 174), K(geteuid, 175), K(getgid, 176),
     K(getegid, 177), K(getrlimit, 163), K(setrlimit, 164), K(prlimit, 261), K(getrusage, 165), K(sysinfo, 179),
@@ -2634,7 +2636,7 @@ const HleSymbol hle_posix[] = {
     K(sched_get_priority_max, 125), K(sched_get_priority_min, 126), K(sched_getscheduler, 120),
     K(sched_getparam, 121), K(sched_setscheduler, 119), K(sched_setparam, 118), K(getrandom, 278), P(getenv),
 #if defined(__linux__)
-    P(getpwuid), P(getpwuid_r),
+    P(if_indextoname), P(sched_getaffinity), P(getpwuid), P(getpwuid_r),
 #else
     A(getpwuid, g_getpwuid), A(getpwuid_r, g_getpwuid_r),
 #endif

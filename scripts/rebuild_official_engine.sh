@@ -350,13 +350,13 @@ patch --batch --fuzz=0 -o "$NB/library.c" src/common/cpu/recompiler/library.c < 
 comp "$NB/library.c" lib_snx
 comp src/android/runtime/jvm.c rt_jvm
 # H4. 真实 HLE 表（用 API 26 编译器：hle_libm 的 clog 等函数 API 24 不可用）
-for f in hle_libm hle_sync hle_android; do
+for f in hle_libm hle_sync hle_android hle_libc; do
   if "$CC26" "${COMMON[@]}" -c "src/android/bridge/$f.c" -o "$FULL/hleextra_$f.o" 2>"$FULL/hleextra_$f.o.err"; then
     OK=$((OK+1))
   else echo "FAIL $f: $(head -1 "$FULL/hleextra_$f.o.err")"; FAIL=$((FAIL+1)); fi
 done
 # H6. bridge 核心（从官方源码现编，无 prebuilt 二进制外挂）
-for name in activity args bionic_sync bridge fault hle_code hle_dl hle_icu hle_libc hle_media hle_posix \
+for name in activity args bionic_sync bridge fault hle_code hle_dl hle_icu hle_media hle_posix \
             hle_proc hle_signal hle_sles hle_thread hle_zlib host jni linker native; do comp "src/android/bridge/$name.c" "bridge_$name"; done
 # H5. 适配层 .o（含汇编器生成的 trampoline 桩，杜绝手写机器码偏移错误）
 for f in aotc trampoline; do

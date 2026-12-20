@@ -1026,23 +1026,56 @@ static const struct {
     {"ro.kernel.qemu", ""},                  {"ro.boot.qemu", ""},
 #endif
 };
-/* __system_property_get(name, value): the value's length, "" (0) for one the device doesn't have */
+#if defined(__linux__)
+static void guest_drand48(CPU* c, void* data) {
+    (void)data;
+    c->v[0].df[0] = drand48();
+}
+#endif
+
+static const char* translated_property(const char* name) {
+    for (size_t i = 0; i < sizeof properties / sizeof *properties; ++i)
+        if (!strcmp(properties[i].name, name)) return properties[i].value;
+    return NULL;
+}
+
 static void system_property_get(CPU* c, void* data) {
     (void)data;
     char* out = PTR(1);
-    out[0] = 0;
-    for (size_t i = 0; i < sizeof properties / sizeof *properties; ++i)
-        if (!strcmp(properties[i].name, STR(0))) {
-            snprintf(out, 92, "%s", properties[i].value); /* PROP_VALUE_MAX */
-            X(0) = strlen(out);
-            return;
-        }
+    const char* value = translated_property(STR(0));
+    if (value) {
+        snprintf(out, 92, "%s", value); /* PROP_VALUE_MAX */
+        X(0) = strlen(out);
+        return;
+    }
 #ifdef __ANDROID__
     X(0) = __system_property_get(STR(0), out);
 #else
+    out[0] = 0;
     X(0) = 0;
 #endif
 }
+
+#ifdef __ANDROID__
+/* Keep prop_info opaque. Bionic calls back synchronously, with a value
+   which may be longer than PROP_VALUE_MAX on newer Android releases. */
+typedef struct {
+    uint64_t fn, cookie;
+} PropertyRead;
+
+static void report_property(void* context, const char* name, const char* value, uint32_t serial) {
+    PropertyRead* read = context;
+    const char* override = translated_property(name);
+    uint64_t args[] = {read->cookie, (uintptr_t)name, (uintptr_t)(override ? override : value), serial};
+    bridge_call(read->fn, args, 4);
+}
+
+static void property_read_callback(CPU* c, void* data) {
+    (void)data;
+    PropertyRead read = {X(1), X(2)};
+    __system_property_read_callback(PTR(0), report_property, &read);
+}
+#endif
 
 /* LP64 ldiv_t and lldiv_t are two words, returned in x0 and x1. */
 static void g_lldiv(CPU* c, void* data) {
@@ -1658,6 +1691,10 @@ const HleSymbol hle_libc[] = {
     {"android_get_device_api_level", get_device_api_level, NULL},
     {"android_set_abort_message", set_abort_message, NULL},
     {"__system_property_get", system_property_get, NULL},
+#ifdef __ANDROID__
+    P(__system_property_find),
+    {"__system_property_read_callback", property_read_callback, NULL},
+#endif
     /* the C++ runtime's hooks */
     {"__cxa_atexit", cxa_atexit, NULL},
     {"qsort", g_qsort, NULL},
@@ -1714,7 +1751,12 @@ const HleSymbol hle_libc[] = {
     /* ctype */
     {"_ctype_", NULL, &ctype_pointer},
     {"__ctype_get_mb_cur_max", ctype_get_mb_cur_max, NULL},
-    P(isspace), CTYPE_L(CTYPE_L_ENTRY)
+    P(isalnum), P(isalpha), P(isblank), P(iscntrl), P(isdigit), P(isgraph), P(islower),
+    P(isprint), P(ispunct), P(isspace), P(isupper), P(isxdigit), P(toupper), P(tolower),
+    CTYPE_L(CTYPE_L_ENTRY)
+#if defined(__linux__)
+    P(strcasestr), P(srand48), T(drand48, guest_drand48), P(lrand48), P(mrand48),
+#endif
     /* memory */
     {"reallocarray", g_reallocarray, NULL},
 #if defined(__linux__)

@@ -17,7 +17,7 @@ SAFE = re.compile(r"settings?|options|preference|about|how to|tutorial|skip|clos
                   r"themes?|appearance|display|choose language|languages?|examples?|demo|details|next page|"
                   r"navigation menu|open drawer|skip intro|skip tutorial|skip for now|use offline|offline mode|"
                   r"gallery view|playlists|my books|new note|new project|new list|collections|new document|"
-                  r"help & feedback|what.s new|FAQ|stopwatch|pomodoro|map view|weekly|monthly|week|year|"
+                  r"help & feedback|what\.s new|FAQ|stopwatch|pomodoro|map view|weekly|monthly|week|year|"
                   r"continue without an account|learn more|instructions|how to play|select level|levels|"
                   r"notes tech splash screen\. tap the screen to continue", re.I)
 
@@ -56,6 +56,15 @@ def changed_pixels(first, second):
 # Prefer a feature of the pinned package. Only non-destructive guest actions.
 ACTIONS = {
     "com.avizitrx.sunrise.signal": "Tuesday, December 1, 2026",
+    "com.brouken.player": "Rotate",
+    "com.byarchitect.linkstow": "Advanced",
+    "com.om1cael.hidroly": "lb, oz",
+    "de.hbch.traewelling": "Information",
+    "io.github.alunoadsnoite.focusfeed": "Histórico Guia 2 de 3",
+    "io.github.micw.openphotoframe": "No photos found Tap center of screen to open settings",
+    "io.github.originalrecipe1.unfurlit": "Open history",
+    "org.pinpoint": "Open the navigation drawer",
+    "pro.kwiatek.tune_tangler": "Show menu",
     "com.aradia.audiobook": "Fantasy & Sci-Fi",
     "com.chrbayer.mathe_trainer": "All results",
     "com.fitforge.fitforge": "Exercises Tab 2 of 7",
@@ -113,13 +122,34 @@ def labels(pkg, folder, name):
 
 
 def target(pkg, folder):
-    nodes = labels(pkg, folder, "labels.json")
+    # Accessibility labels for a single tab may contain an embedded newline.
+    nodes = [(" ".join(label.split()), x, y) for label, x, y in labels(pkg, folder, "labels.json")]
     specific = ACTIONS.get(pkg)
     for node in nodes:
         if node[0] == specific:
             return node
     choices = [n for n in nodes if SAFE.fullmatch(n[0])]
     return min(choices, key=lambda n: n[0].lower() not in {"play", "new game", "start", "start game"}, default=None)
+
+
+def policy_link(screen, prompt):
+    # Android 11 and 14 wrap the policy text differently. Identify the blue
+    # penultimate line, staying above Accept and below the user agreement.
+    positions = {label: y for label, _, y in prompt}
+    accept = positions.get("Accept", 0)
+    if "Welcome to bilibili" not in positions or not 690 <= accept <= 780:
+        return None
+    for y in (581, 602):
+        if y > accept - 90:
+            continue
+        blue = []
+        for x in range(355, 545):
+            red, _, value = screen.getpixel((x, y))[:3]
+            if value > red + 40:
+                blue.append(x)
+        if len(blue) >= 12:
+            return ("Guest Mode Privacy Policy", blue[len(blue) // 2], y)
+    return None
 
 
 def foreground(pkg):
@@ -212,12 +242,7 @@ def exercise(row, folder):
         with Image.open(folder / "before.png") as screen:
             if screen.size == (720, 1280) and (folder / "labels.json").exists():
                 prompt = json.loads((folder / "labels.json").read_text())
-                # Link text on the line above "Policy", well above consent.
-                link = [x for x in range(350, 545)
-                        if any(screen.getpixel((x, y))[2] > screen.getpixel((x, y))[0] + 40
-                               for y in range(574, 589))]
-                if link and any(n[0] == "Welcome to bilibili" for n in prompt):
-                    choice = ("Guest Mode Privacy Policy", link[len(link) // 2], 581)
+                choice = policy_link(screen, prompt)
             elif screen.size == (1080, 1920):
                 red, green, blue = screen.getpixel((410, 1020))[:3]
                 link = screen.getpixel((531, 900))

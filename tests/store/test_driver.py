@@ -25,6 +25,17 @@ class DriverTest(unittest.TestCase):
             self.assertIsNone(drive.target("org.test", Path(root)))
             self.assertFalse((Path(root) / "labels.json").exists())
 
+    def test_tab_and_policy_target(self):
+        with patch.object(drive, "labels", return_value=[("Planned\nTab 2 of 3", 360, 84)]):
+            self.assertEqual(drive.target("com.tracker.momentum", None), ("Planned Tab 2 of 3", 360, 84))
+        prompt = [("Welcome to bilibili", 359, 444), ("Accept", 359, 733)]
+        image = Image.new("RGB", (720, 1280), "white")
+        self.assertIsNone(drive.policy_link(image, prompt))
+        image.paste("blue", (355, 596, 535, 609))
+        self.assertIsNone(drive.policy_link(image, []))
+        self.assertIsNone(drive.policy_link(image, [prompt[0], ("Accept", 359, 605)]))
+        self.assertEqual(drive.policy_link(image, prompt)[1:], (445, 602))
+
     def test_frame_difference(self):
         before = Image.new("L", (10, 10))
         after = before.copy()

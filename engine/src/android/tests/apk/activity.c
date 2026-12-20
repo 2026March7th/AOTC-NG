@@ -15,6 +15,8 @@
 #include <poll.h>
 #include <sys/eventfd.h>
 #include <sys/statfs.h>
+#include <sys/system_properties.h>
+#include <sched.h>
 #include <wchar.h>
 #include <sys/mman.h>
 #include <sys/timerfd.h>
@@ -46,7 +48,17 @@ static long raw_syscall(long number) {
 
 static void increment(void* arg) { ++*(int*)arg; }
 
+static void check_abi(void* cookie, const char* name, const char* value, uint32_t serial) {
+    *(int*)cookie = !strcmp(name, "ro.product.cpu.abi") && !strcmp(value, "arm64-v8a");
+}
+
 static int check_runtime(void) {
+    int abi = 0;
+    const prop_info* prop = __system_property_find("ro.product.cpu.abi");
+    if (!prop) return 0;
+    __system_property_read_callback(prop, check_abi, &abi);
+    cpu_set_t set;
+    if (!abi || sched_getaffinity(0, sizeof set, &set) || !CPU_COUNT(&set)) return 0;
     int count = 0;
     pthread_cleanup_push(increment, &count);
     pthread_cleanup_push(increment, &count);
