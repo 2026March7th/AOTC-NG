@@ -605,7 +605,13 @@ static void fe_none(CPU* c, void* fn) {
 #define BESSEL(name) name
 #endif
 
+static void g_isnanf(CPU* c, void* data) {
+    (void)data;
+    X(0) = isnan(hle_f(c, 0)) != 0;
+}
+
 const HleSymbol hle_libm[] = {
+    {"__isnanf", g_isnanf, NULL},
     /* the host's, of doubles */
     T(acos, d_d),
     T(asin, d_d),

@@ -6,6 +6,7 @@
 #include <android/native_activity.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <fnmatch.h>
 #include <libgen.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -185,6 +186,10 @@ static int check_fetch_fault(void) {
     return !sigaction(SIGSEGV, &saved, NULL) && caught_fetch;
 }
 
+/* Aliases keep the test independent of compiler fortify rewrites. */
+extern int checked_print(char*, int, size_t, const char*, ...) __asm__("__sprintf_chk");
+extern int checked_limit(char*, size_t, int, size_t, const char*, ...) __asm__("__snprintf_chk");
+
 static int check_io(ANativeActivity* activity) {
     if (!check_fetch_fault()) return 0;
     if (table_switch(0) != 40 || table_switch(1) != 43 || table_switch(3) != 42) return 0;
@@ -196,6 +201,11 @@ static int check_io(ANativeActivity* activity) {
         raw_syscall(172) != getpid() || raw_syscall(178) != gettid()) return 0;
     if (!check_pipe() || !check_runtime()) return 0;
     char buf[650], *text = NULL;
+    if (checked_print(buf, 0, sizeof buf, "%s-%d%d%d%d", "arm", 6, 4, 2, 1) != 8 ||
+        strcmp(buf, "arm-6421") || memmem(buf, 8, "642", 3) != buf + 4 ||
+        fnmatch("arm-64??", buf, 0) || !fnmatch("arm-65*", buf, 0)) return 0;
+    if (checked_limit(buf, 4, 0, sizeof buf, "%d%d%d%d", 1, 2, 3, 4) != 4 ||
+        strcmp(buf, "123")) return 0;
     if (snprintf(buf, sizeof buf, "%*.*s:%hhd", 620, 3, "abcd", -2) != 623 ||
         strcmp(buf + 617, "abc:-2") || snprintf(NULL, 0, "%0600u", 7u) != 600) return 0;
     int written = asprintf(&text, "A%cB%u", 0, 42u);
