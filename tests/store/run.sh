@@ -48,7 +48,12 @@ benchmark() {
   timeout 40 adb install --no-incremental --abi "$2" "bench-$2.apk" | tee "evidence/install-$1.txt" | grep -Fx Success
   local since
   since="$(adb shell "date '+%m-%d %H:%M:%S.%3N'" | tr -d '\r')"
-  adb shell am start -n org.aotc.timing/.Main
+  adb shell pm path org.aotc.timing
+  adb shell am start -W --user 0 -n org.aotc.timing/.Main || {
+    adb shell dumpsys package org.aotc.timing > "evidence/package-$1.txt"
+    adb logcat -t "$since" > "evidence/launch-$1.log"
+    return 1
+  }
   for _ in {1..25}; do
     sleep 1
     adb logcat -t "$since" -v raw -s AotcTiming:I > "evidence/timing-$1.txt"
@@ -80,13 +85,13 @@ for _ in {1..45}; do
 done
 # Android 16+ can serve package queries while user 0 is still locked.
 # Wait for credential-encrypted apps to be available after a framework restart.
-for _ in {1..60}; do
+for _ in {1..30}; do
   adb shell input keyevent 82 || true
-  if timeout 5 adb shell cmd user is-user-unlocked 0 | grep -q true; then break; fi
+  if timeout 5 adb shell 'dumpsys activity users | grep RUNNING_UNLOCKED' >evidence/users.txt; then break; fi
   sleep 2
 done
-adb shell cmd user is-user-unlocked 0 | grep -q true
-sleep 3
+adb shell dumpsys activity users | head -40 | tee evidence/users.txt
+sleep 4
 adb shell input keyevent 82
 adb shell wm size 720x1280
 adb shell wm density 280

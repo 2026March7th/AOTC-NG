@@ -7,10 +7,28 @@ from unittest.mock import patch
 
 from PIL import Image
 import drive
+import yingyongbao
 import report
 
 
 class DriverTest(unittest.TestCase):
+    def test_offline_dialog(self):
+        def choose(message, label, pkg="org.test", accepted=False, clickable="true"):
+            xml = (f'<hierarchy><node package="org.test" text="{message}"/>'
+                   f'<node package="{pkg}" clickable="{clickable}" enabled="true" '
+                   f'text="{label}" bounds="[5,20][15,60]"/></hierarchy>')
+            return yingyongbao.choose(xml, "org.test", accepted, set())[0]
+
+        self.assertEqual(choose("隐私政策", "同意并继续"), ("privacy", "同意并继续", 10, 40))
+        self.assertEqual(choose("本地内容", "播放"), ("feature", "播放", 10, 40))
+        self.assertIsNone(choose("隐私政策", "同意", accepted=True))
+        self.assertIsNone(choose("隐私政策", "同意", pkg="other"))
+        self.assertIsNone(choose("隐私政策", "同意", clickable="false"))
+        self.assertIsNone(choose("隐私政策及监护人授权", "同意"))
+        self.assertIsNone(choose("购买", "同意"))
+        self.assertIsNone(choose("登录", "同意并登录"))
+        self.assertIsNone(choose("隐私政策", "确定"))
+
     def test_control_selection(self):
         xml = """<hierarchy>
           <node package="org.other" enabled="true" text="Play" bounds="[0,0][30,60]"/>
