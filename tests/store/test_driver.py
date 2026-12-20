@@ -88,6 +88,13 @@ class DriverTest(unittest.TestCase):
         for wrong in ("Player.load", "org.other", "pid 27"):
             self.assertNotIn(wrong, workers)
 
+    def test_failed_pid_query_cannot_authorize_input(self):
+        for response in ("", "TIMEOUT", "ADB failed (1)", "123 TIMEOUT", "0", "-8", "3.14"):
+            with patch.object(drive, "sh", return_value=response):
+                self.assertEqual(drive.app_pids("org.example"), [])
+        with patch.object(drive, "sh", return_value="17 29"):
+            self.assertEqual(drive.app_pids("org.example"), ["17", "29"])
+
     def test_tombstone_parent_never_belongs_to_app(self):
         log = ("F DEBUG: pid: 5538, ppid: 2395, tid: 5538, name: app  >>> org.sample <<<\n"
                "F DEBUG: pid: 123, tid: 456, name: media  >>> org.sample:media <<<\n"
