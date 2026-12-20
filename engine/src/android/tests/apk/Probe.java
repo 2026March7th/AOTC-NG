@@ -2,10 +2,12 @@ package org.aotc.probe;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.graphics.Bitmap;
 import android.util.Log;
 
 public final class Probe extends Activity {
     private static native int run(String apk, String cache);
+    private static native int inspect(Bitmap image);
     private static native int overloaded(int value);
     private static native long overloaded(long value);
     private static native double mixed(double a, double b, double c, double d, double e,
@@ -16,6 +18,9 @@ public final class Probe extends Activity {
         super.onCreate(state);
         System.loadLibrary("probe");
         int result = run(getPackageCodePath(), getCodeCacheDir().getAbsolutePath());
+        Bitmap image = Bitmap.createBitmap(3, 2, Bitmap.Config.ARGB_8888);
+        if (inspect(image) != 6 || image.getPixel(0, 0) != 0xff0000ff)
+            throw new AssertionError("bitmap bridge mismatch");
         if (overloaded(41) != 42 || overloaded(0x100000000L) != 0x100000002L ||
             mixed(1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25) != 5525) {
             throw new AssertionError("JNI overload or spilled argument mismatch");

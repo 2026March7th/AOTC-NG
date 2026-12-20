@@ -1742,6 +1742,9 @@ const HleSymbol hle_libc[] = {
     P(strtol), P(strtoul), P(atol), PH(strtoll_l, strtoll), PH(strtoull_l, strtoull), /* a locale_t is bionic's */
 #endif
 #if defined(__linux__)
+    /* bionic uses 32-bit wchar_t on both 64-bit architectures. */
+    P(wcscat), P(wcsncat), P(wcscpy), P(wcsncpy), P(wcschr), P(wcsrchr), P(wcsstr),
+    P(wcscmp), P(wcsncmp), P(wcsnlen), P(wmemset), P(wmemmove),
     P(wcslen), P(wmemchr), P(wmemcmp), P(wmemcpy), P(mbrlen), P(mbrtowc), P(mbsnrtowcs), P(mbsrtowcs), P(mbtowc),
     P(wcrtomb), P(wcsnrtombs), P(towlower), PH(iswlower_l, iswlower), P(mbstowcs), P(wcstombs),
 #else

@@ -282,6 +282,31 @@ static void run_destructors(void) {
     }
 }
 
+/* Bionic stores a linked record on the caller's stack. Its function is
+   guest code, so the host pthread implementation cannot invoke it. */
+typedef struct Cleanup {
+    struct Cleanup* previous;
+    uint64_t function, argument;
+} Cleanup;
+static _Thread_local Cleanup* cleanups;
+
+static void cleanup_push(CPU* c, void* data) {
+    (void)data;
+    Cleanup* record = PTR(0);
+    *record = (Cleanup){cleanups, X(1), X(2)};
+    cleanups = record;
+}
+
+static void pop_record(Cleanup* record, bool execute) {
+    cleanups = record->previous;
+    if (execute) bridge_call(record->function, &record->argument, 1);
+}
+
+static void cleanup_pop(CPU* c, void* data) {
+    (void)data;
+    pop_record(PTR(0), (int)X(1) != 0);
+}
+
 static void* thread_main(void* p) {
     Start s = *(Start*)p;
     free(p);
@@ -317,8 +342,9 @@ static void g_pthread_create(CPU* c, void* data) {
 
 static void g_pthread_exit(CPU* c, void* data) {
     (void)data;
-    run_destructors();
     void* v = PTR(0);
+    while (cleanups) pop_record(cleanups, true);
+    run_destructors();
     bridge_thread_end();
     pthread_exit(v);
 }
@@ -348,7 +374,7 @@ static void g_pthread_key_create(CPU* c, void* data) {
     (void)data;
     pthread_key_t k;
     int r = pthread_key_create(&k, NULL);
-    unsigned s = key_slot(k);
+    unsigned s = r ? MAX_KEYS : key_slot(k);
     if (!r && s == MAX_KEYS) {
         pthread_key_delete(k);
         r = EAGAIN;
@@ -388,6 +414,7 @@ static void g_pthread_once(CPU* c, void* data) {
 #define A(name, adapter) {#name, adapter, NULL}
 
 const HleSymbol hle_thread[] = {
+    A(__pthread_cleanup_push, cleanup_push), A(__pthread_cleanup_pop, cleanup_pop),
     {"pthread_create", g_pthread_create, NULL},
     {"pthread_exit", g_pthread_exit, NULL},
     {"pthread_getattr_np", g_pthread_getattr_np, NULL},

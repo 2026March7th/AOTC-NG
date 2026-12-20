@@ -11,6 +11,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <pthread.h>
+#include <poll.h>
+#include <sys/eventfd.h>
+#include <sys/statfs.h>
+#include <wchar.h>
 #include <sys/mman.h>
 #include <sys/timerfd.h>
 #include <unistd.h>
@@ -39,11 +44,36 @@ static long raw_syscall(long number) {
     return result;
 }
 
+static void increment(void* arg) { ++*(int*)arg; }
+
+static int check_runtime(void) {
+    int count = 0;
+    pthread_cleanup_push(increment, &count);
+    pthread_cleanup_push(increment, &count);
+    pthread_cleanup_pop(0);
+    pthread_cleanup_pop(1);
+    wchar_t text[8];
+    wmemset(text, 0, 8);
+    wcscpy(text, L"ab");
+    wcscat(text, L"cd");
+    if (count != 1 || wcscmp(text, L"abcd") || wcschr(text, L'c') != text + 2) return 0;
+    int fd = eventfd(0, EFD_NONBLOCK);
+    if (fd < 0) return 0;
+    struct pollfd wait = {fd, POLLIN, 0};
+    struct timespec now = {0};
+    eventfd_t value = 0;
+    int ok = ppoll(&wait, 1, &now, NULL) == 0 && eventfd_write(fd, 42) == 0 &&
+             ppoll(&wait, 1, &now, NULL) == 1 && (wait.revents & POLLIN) &&
+             eventfd_read(fd, &value) == 0 && value == 42;
+    close(fd);
+    return ok;
+}
+
 static int check_io(ANativeActivity* activity) {
     errno = ERANGE;
     if (raw_syscall(-1) != -ENOSYS || errno != ERANGE ||
         raw_syscall(172) != getpid() || raw_syscall(178) != gettid()) return 0;
-    if (!check_pipe()) return 0;
+    if (!check_pipe() || !check_runtime()) return 0;
     char buf[650], *text = NULL;
     if (snprintf(buf, sizeof buf, "%*.*s:%hhd", 620, 3, "abcd", -2) != 623 ||
         strcmp(buf + 617, "abc:-2") || snprintf(NULL, 0, "%0600u", 7u) != 600) return 0;
@@ -57,7 +87,8 @@ static int check_io(ANativeActivity* activity) {
     int file = mkstemp(path);
     if (file < 0) return 0;
     unlink(path);
-    int allocated = posix_fallocate64(file, 0, 4096) == 0 && lseek(file, 0, SEEK_END) == 4096;
+    struct statfs fs;
+    int allocated = !fstatfs(file, &fs) && fs.f_bsize && posix_fallocate64(file, 0, 4096) == 0 && lseek(file, 0, SEEK_END) == 4096;
     void* page = mmap64(NULL, 8192, PROT_READ | PROT_WRITE, MAP_PRIVATE, file, 0);
     int intact = page != MAP_FAILED && lseek(file, 0, SEEK_END) == 4096;
     if (page != MAP_FAILED) munmap(page, 8192);
@@ -93,7 +124,7 @@ static void start(ANativeActivity* activity) {
     const uint32_t code[] = {0x52800540, 0xd65f03c0}; /* mov w0, #42; ret */
     memcpy(mem, code, sizeof code);
     int (*volatile invoke)(void) = mem;
-    int (*volatile appended)(void) = (char*)mem + 64;
+    int (*volatile appended)(void) = (int (*)(void))((char*)mem + 64);
     for (int i = 0; i < 16; ++i) {
         if (mprotect(mem, size, PROT_READ | PROT_EXEC) || invoke() != 42 ||
             mprotect(mem, size, PROT_READ | PROT_WRITE)) goto unmap;
