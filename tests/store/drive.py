@@ -207,15 +207,16 @@ def puzzle_move(pkg, folder, nodes):
                                       for label, x, y in moved)
 
 
-def exercise(row, folder):
+def exercise(row, folder, restart=False):
     pkg = row["package"]
     apk = Path(ABI) / (pkg + ".apk")
     if not apk.exists():
         return "unavailable"
-    install = adb("install", "--no-incremental", "--abi", ABI, str(apk), seconds=110)
-    if "Success" not in install:
-        row["error"] = install[-180:]
-        return "install"
+    if not restart:
+        install = adb("install", "--no-incremental", "--abi", ABI, str(apk), seconds=110)
+        if "Success" not in install:
+            row["error"] = install[-180:]
+            return "install"
     abi = sh("dumpsys package " + pkg + " | grep primaryCpuAbi=")
     if "primaryCpuAbi=" + ABI not in abi.split():
         row["error"] = abi[:120]
@@ -228,14 +229,15 @@ def exercise(row, folder):
     component = "'" + component + "'"
     adb("logcat", "-b", "main", "-b", "system", "-b", "crash", "-c")
     row["since"] = sh("date '+%m-%d %H:%M:%S.%3N'")
-    row["cold_ms"] = launch(component, folder, "cold")
+    tag = "restart" if restart else "cold"
+    elapsed = row[tag + "_ms"] = launch(component, folder, tag)
     time.sleep(4 if pkg in ("com.xs.fm", "tv.danmaku.bili") else 2)
     if not foreground(pkg):
         return "launch"
     row["opened"] = True
     pid = sh("pidof " + pkg).split()
     row["pids"] = [p for p in pid if p.isdigit()]
-    if not row["cold_ms"]:
+    if not elapsed:
         # Android 11's am start -W may stop waiting at ten seconds. Preserve
         # that timeout, then give the app another chance to draw before input.
         deadline = time.monotonic() + 24
@@ -258,7 +260,7 @@ def exercise(row, folder):
         import yingyongbao
         return yingyongbao.exercise(row, folder, component, pid)
     choice = target(pkg, folder)
-    if not choice and not row["cold_ms"] and not (folder / "labels.json").exists() and foreground(pkg):
+    if not choice and not elapsed and not (folder / "labels.json").exists() and foreground(pkg):
         choice = target(pkg, folder)
     if not foreground(pkg):
         return "lost-focus"
@@ -393,12 +395,13 @@ def translation_metrics(log):
     return latest
 
 
-def run(pkg, version, paired):
-    folder = OUT / pkg
-    folder.mkdir(exist_ok=True)
+def run(pkg, version, paired, attempt=0, repeats=0):
+    out = OUT.parent / f"restart-{attempt}" / MODE if attempt else OUT
+    folder = out / pkg
+    folder.mkdir(parents=True, exist_ok=True)
     row = dict(package=pkg, version=version, mode=MODE, paired=paired)
     try:
-        row["status"] = exercise(row, folder)
+        row["status"] = exercise(row, folder, restart=bool(attempt))
     except Exception as exc:
         row.update(status="driver-error", error=str(exc)[:180])
     if "since" in row:
@@ -434,12 +437,15 @@ def run(pkg, version, paired):
             row["status"] = "anr"
         elif row["crash"]:
             row["status"] = "crash-log"
+    again = bool(row.get("abi")) and attempt < repeats
     if row["status"] != "unavailable":
         sh("am force-stop " + pkg)
-        adb("uninstall", pkg, seconds=22)
-    with (OUT / "results.jsonl").open("a") as out:
-        print(json.dumps(row, ensure_ascii=False), file=out)
-    print(MODE, pkg, row["status"], row.get("cold_ms"), flush=True)
+        if not again:
+            adb("uninstall", pkg, seconds=22)
+    with (out / "results.jsonl").open("a") as log_file:
+        print(json.dumps(row, ensure_ascii=False), file=log_file)
+    print(MODE, pkg, row["status"], row.get("restart_ms" if attempt else "cold_ms"), flush=True)
+    return again
 
 
 if __name__ == "__main__":
@@ -450,4 +456,9 @@ if __name__ == "__main__":
     for line in Path("selection.tsv").read_text().splitlines():
         package, version, native = line.split("\t")
         if MODE != "native" or native == "True":
-            run(package, version, native == "True")
+            repeats = int(os.environ.get("AOTC_QQ_RESTARTS", "0")) if is_qq_run() else 0
+            if not 0 <= repeats <= 2:
+                raise ValueError("AOTC_QQ_RESTARTS must be 0, 1 or 2")
+            for attempt in range(repeats + 1):
+                if not run(package, version, native == "True", attempt, repeats):
+                    break
