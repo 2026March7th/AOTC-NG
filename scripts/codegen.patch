@@ -1,0 +1,16 @@
+--- a/codegen.c
++++ b/codegen.c
+@@ -1387,3 +1387,3 @@
+             if (kind == SNX_A64_FLOW_BR && is_br(word)) push(&brs, address);
+-            previous_terminal = kind == SNX_A64_FLOW_B || kind == SNX_A64_FLOW_BR || kind == SNX_A64_FLOW_RET ||
++            previous_terminal = kind == SNX_A64_FLOW_BC || kind == SNX_A64_FLOW_B || kind == SNX_A64_FLOW_BR || kind == SNX_A64_FLOW_RET ||
+                                 kind == SNX_A64_FLOW_BRK || kind == SNX_A64_FLOW_UNDEF;
+@@ -1438,2 +1438,4 @@
+ }
++
++#include "android/bridge/static_blocks.inc"
+
+@@ -1576,2 +1578,3 @@
+     }
++    if (!nranges) android_static_blocks(codegen, explored, &extra);
+     if (codegen->function_count)

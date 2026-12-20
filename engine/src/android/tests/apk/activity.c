@@ -109,7 +109,27 @@ static int check_runtime(void) {
     return ok;
 }
 
+/* Indirect destinations after a return and a conditional branch.
+   No relocation names the individual cases. */
+extern int hidden_switch(unsigned index);
+__asm__(".text\n"
+        ".p2align 2\n"
+        ".hidden hidden_switch\n"
+        "hidden_switch:\n"
+        "adr x8, 1f\n"
+        "add x8, x8, x0, lsl #3\n"
+        "br x8\n"
+        "1: mov w0, #39\n"
+        "ret\n"
+        "mov w0, #40\n"
+        "ret\n"
+        "mov w0, #41\n"
+        "cbz w0, 2f\n"
+        "mov w0, #42\n"
+        "2: ret\n");
+
 static int check_io(ANativeActivity* activity) {
+    if (hidden_switch(0) != 39 || hidden_switch(1) != 40 || hidden_switch(3) != 42) return 0;
     if (!check_timer_syscalls()) return 0;
     errno = ERANGE;
     if (raw_syscall(-1) != -ENOSYS || errno != ERANGE ||

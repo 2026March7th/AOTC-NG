@@ -38,7 +38,7 @@ if printf '%s' "$BASE" | LC_ALL=C grep -q '[^ -~]'; then
     [ -d "$BASE/gfx-deps" ] && cp -a "$BASE/gfx-deps" "$WORK/"
     cp "$(cd "$(dirname "$0")" && pwd)/$(basename "$0")" "$WORK/rebuild_official_engine.sh"
     chmod +x "$WORK/rebuild_official_engine.sh"
-    cp "$SCRIPT_DIR/graphics_api.py" "$SCRIPT_DIR/recompiler.patch" "$WORK/"
+    cp "$SCRIPT_DIR/graphics_api.py" "$SCRIPT_DIR/recompiler.patch" "$SCRIPT_DIR/codegen.patch" "$WORK/"
     AOTC_ORIG_BASE="$BASE" exec bash "$WORK/rebuild_official_engine.sh" "$WORK"
   fi
 fi
@@ -260,8 +260,9 @@ comp(){ local src=$1 tag=$2
   else echo "FAIL $(basename $src): $(head -1 "$FULL/$tag.o.err")"; FAIL=$((FAIL+1)); fi
 }
 # A. recompiler base
+patch --batch --fuzz=0 -o "$NB/codegen.c" src/common/cpu/recompiler/codegen.c < "$SCRIPT_DIR/codegen.patch"
 for f in src/common/utilities/base.c src/common/cpu/aarch64/a64_decoder.c \
-         src/common/cpu/recompiler/codegen.c src/common/runtime/cas128.c; do comp "$f" "base_$(basename $f .c)"; done
+         "$NB/codegen.c" src/common/runtime/cas128.c; do comp "$f" "base_$(basename $f .c)"; done
 # B. common
 for f in src/common/utilities/common.c src/common/utilities/zip.c src/common/utilities/process.c \
          src/common/utilities/ini_lines.c src/common/utilities/config_file.c \
