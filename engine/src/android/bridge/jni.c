@@ -1,32 +1,20 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
    Copyright 2026 the ScarletNX contributors */
-/* JNI between the JVM and the guest's libraries (docs/platforms/android-apps/native.md, "JNI"). The guest's JNIEnv and JavaVM are
-   tables of export addresses: each calls the host JVM's own function with the thread's host JNIEnv, and references
-   and IDs pass as they are, a guest pointer being a host pointer. The calls with variable arguments read them by the
-   method's signature, which GetMethodID recorded. Java calls the guest through NativeBridge.invoke*, which the
-   translator makes each native method of the app call */
+/* ART owns class lookup, references, strings and native registration. Translate
+   the guest invocation tables and AArch64 variadic arguments at the boundary. */
 #define _GNU_SOURCE
 #include "android/bridge/args.h"
-#include "android/bridge/arm32.h"
 #include "android/bridge/bridge.h"
 #include "android/bridge/hle.h"
 #include "android/bridge/hle_impl.h"
 #include "android/bridge/jni.h"
-#include "android/bridge/fault.h"
 #include "android/bridge/linker.h"
-#include "android/bridge/native.h"
-#include "android/runtime/jvm.h"
-#ifdef __ANDROID__
 #include "android/nativebridge/trampoline.h"
-#endif
-#include "common/utilities/bits.h"
 #include "common/utilities/common.h"
 #include <pthread.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdatomic.h>
-#include <stdarg.h>
 #include "android/bridge/log.h"
 #define jni_diag(...) aotc_logf(4, "aotc-jni", __VA_ARGS__)
 
@@ -139,30 +127,11 @@ static struct {
         char* params;
     }* methods;
     size_t method_capacity, method_count;
-    /* the guest's native methods: "Lpkg/Class;.name(signature)" to the guest function */
-    struct Native {
-        char* key;
-        uint64_t fn;
-    }* natives;
-    size_t native_capacity, native_count;
+    BridgeMethodShorty shorty;
     _Atomic bool started;
 } j = {.lock = PTHREAD_MUTEX_INITIALIZER};
 
 static _Thread_local GuestEnv* t_env;
-/* the app's native methods under way on this thread (NativeBridge's invoke), and the loads of its libraries (their
-   constructors and JNI_OnLoad): FindClass looks in the app's class loader within them, as ART's in the loader of the
-   class whose native method runs. A thread with none, one the app attached, has the system class loader alone */
-static _Thread_local unsigned t_app_calls;
-
-/* AOTC-NG native-bridge path: JNI_OnLoad is invoked by ART through the
- * trampoline (aotc_dispatch_onload_c), NOT through the desktop native_load()
- * that already does t_app_calls++.  Without this guard, FindClass inside the
- * guest's JNI_OnLoad falls back to the system loader for classes that live in
- * the app's loader, or leaves a pending exception; class_name() then returns
- * NULL and RegisterNatives silently drops every method.  Guard that call the
- * same way the official desktop path does. */
-void bridge_jni_app_call_enter(void) { ++t_app_calls; }
-void bridge_jni_app_call_leave(void) { if (t_app_calls) --t_app_calls; }
 
 /* ---- the guest's JNIEnv of this thread ---- */
 
@@ -189,25 +158,37 @@ uint64_t bridge_jni_env(JNIEnv* host) { return (uint64_t)(uintptr_t)guest_env(ho
 
 /* ---- method signatures ---- */
 
-/* a signature's parameters as one letter each, and its result's letter */
-static char* params_of(const char* sig, char* result) {
-    size_t n = strlen(sig);
-    char* out = snx_alloc(n + 1);
-    size_t k = 0;
-    const char* p = sig[0] == '(' ? sig + 1 : sig;
-    while (*p && *p != ')') {
-        char t = *p;
-        while (*p == '[') ++p;
-        if (*p == 'L') {
-            p = strchr(p, ';');
-            if (!p) break;
-        }
-        ++p;
-        out[k++] = t == '[' ? 'L' : t;
+/* NativeBridge supplies getMethodShorty. The standalone loader can omit
+   it, in which case remember signatures when guest code acquires method IDs. */
+void bridge_jni_set_shorty(BridgeMethodShorty shorty) { j.shorty = shorty; }
+
+static char descriptor(const char** cursor, bool result) {
+    const char* p = *cursor;
+    while (*p == '[') ++p;
+    bool array = p != *cursor;
+    char t = *p;
+    if (t == 'L') {
+        const char* end = strchr(p, ';');
+        if (!end || end == p + 1) return 0;
+        p = end;
+    } else if (!t || (!strchr("ZBCSIJFD", t) && !(result && !array && t == 'V'))) return 0;
+    *cursor = p + 1;
+    return array ? 'L' : t;
+}
+
+static bool method_shorty(const char* sig, char out[257]) {
+    if (!sig) return false;
+    if (*sig == '!') ++sig;
+    if (*sig++ != '(') return false;
+    unsigned n = 1;
+    while (*sig != ')') {
+        if (n == 256 || !(out[n] = descriptor(&sig, false))) return false;
+        ++n;
     }
-    out[k] = 0;
-    if (result) *result = p && *p == ')' ? (p[1] == '[' ? 'L' : p[1]) : 'V';
-    return out;
+    ++sig;
+    out[n] = 0;
+    out[0] = descriptor(&sig, true);
+    return out[0] && !*sig;
 }
 
 static size_t method_slot(jmethodID id) {
@@ -215,24 +196,29 @@ static size_t method_slot(jmethodID id) {
     while (j.methods[i].id && j.methods[i].id != id) i = (i + 1) & mask;
     return i;
 }
-static void record_method(jmethodID id, const char* sig) {
-    if (!id || !sig) return;
+static void record_method(jmethodID id, const char* params) {
     pthread_mutex_lock(&j.lock);
     if ((j.method_count + 1) * 2 > j.method_capacity) {
-        struct Method* old = j.methods;
         size_t capacity = j.method_capacity;
-        j.method_capacity = capacity ? capacity * 2 : 4096;
-        j.methods = calloc(j.method_capacity, sizeof *j.methods);
+        size_t next = capacity ? capacity * 2 : 128;
+        struct Method* table = calloc(next, sizeof *table);
+        if (!table) goto done;
+        struct Method* old = j.methods;
+        j.methods = table;
+        j.method_capacity = next;
         for (size_t i = 0; i < capacity; ++i)
             if (old[i].id) j.methods[method_slot(old[i].id)] = old[i];
         free(old);
     }
     size_t i = method_slot(id);
     if (!j.methods[i].id) {
-        j.methods[i].id = id;
-        j.methods[i].params = params_of(sig, NULL);
-        ++j.method_count;
+        char* copy = strdup(params);
+        if (copy) {
+            j.methods[i] = (struct Method){id, copy};
+            ++j.method_count;
+        }
     }
+done:
     pthread_mutex_unlock(&j.lock);
 }
 static const char* method_params(jmethodID id) {
@@ -244,105 +230,57 @@ static const char* method_params(jmethodID id) {
 
 /* ---- the JNIEnv functions ---- */
 
-/* the parameters of a JNIEnv function with a floating one, for hle_call (Windows passes by position): the four
-   Set<Type>Field functions whose value is a jfloat or a jdouble. The others take integers and pointers alone */
-static const char* jni_params(const char* name) {
-    size_t n = strlen(name);
-    bool set = !strncmp(name, "Set", 3);
-    if (set && n > 10 && !strcmp(name + n - 10, "FloatField")) return "IIIF";
-    if (set && n > 11 && !strcmp(name + n - 11, "DoubleField")) return "IIID";
-    return NULL;
-}
-
-/* GetVersion: Android's JNI, 1.6, where the host's JVM gives its own (JDK 25's is 24) */
-static void jni_get_version(CPU* c, void* data) {
-    (void)data;
-    X(0) = JNI_VERSION_1_6;
-}
-
 static void jni_generic(CPU* c, void* data) {
     unsigned i = (unsigned)(uintptr_t)data;
     JNIEnv* env = host_env(X(0));
     X(0) = (uint64_t)(uintptr_t)env;
-    hle_call(c, ((void**)*env)[i], functions[i].kind, jni_params(functions[i].name));
+    hle_call(c, ((void**)*env)[i], functions[i].kind, NULL);
 }
 
-/* Static methods of the JDK that behave otherwise on Android, which the guest gets snx.dalvik.Runtime's of the same
-   name and signature in place of, by GetStaticMethodID or by FromReflectedMethod of the Method (as Unity's
-   ReflectionHelper finds it); translate.c sends DEX code's calls of them there too.
-   - Class.forName(String) loads with its caller's loader, which for a JNI call is the loader of the native method
-     that runs: on Android the app's own class, here NativeBridge's (the framework's). Runtime's loads with the app's.
-   - System.loadLibrary and System.load must load the app's native libraries through the native bridge, not
-     HotSpot's loader (.NET's runtime loads its own libraries so) */
-static const struct {
-    const char *owner, *name, *sig;
-} remaps[] = {
-    {"java/lang/Class", "forName", "(Ljava/lang/String;)Ljava/lang/Class;"},
-    {"java/lang/System", "loadLibrary", "(Ljava/lang/String;)V"},
-    {"java/lang/System", "load", "(Ljava/lang/String;)V"},
-};
-enum { REMAP_COUNT = sizeof remaps / sizeof *remaps };
-static jmethodID remap_method(JNIEnv* env, jmethodID id) {
-    static _Atomic jmethodID from[REMAP_COUNT], to[REMAP_COUNT];
-    static _Atomic int ready;
-    if (!id) return id;
-    if (!atomic_load_explicit(&ready, memory_order_acquire)) {
-        jclass runtime = (*env)->FindClass(env, "snx/dalvik/Runtime");
-        jmethodID a[REMAP_COUNT], b[REMAP_COUNT];
-        for (unsigned i = 0; i < REMAP_COUNT; ++i) {
-            jclass owner = runtime ? (*env)->FindClass(env, remaps[i].owner) : NULL;
-            a[i] = owner ? (*env)->GetStaticMethodID(env, owner, remaps[i].name, remaps[i].sig) : NULL;
-            b[i] = a[i] ? (*env)->GetStaticMethodID(env, runtime, remaps[i].name, remaps[i].sig) : NULL;
-            if (owner) (*env)->DeleteLocalRef(env, owner);
-            if (!b[i]) {
-                (*env)->ExceptionClear(env);
-                return id;
-            }
-        }
-        for (unsigned i = 0; i < REMAP_COUNT; ++i) {
-            atomic_store_explicit(&from[i], a[i], memory_order_relaxed);
-            atomic_store_explicit(&to[i], b[i], memory_order_relaxed);
-        }
-        atomic_store_explicit(&ready, 1, memory_order_release);
-    }
-    for (unsigned i = 0; i < REMAP_COUNT; ++i)
-        if (id == atomic_load_explicit(&from[i], memory_order_relaxed))
-            return atomic_load_explicit(&to[i], memory_order_relaxed);
-    return id;
-}
-
-/* GetMethodID and GetStaticMethodID: the ID's signature recorded for the calls with variable arguments */
 static void jni_get_method(CPU* c, void* data) {
     const char* sig = STR(3);
-    uint64_t env_arg = X(0);
     jni_generic(c, data);
-    X(0) = (uint64_t)(uintptr_t)remap_method(host_env(env_arg), (jmethodID)(uintptr_t)X(0));
-    record_method((jmethodID)(uintptr_t)X(0), sig);
+    char shorty[257];
+    if (X(0) && method_shorty(sig, shorty)) record_method((jmethodID)PTR(0), shorty + 1);
 }
 
-/* FromReflectedMethod: the ID of a Method or Constructor, remapped as GetStaticMethodID's. Its signature is recorded
-   from the object, for the calls with variable arguments */
+/* Standalone fallback for Method and Constructor. Keep temporary references
+   in a local frame and preserve any exceptions raised by ART. */
 static void jni_from_reflected(CPU* c, void* data) {
-    uint64_t env_arg = X(0);
-    JNIEnv* env = host_env(env_arg);
-    jobject method = (jobject)(uintptr_t)X(1);
+    JNIEnv* env = host_env(X(0));
+    jobject method = PTR(1);
     jni_generic(c, data);
-    jmethodID id = remap_method(env, (jmethodID)(uintptr_t)X(0));
-    X(0) = (uint64_t)(uintptr_t)id;
-    if (id && !method_params(id)) {
-        /* the JNI signature of the reflected method, from snx.dalvik.Runtime.signature(Executable) */
-        jclass runtime = (*env)->FindClass(env, "snx/dalvik/Runtime");
-        jmethodID sig_of = runtime ? (*env)->GetStaticMethodID(env, runtime, "signature",
-                                                                "(Ljava/lang/reflect/Executable;)Ljava/lang/String;")
-                                   : NULL;
-        jstring sig = sig_of ? (*env)->CallStaticObjectMethod(env, runtime, sig_of, method) : NULL;
-        const char* chars = sig ? (*env)->GetStringUTFChars(env, sig, NULL) : NULL;
-        if (chars) {
-            record_method(id, chars);
-            (*env)->ReleaseStringUTFChars(env, sig, chars);
-        }
-        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    jmethodID id = (jmethodID)PTR(0);
+    if (!id || method_params(id) || (*env)->PushLocalFrame(env, 8) < 0) return;
+    jclass type = (*env)->GetObjectClass(env, method);
+    jmethodID get_types = type ? (*env)->GetMethodID(env, type, "getParameterTypes", "()[Ljava/lang/Class;") : NULL;
+    jobjectArray types = get_types ? (*env)->CallObjectMethod(env, method, get_types) : NULL;
+    if ((*env)->ExceptionCheck(env) || !types) goto done;
+    jsize count = (*env)->GetArrayLength(env, types);
+    char params[256];
+    if ((size_t)count >= sizeof params) goto done;
+    jclass cls = (*env)->FindClass(env, "java/lang/Class");
+    jmethodID get_name = cls ? (*env)->GetMethodID(env, cls, "getName", "()Ljava/lang/String;") : NULL;
+    if (!get_name) goto done;
+    for (jsize i = 0; i < count; ++i) {
+        jobject t = (*env)->GetObjectArrayElement(env, types, i);
+        if (!t) goto done;
+        jstring name = (*env)->CallObjectMethod(env, t, get_name);
+        if ((*env)->ExceptionCheck(env) || !name) goto done;
+        const char* str = (*env)->GetStringUTFChars(env, name, NULL);
+        if (!str) goto done;
+        static const char* const primitives[] = {"boolean", "byte", "char", "short", "int", "long", "float", "double"};
+        params[i] = 'L';
+        for (unsigned k = 0; k < sizeof primitives / sizeof *primitives; ++k)
+            if (!strcmp(str, primitives[k])) params[i] = "ZBCSIJFD"[k];
+        (*env)->ReleaseStringUTFChars(env, name, str);
+        (*env)->DeleteLocalRef(env, name);
+        (*env)->DeleteLocalRef(env, t);
     }
+    params[count] = 0;
+    record_method(id, params);
+done:
+    (*env)->PopLocalFrame(env, NULL);
 }
 
 /* Call<Type>Method, CallNonvirtual..., CallStatic... and NewObject with ... or a va_list: the arguments read by the
@@ -354,10 +292,20 @@ static void jni_variadic(CPU* c, void* data) {
     bool nonvirtual = !strncmp(name, "CallNonvirtual", 14);
     unsigned id_at = nonvirtual ? 3 : 2;
     jmethodID id = (jmethodID)(uintptr_t)X(id_at);
-    const char* params = method_params(id);
-    if (!params) {
-        fprintf(stderr, "scarletnx-android: JNI %s of a method ID the bridge didn't see made\n", name);
-        abort();
+    JNIEnv* env = host_env(X(0));
+    const char* shorty = j.shorty && id ? j.shorty(env, id) : NULL;
+    const char* params = j.shorty ? (shorty && *shorty ? shorty + 1 : NULL) : method_params(id);
+    if (!params || strnlen(params, 256) >= 256) {
+        if (!(*env)->ExceptionCheck(env)) {
+            jclass err = (*env)->FindClass(env, "java/lang/IllegalStateException");
+            if (err) {
+                (*env)->ThrowNew(env, err, "AOTC cannot resolve JNI method parameters");
+                (*env)->DeleteLocalRef(env, err);
+            }
+        }
+        X(0) = 0;
+        memset(&c->v[0], 0, sizeof c->v[0]);
+        return;
     }
     GuestArgs a;
     if (va) args_from_va_list(&a, X(id_at + 1));
@@ -377,114 +325,19 @@ static void jni_variadic(CPU* c, void* data) {
         default: values[k].l = (jobject)(uintptr_t)args_int(&a); break;
         }
     }
-    JNIEnv* env = host_env(X(0));
     X(0) = (uint64_t)(uintptr_t)env;
     X(id_at + 1) = (uint64_t)(uintptr_t)values;
     unsigned a_form = i + (va ? 1 : 2);
     hle_call(c, ((void**)*env)[a_form], functions[a_form].kind, NULL);
 }
 
-/* FindClass: the host's, which looks in the loader of the native method that runs (the framework's here), then within
-   the app's native methods the app's class loader, as Android's looks in the loader of the class that loaded the
-   library. Elsewhere ART's system class loader, which has no class of the app, throws ClassNotFoundException where
-   the host's JVM throws NoClassDefFoundError */
-static void jni_find_class(CPU* c, void* data) {
-    (void)data;
-    JNIEnv* env = host_env(X(0));
-    const char* name = STR(1);
-    jclass found = (*env)->FindClass(env, name);
-#ifndef __ANDROID__
-    if (!found && (*env)->ExceptionCheck(env) && !t_app_calls) {
-        (*env)->ExceptionClear(env);
-        char* dotted = snx_format("%s", name);
-        for (char* p = dotted; *p; ++p)
-            if (*p == '/') *p = '.';
-        char* text = snx_format("Didn't find class \"%s\" in the system class loader (no native method of the app "
-                                "runs on this thread)",
-                                dotted);
-        jclass not_found = (*env)->FindClass(env, "java/lang/ClassNotFoundException");
-        if (not_found) (*env)->ThrowNew(env, not_found, text);
-        free(text);
-        free(dotted);
-    } else if (!found && (*env)->ExceptionCheck(env)) {
-        jthrowable pending = (*env)->ExceptionOccurred(env);
-        (*env)->ExceptionClear(env);
-        jclass app = (*env)->FindClass(env, "snx/android/app/App");
-        jmethodID loader_of = app ? (*env)->GetStaticMethodID(env, app, "classLoader", "()Ljava/lang/ClassLoader;") : NULL;
-        jobject loader = loader_of ? (*env)->CallStaticObjectMethod(env, app, loader_of) : NULL;
-        jclass class_class = (*env)->FindClass(env, "java/lang/Class");
-        jmethodID for_name = (*env)->GetStaticMethodID(env, class_class, "forName",
-                                                       "(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;");
-        char* dotted = snx_format("%s", name);
-        for (char* p = dotted; *p; ++p)
-            if (*p == '/') *p = '.';
-        jstring s = (*env)->NewStringUTF(env, dotted);
-        free(dotted);
-        found = loader && s ? (*env)->CallStaticObjectMethod(env, class_class, for_name, s, JNI_FALSE, loader) : NULL;
-        if (!found) {
-            /* the first failure is the one the guest sees */
-            (*env)->ExceptionClear(env);
-            (*env)->Throw(env, pending);
-        }
-    }
-#endif
-    X(0) = (uint64_t)(uintptr_t)found;
-}
-
-/* the name of a class ("java/lang/String") through the host's JNI, the caller's to free */
-static char* class_name(JNIEnv* env, jclass clazz) {
-    jclass class_class = (*env)->FindClass(env, "java/lang/Class");
-    jmethodID get_name = (*env)->GetMethodID(env, class_class, "getName", "()Ljava/lang/String;");
-    jstring s = (*env)->CallObjectMethod(env, clazz, get_name);
-    const char* text = s ? (*env)->GetStringUTFChars(env, s, NULL) : NULL;
-    char* out = text ? snx_format("%s", text) : NULL;
-    if (text) (*env)->ReleaseStringUTFChars(env, s, text);
-    for (char* p = out; p && *p; ++p)
-        if (*p == '.') *p = '/';
-    return out;
-}
-
-static void add_native(const char* key, uint64_t fn) {
-    pthread_mutex_lock(&j.lock);
-    for (size_t i = 0; i < j.native_count; ++i)
-        if (!strcmp(j.natives[i].key, key)) {
-            j.natives[i].fn = fn;
-            pthread_mutex_unlock(&j.lock);
-            return;
-        }
-    if (j.native_count == j.native_capacity) {
-        j.native_capacity = j.native_capacity ? j.native_capacity * 2 : 256;
-        j.natives = snx_realloc(j.natives, j.native_capacity * sizeof *j.natives);
-    }
-    j.natives[j.native_count].key = snx_format("%s", key);
-    j.natives[j.native_count++].fn = fn;
-    pthread_mutex_unlock(&j.lock);
-}
-
-#ifdef __ANDROID__
 /* ART resolves overloads and class loaders by identity. Hand it host entry
    points for the exact methods instead of guessing from a short JNI name. */
 static void* registered_entry(const JNINativeMethod* method) {
     if (!method->name || !method->signature || !method->fnPtr) return NULL;
-    const char* p = method->signature;
-    if (*p == '!') ++p;
-    if (*p++ != '(') return NULL;
-    char shorty[256];
-    unsigned n = 1;
-    while (*p && *p != ')') {
-        if (n == sizeof shorty) return NULL;
-        char type = *p;
-        while (*p == '[') ++p;
-        if (*p == 'L') {
-            p = strchr(p, ';');
-            if (!p) return NULL;
-        } else if (!*p || !strchr("ZBCSIJFD", *p)) return NULL;
-        shorty[n++] = type == '[' ? 'L' : type;
-        ++p;
-    }
-    if (*p++ != ')' || !*p || !strchr("VZBCSIJFDL[", *p)) return NULL;
-    shorty[0] = *p == '[' ? 'L' : *p;
-    const char* saved = aotc_save_shorty(shorty, n);
+    char shorty[257];
+    if (!method_shorty(method->signature, shorty)) return NULL;
+    const char* saved = aotc_save_shorty(shorty, (uint32_t)strlen(shorty));
     return saved ? aotc_make_trampoline("", (uintptr_t)method->fnPtr, saved) : NULL;
 }
 
@@ -513,195 +366,11 @@ static void jni_register_natives(CPU* c, void* data) {
     X(0) = (uint64_t)(int64_t)result;
 }
 
-static void jni_unregister_natives(CPU* c, void* data) {
-    (void)data;
-    JNIEnv* env = host_env(X(0));
-    X(0) = (uint64_t)(int64_t)(*env)->UnregisterNatives(env, (jclass)PTR(1));
-}
-#else
-/* The desktop runtime dispatches its native methods through the local table. */
-static void jni_register_natives(CPU* c, void* data) {
-    (void)data;
-    JNIEnv* env = host_env(X(0));
-    int32_t count = (int32_t)X(3);
-    /* AOTC-NG: a pending exception left by an earlier JNI call makes every
-     * subsequent reflection call (FindClass/GetMethodID/CallObjectMethod in
-     * class_name) return immediately, so class_name yields NULL and we would
-     * silently register NOTHING -- the guest still sees JNI_OK from this
-     * function and its native methods later resolve to null.  Clear it first,
-     * exactly as JNI requires before a fresh sequence of calls. */
-    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
-    char* cls = class_name(env, (jclass)(uintptr_t)X(1));
-    if (!cls && (*env)->ExceptionCheck(env)) {
-        /* One more clear+retry: class_name itself may have raised a class
-         * loader exception on the first FindClass("java/lang/Class"). */
-        (*env)->ExceptionClear(env);
-        cls = class_name(env, (jclass)(uintptr_t)X(1));
-    }
-    const uint64_t* m = PTR(2);
-    if (!cls) {
-        jni_diag("REGN", "FAIL class-name resolution, count=%d -- methods NOT registered", count);
-        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionDescribe(env);
-        X(0) = 0;
-        return;
-    }
-    int added = 0;
-    for (int64_t k = 0; k < count; ++k) {
-        const char* mname = (const char*)(uintptr_t)m[3 * k];
-        const char* msig = (const char*)(uintptr_t)m[3 * k + 1];
-        if (!mname) continue;
-        char* key = snx_format("L%s;.%s%s", cls, mname, msig ? msig : "");
-        add_native(key, m[3 * k + 2]);
-        free(key);
-        ++added;
-    }
-    jni_diag("REGN", "%s +%d/%d", cls, added, count);
-    free(cls);
-    X(0) = 0;
-}
-static void jni_unregister_natives(CPU* c, void* data) {
-    (void)data;
-    X(0) = 0;
-}
-#endif
 static void jni_get_java_vm(CPU* c, void* data) {
     (void)data;
     uint64_t vm = (uint64_t)(uintptr_t)&j.guest_vm;
     memcpy(PTR(1), &vm, sizeof vm);
     X(0) = 0;
-}
-
-/* ---- strings in ART's modified UTF-8, where HotSpot's is CESU-8: a supplementary character (a surrogate pair) is
-   UTF-8's 4 bytes, not 6, and NUL C0 80 and a lone surrogate its 3 bytes in both ---- */
-
-size_t bridge_art_utf8(const jchar* units, size_t n, unsigned char* out) {
-    size_t at = 0;
-    for (size_t i = 0; i < n; ++i) {
-        uint32_t u = units[i];
-        if (u >= 0xd800 && u < 0xdc00 && i + 1 < n && units[i + 1] >= 0xdc00 && units[i + 1] < 0xe000) {
-            uint32_t cp = 0x10000 + ((u - 0xd800) << 10) + (units[++i] - 0xdc00u);
-            if (out) {
-                out[at] = (unsigned char)(0xf0 | cp >> 18);
-                out[at + 1] = (unsigned char)(0x80 | (cp >> 12 & 0x3f));
-                out[at + 2] = (unsigned char)(0x80 | (cp >> 6 & 0x3f));
-                out[at + 3] = (unsigned char)(0x80 | (cp & 0x3f));
-            }
-            at += 4;
-        } else if (u && u < 0x80) {
-            if (out) out[at] = (unsigned char)u;
-            at += 1;
-        } else if (u < 0x800) {
-            if (out) {
-                out[at] = (unsigned char)(0xc0 | u >> 6);
-                out[at + 1] = (unsigned char)(0x80 | (u & 0x3f));
-            }
-            at += 2;
-        } else {
-            if (out) {
-                out[at] = (unsigned char)(0xe0 | u >> 12);
-                out[at + 1] = (unsigned char)(0x80 | (u >> 6 & 0x3f));
-                out[at + 2] = (unsigned char)(0x80 | (u & 0x3f));
-            }
-            at += 3;
-        }
-    }
-    return at;
-}
-size_t bridge_art_units(const unsigned char* b, size_t n, jchar* units) {
-    size_t k = 0;
-    for (size_t i = 0; i < n;) {
-        uint32_t one = b[i++];
-        if (!(one & 0x80)) {
-            units[k++] = (jchar)one;
-            continue;
-        }
-        uint32_t two = i < n ? b[i++] & 0x3fu : 0;
-        if (!(one & 0x20)) {
-            units[k++] = (jchar)((one & 0x1f) << 6 | two);
-            continue;
-        }
-        uint32_t three = i < n ? b[i++] & 0x3fu : 0;
-        if (!(one & 0x10)) {
-            units[k++] = (jchar)((one & 0x0f) << 12 | two << 6 | three);
-            continue;
-        }
-        uint32_t four = i < n ? b[i++] & 0x3fu : 0;
-        uint32_t cp = (one & 0x07) << 18 | two << 12 | three << 6 | four;
-        units[k++] = (jchar)((cp >> 10) + 0xd7c0);
-        units[k++] = (jchar)((cp & 0x3ff) + 0xdc00);
-    }
-    return k;
-}
-/* NewStringUTF(env, bytes): a 4-byte sequence a surrogate pair, as ART reads it, where HotSpot's ends the string at
-   its second byte */
-static void jni_new_string_utf(CPU* c, void* data) {
-    (void)data;
-    JNIEnv* env = host_env(X(0));
-    const unsigned char* b = PTR(1);
-    if (!b) {
-        X(0) = 0;
-        return;
-    }
-    size_t n = strlen((const char*)b), k = 0;
-    jchar* units = malloc((n ? n : 1) * sizeof *units); /* a unit for each byte at most */
-    if (!units) {
-        jclass oom = (*env)->FindClass(env, "java/lang/OutOfMemoryError");
-        if (oom) (*env)->ThrowNew(env, oom, "NewStringUTF: no memory for the string's characters");
-        X(0) = 0;
-        return;
-    }
-    k = bridge_art_units(b, n, units);
-    X(0) = (uint64_t)(uintptr_t)(*env)->NewString(env, units, (jsize)k);
-    free(units);
-}
-/* GetStringUTFLength(env, string) */
-static void jni_get_string_utf_length(CPU* c, void* data) {
-    (void)data;
-    JNIEnv* env = host_env(X(0));
-    jstring s = (jstring)(uintptr_t)X(1);
-    jsize n = (*env)->GetStringLength(env, s);
-    const jchar* units = (*env)->GetStringChars(env, s, NULL);
-    X(0) = units ? bridge_art_utf8(units, (size_t)n, NULL) : 0;
-    if (units) (*env)->ReleaseStringChars(env, s, units);
-}
-/* GetStringUTFChars(env, string, is_copy): a copy of the bridge's, which ReleaseStringUTFChars frees */
-static void jni_get_string_utf_chars(CPU* c, void* data) {
-    (void)data;
-    JNIEnv* env = host_env(X(0));
-    jstring s = (jstring)(uintptr_t)X(1);
-    jsize n = (*env)->GetStringLength(env, s);
-    const jchar* units = (*env)->GetStringChars(env, s, NULL);
-    unsigned char* out = units ? malloc(bridge_art_utf8(units, (size_t)n, NULL) + 1) : NULL;
-    if (out) out[bridge_art_utf8(units, (size_t)n, out)] = 0;
-    if (units) (*env)->ReleaseStringChars(env, s, units);
-    if (units && !out) {
-        jclass oom = (*env)->FindClass(env, "java/lang/OutOfMemoryError");
-        if (oom) (*env)->ThrowNew(env, oom, "GetStringUTFChars: no memory for the string's bytes");
-    }
-    if (out && X(2)) *(jboolean*)PTR(2) = JNI_TRUE;
-    X(0) = (uint64_t)(uintptr_t)out;
-}
-static void jni_release_string_utf_chars(CPU* c, void* data) {
-    (void)data;
-    free(PTR(2));
-}
-/* GetStringUTFRegion(env, string, start, length, buffer): with a NUL after, as HotSpot's */
-static void jni_get_string_utf_region(CPU* c, void* data) {
-    (void)data;
-    JNIEnv* env = host_env(X(0));
-    jsize start = (jsize)X(2), length = (jsize)X(3);
-    jchar* units = malloc((length > 0 ? (size_t)length : 1) * sizeof *units);
-    if (!units) {
-        jclass oom = (*env)->FindClass(env, "java/lang/OutOfMemoryError");
-        if (oom) (*env)->ThrowNew(env, oom, "GetStringUTFRegion: no memory for the string's characters");
-        return;
-    }
-    (*env)->GetStringRegion(env, (jstring)(uintptr_t)X(1), start, length, units);
-    if (!(*env)->ExceptionCheck(env)) {
-        unsigned char* out = PTR(4);
-        out[bridge_art_utf8(units, (size_t)length, out)] = 0;
-    }
-    free(units);
 }
 
 /* ---- the JavaVM functions ---- */
@@ -713,11 +382,7 @@ static void vm_destroy(CPU* c, void* data) {
 static void vm_attach(CPU* c, void* data) {
     bool daemon = data != NULL;
     JNIEnv* env;
-#ifdef __ANDROID__
     JNIEnv** out = &env;
-#else
-    void** out = (void**)&env;
-#endif
     jint r = daemon ? (*j.vm)->AttachCurrentThreadAsDaemon(j.vm, out, PTR(2))
                     : (*j.vm)->AttachCurrentThread(j.vm, out, PTR(2));
     if (r == JNI_OK) {
@@ -734,10 +399,8 @@ static void vm_get_env(CPU* c, void* data) {
     (void)data;
     JNIEnv* env;
     jint r = (*j.vm)->GetEnv(j.vm, (void**)&env, (jint)X(2));
-    if (r == JNI_OK) {
-        uint64_t g = (uint64_t)(uintptr_t)guest_env(env);
-        memcpy(PTR(1), &g, sizeof g);
-    }
+    uint64_t guest = r == JNI_OK ? (uint64_t)(uintptr_t)guest_env(env) : 0;
+    memcpy(PTR(1), &guest, sizeof guest);
     X(0) = (uint64_t)(int64_t)r;
 }
 
@@ -745,18 +408,10 @@ static void make_tables(void) {
     for (unsigned i = 0; i < JNI_FUNCTIONS; ++i) {
         const char* name = functions[i].name;
         BridgeHandler h = functions[i].variadic ? jni_variadic : jni_generic;
-        if (!strcmp(name, "GetMethodID") || !strcmp(name, "GetStaticMethodID")) h = jni_get_method;
-        else if (!strcmp(name, "FromReflectedMethod")) h = jni_from_reflected;
-        else if (!strcmp(name, "FindClass")) h = jni_find_class;
+        if (!j.shorty && (!strcmp(name, "GetMethodID") || !strcmp(name, "GetStaticMethodID"))) h = jni_get_method;
+        else if (!j.shorty && !strcmp(name, "FromReflectedMethod")) h = jni_from_reflected;
         else if (!strcmp(name, "RegisterNatives")) h = jni_register_natives;
-        else if (!strcmp(name, "UnregisterNatives")) h = jni_unregister_natives;
         else if (!strcmp(name, "GetJavaVM")) h = jni_get_java_vm;
-        if (!strcmp(name, "GetVersion")) h = jni_get_version;
-        if (!strcmp(name, "NewStringUTF")) h = jni_new_string_utf;
-        if (!strcmp(name, "GetStringUTFLength")) h = jni_get_string_utf_length;
-        if (!strcmp(name, "GetStringUTFChars")) h = jni_get_string_utf_chars;
-        if (!strcmp(name, "ReleaseStringUTFChars")) h = jni_release_string_utf_chars;
-        if (!strcmp(name, "GetStringUTFRegion")) h = jni_get_string_utf_region;
         char* export = snx_format("JNIEnv::%s#%u", name, i);
         j.env_table[i] = i < 4 ? 0 : bridge_export(export, h, (void*)(uintptr_t)i);
         free(export);
@@ -769,16 +424,6 @@ static void make_tables(void) {
     j.guest_vm.table = (uint64_t)(uintptr_t)j.vm_table;
 }
 
-/* ---- AOTC native-bridge entry points ----
- * AOSP's NativeBridgeItf callbacks carry no JNIEnv, so the desktop path
- * start(env, library_dir) -- the only caller of make_tables() -- is unreachable
- * when libaotc.so runs as a system native bridge.  These thin entry points let
- * the native-bridge adapter bootstrap the exact same official JNI tables:
- *   - bridge_jni_bootstrap(vm) stores the host JavaVM and builds the tables via
- *     the unchanged official make_tables() above;
- *   - bridge_jni_guest_vm() returns the guest JavaVM* that JNI_OnLoad expects.
- * No engine logic is reimplemented; make_tables()/guest tables stay official.
- */
 bool bridge_jni_bootstrap(JavaVM* vm) {
     if (!vm) return false;
     if (!j.started) {
@@ -811,95 +456,6 @@ uint64_t bridge_jni_created_vms(void) {
     return bridge_export("JNI_GetCreatedJavaVMs", created_vms, NULL);
 }
 
-/* ---- NativeBridge's natives ---- */
-
-/* the JNI name of a method, short (Java_pkg_Class_name) or long (with __ and the parameters) */
-static void mangle(char* out, size_t size, size_t* at, const char* s, const char* end) {
-    for (; s < end && *s && *at + 8 < size; ++s) {
-        unsigned char ch = (unsigned char)*s;
-        if (ch == '/') out[(*at)++] = '_';
-        else if (ch == '_') *at += (size_t)snprintf(out + *at, size - *at, "_1");
-        else if (ch == ';') *at += (size_t)snprintf(out + *at, size - *at, "_2");
-        else if (ch == '[') *at += (size_t)snprintf(out + *at, size - *at, "_3");
-        else if ((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')) out[(*at)++] = (char)ch;
-        else *at += (size_t)snprintf(out + *at, size - *at, "_0%04x", ch);
-    }
-    out[*at] = 0;
-}
-/* the guest function of a native method's key, "Lpkg/Class;.name(signature)": registered, or found by its JNI name */
-static uint64_t native_function(const char* key) {
-    pthread_mutex_lock(&j.lock);
-    for (size_t i = 0; i < j.native_count; ++i)
-        if (!strcmp(j.natives[i].key, key)) {
-            uint64_t fn = j.natives[i].fn;
-            pthread_mutex_unlock(&j.lock);
-            return fn;
-        }
-    pthread_mutex_unlock(&j.lock);
-    const char* dot = strstr(key, ";.");
-    const char* paren = dot ? strchr(dot, '(') : NULL;
-    if (!dot || !paren) return 0;
-    char name[2048];
-    size_t at = (size_t)snprintf(name, sizeof name, "Java_");
-    mangle(name, sizeof name, &at, key + 1, dot);
-    name[at++] = '_';
-    mangle(name, sizeof name, &at, dot + 2, paren);
-    uint64_t fn = linker_symbol(NULL, name);
-    if (!fn) {
-        at += (size_t)snprintf(name + at, sizeof name - at, "__");
-        mangle(name, sizeof name, &at, paren + 1, strchr(paren, ')'));
-        fn = linker_symbol(NULL, name);
-    }
-    if (fn) add_native(key, fn);
-    return fn;
-}
-
-/* ---- Native-bridge trampoline lookup by JNI name ----
- * ART, not the guest, drives native method dispatch under a system native bridge.
- * For a native-bridge library it calls getTrampoline(handle, jni_name, shorty, len)
- * with jni_name = ArtMethod::JniShortName()/JniLongName(), e.g.
- *   Java_pkg_Class_method  or  Java_pkg_Class_method__argsig
- * A method registered with RegisterNatives has NO exported "Java_..." ELF symbol;
- * its guest function lives in j.natives[] keyed "Lpkg/Class;.name(signature)".
- * This thin entry walks that official table, derives each key's JNI short/long
- * name with the SAME official mangle() used above, and returns the guest fn.
- * It reuses official state only; no engine logic is reimplemented. */
-uint64_t bridge_jni_native_by_jni_name(const char* jni_name) {
-    if (!jni_name) return 0;
-    pthread_mutex_lock(&j.lock);
-    uint64_t found = 0;
-    for (size_t i = 0; i < j.native_count && !found; ++i) {
-        const char* key = j.natives[i].key;
-        const char* dot = key ? strstr(key, ";.") : NULL;
-        const char* paren = dot ? strchr(dot, '(') : NULL;
-        if (!dot || !paren) continue;
-        char name[2048];
-        size_t at = (size_t)snprintf(name, sizeof name, "Java_");
-        mangle(name, sizeof name, &at, key + 1, dot);      /* pkg/Class */
-        if (at >= sizeof name) continue;
-        name[at++] = '_';
-        if (at >= sizeof name) continue;
-        mangle(name, sizeof name, &at, dot + 2, paren);    /* method name */
-        if (!strcmp(name, jni_name)) { found = j.natives[i].fn; break; }
-        /* long form: "<short>__<mangled args>" */
-        if (at + 2 < sizeof name) {
-            name[at++] = '_'; name[at++] = '_'; name[at] = 0;
-            mangle(name, sizeof name, &at, paren + 1, strchr(paren, ')'));
-            if (!strcmp(name, jni_name)) { found = j.natives[i].fn; break; }
-        }
-    }
-    pthread_mutex_unlock(&j.lock);
-    return found;
-}
-
-/* AOTC-NG: statically exported JNI symbols, looked up across ALL loaded guest
- * libraries by ART's JNI name.  The official desktop path (native_function)
- * does linker_symbol(NULL, name) so a native method implemented in a sibling
- * library still resolves; the native-bridge getTrampoline path used to only
- * see the single library whose handle ART passed in.  jni_name may be the
- * short form (Java_pkg_Class_method) or the long form with the mangled
- * argument signature; try the exact name first, then swap short<->long using
- * the same mangle() rules so either form finds the same symbol. */
 uint64_t bridge_jni_symbol_by_jni_name(const char* jni_name) {
     if (!jni_name) return 0;
     uint64_t fn = linker_symbol(NULL, jni_name);
@@ -921,260 +477,4 @@ uint64_t bridge_jni_symbol_by_jni_name(const char* jni_name) {
         }
     }
     return 0;
-}
-
-static bool start(JNIEnv* env, jstring library_dir) {
-    if (j.started) return true;
-    (*env)->GetJavaVM(env, &j.vm);
-    const char* dir = library_dir ? (*env)->GetStringUTFChars(env, library_dir, NULL) : NULL;
-    char error[512];
-    bool ok = android_native_start(dir, error, sizeof error);
-    if (dir) (*env)->ReleaseStringUTFChars(env, library_dir, dir);
-    if (!ok) {
-        fprintf(stderr, "scarletnx-android: the native bridge doesn't start: %s\n", error);
-        return false;
-    }
-    make_tables();
-    j.started = true;
-    return true;
-}
-
-/* nativeLoad(path, libraryDir): null when the library loaded and its JNI_OnLoad ran, else dlerror's text */
-/* whether the file at path is an ELF of 32 bits (an armeabi or armeabi-v7a library) */
-static bool elf32(const char* path) {
-    unsigned char ident[5] = {0};
-    FILE* f = fopen(path, "rb");
-    size_t n = f ? fread(ident, 1, sizeof ident, f) : 0;
-    if (f) fclose(f);
-    return n == sizeof ident && !memcmp(ident, "\177ELF", 4) && ident[4] == 1;
-}
-
-/* isSystemLibrary(name): whether a library's file name ("liblog.so") is one of the system's, which the HLE is */
-static jboolean JNICALL is_system_library(JNIEnv* env, jclass unused, jstring name) {
-    (void)unused;
-    const char* n = (*env)->GetStringUTFChars(env, name, NULL);
-    if (!n) return JNI_FALSE;
-    bool system = hle_is_system_library(n) || hle_dl_is_system(n);
-    (*env)->ReleaseStringUTFChars(env, name, n);
-    return system ? JNI_TRUE : JNI_FALSE;
-}
-
-static jstring JNICALL native_load(JNIEnv* env, jclass unused, jstring path, jstring library_dir) {
-    (void)unused;
-    if (!start(env, library_dir)) return (*env)->NewStringUTF(env, "dlopen failed: the native bridge doesn't start");
-    const char* p = (*env)->GetStringUTFChars(env, path, NULL);
-    if (elf32(p)) {
-        /* the 32-bit bridge's (arm32.h), with its own window, loader and JNI */
-        const char* dir = library_dir ? (*env)->GetStringUTFChars(env, library_dir, NULL) : NULL;
-        char* error = arm32_jni_load(env, p, dir);
-        if (dir) (*env)->ReleaseStringUTFChars(env, library_dir, dir);
-        (*env)->ReleaseStringUTFChars(env, path, p);
-        jstring text = error && !(*env)->ExceptionCheck(env) ? (*env)->NewStringUTF(env, error) : NULL;
-        free(error);
-        return text;
-    }
-    char error[1024];
-    guest_env(env);
-    /* the JVM's handlers are in place by now: the guest's crash report goes before them */
-    fault_install();
-    ++t_app_calls;
-    GuestLibrary* l = linker_load(p, error, sizeof error);
-    --t_app_calls;
-    (*env)->ReleaseStringUTFChars(env, path, p);
-    if (!l) {
-        char text[1100];
-        snprintf(text, sizeof text, "dlopen failed: %s", error);
-        return (*env)->NewStringUTF(env, text);
-    }
-    uint64_t onload = 0;
-    {
-        /* JNI_OnLoad of this library itself */
-        uint64_t a = linker_symbol(l, "JNI_OnLoad");
-        GuestLibrary* owner = a ? linker_owner(a) : NULL;
-        onload = owner == l ? a : 0;
-    }
-    if (onload) {
-        uint64_t args[2] = {(uint64_t)(uintptr_t)&j.guest_vm, 0};
-        ++t_app_calls;
-        jint version = (jint)bridge_call(onload, args, 2);
-        --t_app_calls;
-        if ((*env)->ExceptionCheck(env)) return NULL;
-        if (version != JNI_VERSION_1_2 && version != JNI_VERSION_1_4 && version != JNI_VERSION_1_6) {
-            char text[256];
-            snprintf(text, sizeof text, "JNI_ERR returned from JNI_OnLoad in \"%s\"", linker_name(l));
-            return (*env)->NewStringUTF(env, text);
-        }
-    }
-    return NULL;
-}
-
-/* invoke(key, self, prims, refs): the native method's guest function called with the JNIEnv, self (the object, or
-   the class of a static method) and its parameters as AAPCS64 passes them. prims holds the primitive ones in order,
-   each as its bits (a float's or a double's raw bits), and refs the references. The result as bits (invokeJ), a
-   reference (invokeL) or none */
-static uint64_t invoke(JNIEnv* env, jstring key, jobject self, jlongArray prims, jobjectArray refs, char* result) {
-    const char* k = (*env)->GetStringUTFChars(env, key, NULL);
-    if (arm32_active()) {
-        bool found = false;
-        uint64_t r = arm32_jni_invoke(env, k, self, prims, refs, result, &found);
-        if (found) {
-            (*env)->ReleaseStringUTFChars(env, key, k);
-            return r;
-        }
-    }
-    uint64_t fn = native_function(k);
-    char* params = params_of(strchr(k, '('), result);
-    if (!fn) {
-        char text[1200];
-        snprintf(text, sizeof text, "No implementation found for %s", k);
-        (*env)->ReleaseStringUTFChars(env, key, k);
-        free(params);
-        jclass error = (*env)->FindClass(env, "java/lang/UnsatisfiedLinkError");
-        if (error) (*env)->ThrowNew(env, error, text);
-        return 0;
-    }
-    (*env)->ReleaseStringUTFChars(env, key, k);
-    CPU* c = bridge_cpu();
-    size_t np = prims ? (size_t)(*env)->GetArrayLength(env, prims) : 0;
-    jlong* pv = alloca((np ? np : 1) * sizeof *pv);
-    if (np) (*env)->GetLongArrayRegion(env, prims, 0, (jsize)np, pv);
-    /* the registers and the stack slots of the parameters, in AAPCS64's order */
-    uint64_t saved[32];
-    memcpy(saved, c->x, sizeof saved);
-    V128 saved_v[8];
-    memcpy(saved_v, c->v, sizeof saved_v);
-    uint64_t stack[64];
-    unsigned nx = 2, nv = 0, ns = 0;
-    size_t pi = 0, ri = 0;
-    c->x[0] = (uint64_t)(uintptr_t)guest_env(env);
-    c->x[1] = (uint64_t)(uintptr_t)self;
-    for (const char* p = params; *p && ns < 64; ++p) {
-        uint64_t v;
-        bool floating = *p == 'F' || *p == 'D';
-        if (*p == 'L') v = (uint64_t)(uintptr_t)(*env)->GetObjectArrayElement(env, refs, (jsize)ri++);
-        else v = (uint64_t)(pi < np ? pv[pi++] : 0);
-        if (floating && nv < 8) {
-            memset(&c->v[nv], 0, sizeof c->v[nv]);
-            memcpy(&c->v[nv++].d[0], &v, 8);
-        } else if (!floating && nx < 8) {
-            c->x[nx++] = v;
-        } else {
-            stack[ns++] = v;
-        }
-    }
-    free(params);
-    uint64_t sp = c->x[31];
-    if (ns) {
-        c->x[31] = (sp - 8 * ns) & ~(uint64_t)15;
-        memcpy((void*)(uintptr_t)c->x[31], stack, 8 * ns);
-    }
-    ++t_app_calls;
-    bridge_call(fn, NULL, 0);
-    --t_app_calls;
-    c->x[31] = sp;
-    uint64_t r = c->x[0];
-    switch (*result) {
-    case 'Z': r &= 0xff; r = r != 0; break;
-    case 'B': r = (uint64_t)(int64_t)(int8_t)r; break;
-    case 'C': r &= 0xffff; break;
-    case 'S': r = (uint64_t)(int64_t)(int16_t)r; break;
-    case 'I': r = (uint64_t)(int64_t)(int32_t)r; break;
-    case 'F': r = c->v[0].s[0]; break;
-    case 'D': r = c->v[0].d[0]; break;
-    default: break;
-    }
-    memcpy(c->x, saved, sizeof saved);
-    memcpy(c->v, saved_v, sizeof saved_v);
-    return r;
-}
-static jlong JNICALL invoke_j(JNIEnv* env, jclass unused, jstring key, jobject self, jlongArray prims,
-                              jobjectArray refs) {
-    (void)unused;
-    char result;
-    return (jlong)invoke(env, key, self, prims, refs, &result);
-}
-static jobject JNICALL invoke_l(JNIEnv* env, jclass unused, jstring key, jobject self, jlongArray prims,
-                                jobjectArray refs) {
-    (void)unused;
-    char result;
-    return (jobject)(uintptr_t)invoke(env, key, self, prims, refs, &result);
-}
-static void JNICALL invoke_v(JNIEnv* env, jclass unused, jstring key, jobject self, jlongArray prims,
-                             jobjectArray refs) {
-    (void)unused;
-    char result;
-    invoke(env, key, self, prims, refs, &result);
-}
-
-static jobject JNICALL allocate_guest(JNIEnv* env, jclass unused, jint capacity, jlongArray address) {
-    (void)unused;
-    return arm32_jni_allocate(env, capacity, address);
-}
-static void JNICALL free_guest(JNIEnv* env, jclass unused, jlong address) {
-    (void)env, (void)unused;
-    if (arm32_active()) arm32_free((uint32_t)address);
-}
-
-/* NativeActivity's glue and its input queue: the 32-bit bridge's (arm32.h); the 64-bit bridge has none yet */
-static jlong JNICALL activity_create(JNIEnv* env, jclass unused, jobject activity, jstring function, jstring internal,
-                                     jstring external, jint sdk) {
-    (void)unused;
-    if (!arm32_active()) return 0;
-    const char* f = (*env)->GetStringUTFChars(env, function, NULL);
-    const char* in = internal ? (*env)->GetStringUTFChars(env, internal, NULL) : NULL;
-    const char* ex = external ? (*env)->GetStringUTFChars(env, external, NULL) : NULL;
-    uint32_t a = arm32_jni_activity_create(env, activity, f, in, ex, sdk);
-    (*env)->ReleaseStringUTFChars(env, function, f);
-    if (in) (*env)->ReleaseStringUTFChars(env, internal, in);
-    if (ex) (*env)->ReleaseStringUTFChars(env, external, ex);
-    return a;
-}
-static void JNICALL activity_call(JNIEnv* env, jclass unused, jlong activity, jint callback, jlong argument) {
-    (void)unused;
-    if (arm32_active()) arm32_jni_activity_call(env, (uint32_t)activity, callback, (uint32_t)argument);
-}
-static jlong JNICALL input_queue_new(JNIEnv* env, jclass unused) {
-    (void)env, (void)unused;
-    return arm32_active() ? arm32_input_queue_new() : 0;
-}
-static void JNICALL input_queue_motion(JNIEnv* env, jclass unused, jlong queue, jint device, jint source, jint action,
-                                       jint flags, jint meta, jint buttons, jint edges, jlong down, jlong time,
-                                       jfloat xprec, jfloat yprec, jintArray ids, jintArray tools, jfloatArray axes) {
-    (void)unused;
-    jsize n = (*env)->GetArrayLength(env, ids);
-    if (n > 10) n = 10;
-    jint id[10], tool[10];
-    jfloat axis[90];
-    (*env)->GetIntArrayRegion(env, ids, 0, n, id);
-    (*env)->GetIntArrayRegion(env, tools, 0, n, tool);
-    (*env)->GetFloatArrayRegion(env, axes, 0, 9 * n, axis);
-    int32_t fields[7] = {device, source, action, flags, meta, edges, buttons};
-    arm32_input_motion((uint32_t)queue, fields, down, time, xprec, yprec, (unsigned)n, id, tool, axis);
-}
-static void JNICALL input_queue_key(JNIEnv* env, jclass unused, jlong queue, jint device, jint source, jint action,
-                                    jint flags, jint key, jint scan, jint meta, jint repeat, jlong down, jlong time) {
-    (void)env, (void)unused;
-    int32_t fields[8] = {device, source, action, flags, key, scan, meta, repeat};
-    arm32_input_key((uint32_t)queue, fields, down, time);
-}
-
-bool android_bridge_register(JNIEnv* env) {
-    static const JNINativeMethod methods[] = {
-        {(char*)"activityCreate",
-         (char*)"(Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)J", (void*)activity_create},
-        {(char*)"activityCall", (char*)"(JIJ)V", (void*)activity_call},
-        {(char*)"inputQueueNew", (char*)"()J", (void*)input_queue_new},
-        {(char*)"inputQueueMotion", (char*)"(JIIIIIIIJJFF[I[I[F)V", (void*)input_queue_motion},
-        {(char*)"inputQueueKey", (char*)"(JIIIIIIIIJJ)V", (void*)input_queue_key},
-        {(char*)"allocateGuest", (char*)"(I[J)Ljava/nio/ByteBuffer;", (void*)allocate_guest},
-        {(char*)"freeGuest", (char*)"(J)V", (void*)free_guest},
-        {(char*)"nativeLoad", (char*)"(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", (void*)native_load},
-        {(char*)"isSystemLibrary", (char*)"(Ljava/lang/String;)Z", (void*)is_system_library},
-        {(char*)"invokeJ", (char*)"(Ljava/lang/String;Ljava/lang/Object;[J[Ljava/lang/Object;)J", (void*)invoke_j},
-        {(char*)"invokeL",
-         (char*)"(Ljava/lang/String;Ljava/lang/Object;[J[Ljava/lang/Object;)Ljava/lang/Object;", (void*)invoke_l},
-        {(char*)"invokeV", (char*)"(Ljava/lang/String;Ljava/lang/Object;[J[Ljava/lang/Object;)V", (void*)invoke_v},
-    };
-    return android_jvm_register(env, "snx/android/nativebridge/NativeBridge", methods,
-                                (int)(sizeof methods / sizeof *methods));
 }

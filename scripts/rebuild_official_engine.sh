@@ -276,8 +276,6 @@ for f in src/common/network/net.c src/common/network/net_dns.c src/common/networ
          src/common/network/net_iface.c src/common/network/net_icmp.c; do comp "$f" "net_$(basename $f .c)"; done
 # E. gnuabi kernel
 for f in src/gnuabi/kernel/*.c; do comp "$f" "k2_$(basename $f .c)"; done
-# Only the ARM64 NativeBridge is exposed. Desktop JNI and AArch32
-# entry points are discarded by section GC at the final link.
 # G. 编译同步后的 HLE 索引、图形表和 Android NDK 入口。
 python3 "$SCRIPT_DIR/graphics_api.py" "$SYS" > "$NB/gfx_abi.inc"
 comp src/android/bridge/hle.c hle_full

@@ -120,6 +120,17 @@ __asm__(".text\n.p2align 2\n"
         "add w0, w0, #41\n"
         "ret\n");
 extern void luaL_openlibs(int*);
+static jint reflect(JNIEnv* env, jclass cls, jobject method, jstring text, jintArray values) {
+    jmethodID id = (*env)->FromReflectedMethod(env, method);
+    if (!id) return -1;
+    const char* utf = (*env)->GetStringUTFChars(env, text, NULL);
+    if (!utf) return -2;
+    jsize len = (*env)->GetStringUTFLength(env, text);
+    jstring copy = (*env)->NewStringUTF(env, utf);
+    (*env)->ReleaseStringUTFChars(env, text, utf);
+    if (!copy || len < 10 || (*env)->GetStringLength(env, copy) != 5) return -3;
+    return (*env)->CallStaticIntMethod(env, cls, id, (jlong)0x123456789LL, 0.25, copy, values);
+}
 static jint plus_one(JNIEnv* env, jclass cls, jint n) { return n + 1; }
 static jlong plus_two(JNIEnv* env, jclass cls, jlong n) { return n + 2; }
 static jdouble mixed(JNIEnv* env, jclass cls, double a, double b, double c, double d, double e,
@@ -143,6 +154,7 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
     JNIEnv* env = NULL;
     if ((*vm)->GetEnv(vm, (void**)&env, JNI_VERSION_1_6) != JNI_OK || !env) return JNI_ERR;
     JNINativeMethod methods[] = {
+        {"reflect", "(Ljava/lang/reflect/Method;Ljava/lang/String;[I)I", (void*)reflect},
         {"inspect", "(Landroid/graphics/Bitmap;)I", (void*)inspect},
         {"overloaded", "(I)I", (void*)plus_one},
         {"overloaded", "(J)J", (void*)plus_two},

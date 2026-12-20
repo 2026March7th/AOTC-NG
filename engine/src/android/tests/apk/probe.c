@@ -12,6 +12,12 @@
 #include <unistd.h>
 #include "../../bridge/profile_format.h"
 
+static jmethodID combine;
+static const char* method_shorty(JNIEnv* env, jmethodID method) {
+    (void)env;
+    return method == combine ? "IJDLL" : NULL;
+}
+
 #define CHECK(test) do { if (!(test)) { \
     __android_log_print(ANDROID_LOG_ERROR, "AotcProbe", "FAIL %s (%s)", #test, entry); \
     goto done; \
@@ -36,7 +42,12 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     if (phase == 3) unsetenv("AOTC_MODE");
     else if (phase == 4) setenv("AOTC_MODE", "static", 1);
     else setenv("AOTC_MODE", phase == 1 ? "prepare" : "load-only", 1);
-    bool started = nb->initialize(NULL, dir, "x86_64");
+    static const struct NativeBridgeRuntimeCallbacks callbacks = {.getMethodShorty = method_shorty};
+    if (phase == 3) {
+        combine = (*env)->GetStaticMethodID(env, cls, "combine", "(JDLjava/lang/String;[I)I");
+        CHECK(combine);
+    }
+    bool started = nb->initialize(phase == 3 ? &callbacks : NULL, dir, "x86_64");
     if (phase == 0) {
         CHECK(!started && strstr(nb->getError(), "static object missing"));
         stats(&builds, &hits, &misses, &runs);

@@ -13,6 +13,12 @@ import java.nio.file.StandardCopyOption;
 public final class Probe extends Activity {
     private static native int run(String apk, String cache, int phase);
     private static native int inspect(Bitmap image);
+    private static native int reflect(java.lang.reflect.Method method, String text, int[] values);
+
+    private static int combine(long n, double d, String text, int[] values) {
+        return n == 0x123456789L && d == 0.25 && "a\u0000\u4e2d\ud83d\udcd6".equals(text)
+                && values.length == 2 ? values[0] + values[1] : -1;
+    }
     private static native int overloaded(int value);
     private static native long overloaded(long value);
     private static native double mixed(double a, double b, double c, double d, double e,
@@ -39,6 +45,14 @@ public final class Probe extends Activity {
                     + " phase=" + phase + " run=" + marker);
             finish();
             return;
+        }
+        try {
+            java.lang.reflect.Method method = Probe.class.getDeclaredMethod(
+                    "combine", long.class, double.class, String.class, int[].class);
+            if (reflect(method, "a\u0000\u4e2d\ud83d\udcd6", new int[]{19, 23}) != 42)
+                throw new AssertionError("reflected JNI or UTF round trip mismatch");
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
         }
         Bitmap image = Bitmap.createBitmap(3, 2, Bitmap.Config.ARGB_8888);
         if (inspect(image) != 6 || image.getPixel(0, 0) != 0xff0000ff)
