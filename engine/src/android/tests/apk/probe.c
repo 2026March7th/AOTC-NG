@@ -35,6 +35,7 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     CHECK(!nb->isCompatibleWith(9) && !nb->isCompatibleWith(0));
     setenv("AOTC_CACHE", dir, 1);
     setenv("AOTC_PROFILE", phase == 3 ? "1" : "0", 1);
+    setenv("AOTC_STAGE_ELF", phase == 3 ? "1" : "0", 1);
     void (*stats)(uint64_t*, uint64_t*, uint64_t*, uint64_t*) = dlsym(bridge, "aotc_translation_stats");
     uint64_t (*fills)(void) = dlsym(bridge, "aotc_fallback_count");
     CHECK(stats && fills && !fills());

@@ -238,6 +238,9 @@ def exercise(row, folder, restart=False):
         err = sh(f"mkdir -p {marker}" + (f"/trace-{library}" if library else ""))
         if err:
             row["profile_error"] = err[:180]
+        if os.getenv("AOTC_STAGE_ELF") == "1":
+            error = sh(f"mkdir /data/user/0/{pkg}/code_cache/.aotc-stage-elf")
+            row["staging"] = not error
     component = sh("cmd package resolve-activity --brief -a android.intent.action.MAIN "
                    "-c android.intent.category.LAUNCHER " + pkg + " | tail -1")
     if not re.fullmatch(re.escape(pkg) + r"/[a-zA-Z0-9_.$]+", component):

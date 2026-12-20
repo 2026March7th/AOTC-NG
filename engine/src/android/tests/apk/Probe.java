@@ -13,6 +13,7 @@ import java.nio.file.StandardCopyOption;
 public final class Probe extends Activity {
     private static native int run(String apk, String cache, int phase);
     private static native int inspect(Bitmap image);
+    private static native int stagedElf();
     private static native int reflect(java.lang.reflect.Method method, String text, int[] values);
 
     private static int combine(long n, double d, String text, int[] values) {
@@ -54,6 +55,8 @@ public final class Probe extends Activity {
         } catch (ReflectiveOperationException e) {
             throw new AssertionError(e);
         }
+        if (phase == 3 && stagedElf() != 42)
+            throw new AssertionError("staged ARM64 ELF did not seal correctly");
         Bitmap image = Bitmap.createBitmap(3, 2, Bitmap.Config.ARGB_8888);
         if (inspect(image) != 6 || image.getPixel(0, 0) != 0xff0000ff)
             throw new AssertionError("bitmap bridge mismatch");

@@ -86,7 +86,7 @@ static struct {
     uint64_t next;         /* the first free address for a library */
     _Atomic GuestFn* table;
     struct snx_recompiler* recompiler;
-    bool prepare, load_only, hybrid, trace_imports;
+    bool prepare, load_only, hybrid, trace_imports, stage_elf;
     _Atomic uint64_t fallbacks;
     _Atomic uint64_t misses;
     _Atomic uint64_t guest_runs;
@@ -613,6 +613,16 @@ bool bridge_init(const char* cache, char* error, size_t error_size) {
     if (cache && snx_recompiler_set_cache(b.recompiler, cache))
         fprintf(stderr, "scarletnx-android: %s; compiling without a cache\n", snx_recompiler_error(b.recompiler));
     profile_open(cache);
+#ifdef __ANDROID__
+    if (!b.prepare && !b.load_only && cache) {
+        struct stat st;
+        char marker[640];
+        int n = snprintf(marker, sizeof marker, "%s/../.aotc-stage-elf", cache);
+        const char* stage = getenv("AOTC_STAGE_ELF");
+        b.stage_elf = stage ? !strcmp(stage, "1") :
+                      n > 0 && (size_t)n < sizeof marker && !lstat(marker, &st) && S_ISDIR(st.st_mode);
+    }
+#endif
     snx_runtime_defaults(&b.rt);
     b.rt.svc = svc;
     b.rt.undef = undef;
@@ -629,6 +639,8 @@ bool bridge_init(const char* cache, char* error, size_t error_size) {
     signals_init();
     return true;
 }
+
+bool bridge_staging_enabled(void) { return b.stage_elf; }
 
 uint64_t bridge_window_reserve(size_t size, size_t align) {
     if (!size || !align || (align & (align - 1)) || align > WINDOW_SIZE) return 0;
