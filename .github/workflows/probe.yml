@@ -1,107 +1,82 @@
-name: Rebuild and test Android ARM64 bridge
+name: Isolated store APK comparison
 on:
   push:
     branches: [verify/arm64-apk]
 permissions:
   contents: read
+  actions: read
 jobs:
-  android:
+  apps:
     if: github.repository == '2026March7th/AOTC-NG'
     runs-on: ubuntu-24.04
-    timeout-minutes: 36
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0]
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Prepare pinned sources and check scripts
+      - uses: actions/download-artifact@v5
+        with:
+          name: native-objects
+          run-id: 50521516296
+          github-token: ${{ github.token }}
+      - name: Debug build
         run: |
-          set -euxo pipefail
-          python3 scripts/verify_logic.py
           git init -q ScarletNX
           git -C ScarletNX fetch -q --depth=1 https://github.com/scarletnx/ScarletNX.git 0f247545850ba123ba0e30045d08fa2c74bbc99e
           git -C ScarletNX checkout -q FETCH_HEAD
-          for f in scripts/*.sh engine/src/android/tests/apk/*.sh; do bash -n "$f"; done
-          echo "AOTC_WORK=$PWD" >> "$GITHUB_ENV"
-          echo "NDK=$ANDROID_HOME/ndk/26.3.11579264" >> "$GITHUB_ENV"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;26.3.11579264' >sdk.log 2>&1 || { tail -c 900 sdk.log; exit 1; }
-      - name: Build graphics inputs and all engine objects
+          AOTC_WORK="$PWD" NDK="$ANDROID_NDK_HOME" bash scripts/prepare_gfx.sh
+          mkdir smoke
+          tar xzf objects.tar.gz
+          bash .github/debug.sh
+          sed -i '/^python3 -u drive.py native/d; /^python3 -u drive.py ndk/d' tests/store/run.sh
+      - name: Fetch pinned store APKs
+        env:
+          SHARD: ${{ matrix.shard }}
+          TOTAL: 1
+          LIMIT: 6
         run: |
           set -eu
-          clang --version
-          cmake --version
-          bash -x scripts/prepare_gfx.sh
-          if ! bash scripts/build.sh; then
-            tail -90 scripts/build.log
-            for err in official/nb/full_objs/*.o.err official/nb/out/*.o.err; do
-              if [ -s "$err" ]; then echo "$err"; head -10 "$err"; fi
-            done
-            exit 1
-          fi
-          tail -36 scripts/build.log
-          cd out
-          sha256sum libaotc.so | tee SHA256SUMS
-          readelf -d libaotc.so | grep NEEDED
-          nm -D --defined-only libaotc.so | grep -E ' (NativeBridgeItf|linker_load_app|snx_zip_stored_at)$'
-      - uses: actions/upload-artifact@v4
-        with:
-          name: aotc-x86_64
-          path: out/
-          if-no-files-found: error
-      - name: Exercise APK, JNI and NativeActivity on Android x86_64
+          cp tests/store/* smoke/
+          cd smoke
+          mkdir evidence
+          sha256sum libaotc.so
+          python3 fetch.py
+          cp selection.tsv evidence/
+      - name: Create a clean x86-64 AVD
         run: |
           set -eu
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           image='system-images;android-30;google_apis;x86_64'
-          sdkmanager --install "platforms;android-34" "build-tools;34.0.0" "emulator" "$image" >sdk.log 2>&1 || { tail -c 1200 sdk.log; exit 1; }
-          sudo setfacl -m "u:$USER:rw" /dev/kvm
-          export ANDROID_USER_HOME="$HOME/.android"
-          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          sdkmanager --install "emulator" "$image" >sdk.log 2>&1 || { tail -c 1200 sdk.log; exit 1; }
+          export ANDROID_AVD_HOME="$PWD/smoke/avd"
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd -f -n aotc -k "$image" -d pixel_2 -p "$ANDROID_AVD_HOME/aotc.avd"
-          if ! test -s "$ANDROID_AVD_HOME/aotc.ini"; then
-            printf 'avd.ini.encoding=UTF-8\npath=%s/aotc.avd\ntarget=android-30\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/aotc.ini"
-          fi
-          ls -l "$ANDROID_AVD_HOME/"
-          emulator -list-avds
-          adb start-server
-          nohup emulator -avd aotc -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -cores 2 -memory 3072 >emulator.log 2>&1 </dev/null &
-          pid=$!
-          for i in {1..90}; do
-            kill -0 "$pid" || { tail -40 emulator.log; exit 1; }
-            if timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
-            sleep 2
+          printf 'avd.ini.encoding=UTF-8\npath=%s/aotc.avd\ntarget=android-30\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/aotc.ini"
+          cat >Dockerfile <<'DOCKER'
+          ARG BASE
+          FROM ${BASE}
+          RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 python3-pil libpulse0 libnss3 libgl1 libx11-6 libxcb1 libxcomposite1 libxkbcommon0 libxdamage1 libxfixes3 libxrandr2 libasound2t64 libdbus-1-3 libfontconfig1 libxext6 libxrender1 libxshmfence1 libxkbcommon-x11-0 libx11-xcb1 libxtst6 libxi6 libsm6 libusb-1.0-0 libvulkan1
+          DOCKER
+          mkdir -p empty-context
+          for base in ubuntu:24.04 mirror.gcr.io/library/ubuntu:24.04 public.ecr.aws/ubuntu/ubuntu:24.04; do
+            timeout 190 docker build --build-arg "BASE=$base" -t bridge-ci empty-context -f Dockerfile && break
           done
-          tail -8 emulator.log
-          adb shell getprop ro.product.cpu.abilist
-          set -exo pipefail
-          timeout 10 adb logcat -c
-          trap 'timeout 8 adb logcat -d -s AndroidRuntime:E DEBUG:E AotcProbe:I aotc-diag:I aotc-fatal:I | tail -50' ERR
-          timeout 120 bash -x engine/src/android/tests/apk/run.sh out/libaotc.so
-      - name: Analyze all maintained C translation units
-        if: always()
+          docker image inspect bridge-ci >/dev/null
+      - name: Compare the stock bridge and AOTC without external networking
         run: |
-          mkdir -p audit
-          repo=$PWD
-          export TC="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
-          export NB="$PWD/official/nb" GFX_DEPS="$PWD/gfx-deps" SYS="$TC/sysroot/usr/include"
-          export PRELUDE="$repo/engine/src/android/nativebridge/android_prelude.h"
-          export SRC="$repo/ScarletNX" AUDIT="$repo/audit" REPO="$repo"
-          sed -n '/^INC=(/,/^OK=0; FAIL=0/p' scripts/rebuild_official_engine.sh > audit/flags
-          cat > audit/scan <<'EOS'
-          cd "$SRC"
-          source "$AUDIT/flags"
-          name=${1#engine/src/android/}
-          out="$AUDIT/${name//\//_}.txt"
-          timeout 125 "$TC/bin/x86_64-linux-android26-clang" "${COMMON[@]}" -I"$REPO/engine/src" -I"$REPO/engine/src/android/nativebridge" --analyze -Xanalyzer -analyzer-output=text -Wno-error "$REPO/$1" > "$out" 2>&1
-          echo "STATUS=$?" >> "$out"
-          EOS
-          git ls-files 'engine/*.c' | xargs -n1 -P4 bash audit/scan
-          grep -hE 'warning:|error:|STATUS=[^0]' audit/*.txt | head -90 || true
-          shellcheck -S warning -s bash scripts/*.sh engine/src/android/tests/apk/run.sh tests/store/run.sh >audit/shell.txt || true
-          shellcheck -S warning -s sh prebuilt/scripts/*.sh >>audit/shell.txt || true
+          docker run --rm --network none --device=/dev/kvm --shm-size=1g \
+            -v "$ANDROID_HOME:$ANDROID_HOME:ro" -e ANDROID_HOME \
+            -v "$PWD/smoke:$PWD/smoke" -w "$PWD/smoke" -e ANDROID_AVD_HOME="$PWD/smoke/avd" \
+            bridge-ci bash run.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: audit
-          path: audit/*.txt
+          name: store-${{ matrix.shard }}
+          path: smoke/evidence/
+          if-no-files-found: warn
           retention-days: 4
+

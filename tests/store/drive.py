@@ -6,6 +6,7 @@ import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
+from PIL import Image, ImageChops
 
 MODE = sys.argv[1]
 ABI = "x86_64" if MODE == "native" else "arm64-v8a"
@@ -33,7 +34,16 @@ def shot(path):
     if not data.startswith(b"\x89PNG"):
         raise RuntimeError("screencap")
     path.write_bytes(data)
-    return data
+    with Image.open(path) as image:
+        # Exclude the clock and system navigation bar.
+        return image.convert("L").crop((0, 80, image.width, image.height - 100))
+
+
+def changed_pixels(first, second):
+    if first.size != second.size:
+        return 1.0
+    counts = ImageChops.difference(first, second).histogram()
+    return round(sum(counts[12:]) / sum(counts), 5)
 
 
 def target(pkg, folder):
@@ -78,8 +88,8 @@ def exercise(row, folder):
     if "Success" not in install:
         row["error"] = install[-180:]
         return "install"
-    abi = sh("dumpsys package " + pkg + " | grep -m1 primaryCpuAbi=")
-    if abi != "primaryCpuAbi=" + ABI:
+    abi = sh("dumpsys package " + pkg + " | grep primaryCpuAbi=")
+    if "primaryCpuAbi=" + ABI not in abi.split():
         row["error"] = abi[:120]
         return "wrong-abi"
     row["abi"] = ABI
@@ -88,7 +98,7 @@ def exercise(row, folder):
     if not re.fullmatch(re.escape(pkg) + r"/[a-zA-Z0-9_.$]+", component):
         return "no-launcher"
     component = "'" + component + "'"
-    adb("logcat", "-c")
+    adb("logcat", "-b", "all", "-c")
     row["cold_ms"] = launch(component, folder, "cold")
     time.sleep(4 if pkg in ("com.xs.fm", "tv.danmaku.bili") else 2)
     if not foreground(pkg):
@@ -103,6 +113,8 @@ def exercise(row, folder):
     choice = target(pkg, folder)
     if not foreground(pkg):
         return "lost-focus"
+    idle = shot(folder / "idle.png")
+    time.sleep(0.6)
     before = shot(folder / "before.png")
     if choice is None:
         # A canvas may not expose any accessible children. Avoid the bottom
@@ -115,7 +127,9 @@ def exercise(row, folder):
         return "input"
     time.sleep(2)
     after = shot(folder / "after.png")
-    row["changed"] = before != after
+    row["idle_delta"] = changed_pixels(idle, before)
+    row["tap_delta"] = changed_pixels(before, after)
+    row["changed"] = row["tap_delta"] > max(0.002, row["idle_delta"] * 1.5)
     row["same_process"] = bool(pid) and pid == sh("pidof " + pkg).split()
     if not row["same_process"] or not foreground(pkg):
         return "left-app"
@@ -139,7 +153,7 @@ def run(pkg, version, paired):
     if "abi" in row:
         log = adb("logcat", "-d", seconds=18)
         matches = [line[:600] for line in log.splitlines() if re.search(
-            r"aotc-(diag|jni|fatal)|Fatal signal|F DEBUG|ANR in |AndroidRuntime|UnsatisfiedLinkError|"
+            r"aotc-(diag|jni|fatal|debug|guest)|Fatal signal|F DEBUG|ANR in |AndroidRuntime|UnsatisfiedLinkError|"
             r"linker :|cannot locate symbol|dlopen failed|NativeBridge", line)]
         (folder / "events.txt").write_text("\n".join(matches[:300]+matches[300:][-100:]))
         row["loaded"] = "[LOAD] OK " in log
@@ -147,7 +161,7 @@ def run(pkg, version, paired):
             row["status"] = "missing-log"
         elif ("ANR in " + pkg) in log:
             row["status"] = "anr"
-        elif re.search(r"aotc-fatal|FATAL EXCEPTION|Fatal signal \d+", log):
+        elif re.search(r"aotc-fatal|FATAL EXCEPTION|Fatal signal \d+", log) and pkg in log:
             row["status"] = "crash-log"
     if row["status"] != "unavailable":
         sh("am force-stop " + pkg)

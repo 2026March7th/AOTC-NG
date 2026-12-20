@@ -43,6 +43,20 @@ adb shell settings put system screen_off_timeout 1800000
 adb shell wm size 720x1280
 adb shell wm density 280
 adb shell 'ls /system/lib64/*houdini* /vendor/lib64/*houdini* /system/bin/*houdini*' || true
+benchmark() {
+  test -f "bench-$2.apk" || return 0
+  timeout 30 adb install --abi "$2" "bench-$2.apk" | grep -q Success
+  adb logcat -c
+  adb shell am start -n org.aotc.timing/.Main
+  for i in {1..25}; do
+    sleep 1
+    adb logcat -d -v raw -s AotcTiming:I > "evidence/timing-$1.txt"
+    if grep -q '^11 ' "evidence/timing-$1.txt"; then break; fi
+  done
+  timeout 20 adb uninstall org.aotc.timing
+}
+benchmark native x86_64
+benchmark ndk arm64-v8a
 python3 -u drive.py native
 python3 -u drive.py ndk
 # Only the private, throwaway AVD is changed. A bind mount disappears on shutdown.
@@ -65,4 +79,5 @@ sleep 6
 adb shell input keyevent 82
 adb logcat -d >evidence/restart.log
 grep -iE 'nativebridge|native.bridge|aotc|ndk_translation|CANNOT LINK' evidence/restart.log | tail -20 || true
+benchmark aotc arm64-v8a
 python3 -u drive.py aotc
