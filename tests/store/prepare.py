@@ -3,17 +3,32 @@
 The app UID builds the private objects. No root translation, app code, or
 previous cache replacement. Actual cache hits are measured at launch.
 """
+import csv
+from pathlib import Path
 import re
 import time
 
 
 # Baseline load order, not a list of libraries the bridge may execute.
 # A later dlopen or a different load order can still require compilation.
-STARTUP = {
-    "tv.danmaku.bili": "blkv shadowhook bytehook bili_core blog breflect ignet ijkffmpeg avif",
-    "com.xs.fm": "c++_shared dragoncore flipped mmkv jato keva v_repair metasec_ml "
-                 "shadowhook bytehook sscronet bdzstd imagepipeline ttheif_dec bdheif",
-}
+def load_recipes(path):
+    recipes = {}
+    with path.open(encoding="utf-8", newline="") as data:
+        rows = csv.DictReader(data, delimiter="\t")
+        if rows.fieldnames != ["package", "libraries"]:
+            raise ValueError("bad startup manifest")
+        for row in rows:
+            package = row["package"]
+            libs = (row["libraries"] or "").split()
+            if (None in row or not re.fullmatch(r"[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+", package)
+                    or package in recipes or not 1 <= len(libs) <= 32 or len(set(libs)) != len(libs)
+                    or any(not re.fullmatch(r"[A-Za-z0-9_+.-]{1,96}", name) for name in libs)):
+                raise ValueError(f"bad startup recipe for {package}")
+            recipes[package] = libs
+    return recipes
+
+
+STARTUP = load_recipes(Path(__file__).with_name("startup.tsv"))
 
 
 def prepare(sh, package):
@@ -29,7 +44,7 @@ def prepare(sh, package):
                         base) or "/../" in base or "/./" in base:
         return {"status": "no-base"}
     folder = base.rsplit("/", 1)[0] + "/lib/arm64"
-    libs = [f"lib{item}.so" for item in STARTUP[package].split()]
+    libs = [f"lib{item}.so" for item in STARTUP[package]]
     source = folder if sh(f"test -f {folder}/{libs[0]} && echo yes") == "yes" else base + "!/lib/arm64-v8a"
     files = " ".join(f"{source}/{lib}" for lib in libs)
     stage = root + "/.prepare"
@@ -40,9 +55,9 @@ def prepare(sh, package):
         return {"status": "staging-failed"}
     start = time.monotonic()
     tmp = "/data/local/tmp"
-    output = sh(owner + f"{tmp}/aotc-prepare {tmp}/libaotc.so {stage} {files}", seconds=240)
+    output = sh(owner + f"timeout 225 {tmp}/aotc-prepare {tmp}/libaotc.so {stage} {files}", seconds=240)
     result = {"ms": round((time.monotonic() - start) * 1000)}
-    counts = re.search(r"(?m)^builds=(\d+) hits=(\d+) misses=0 guest=0$", output)
+    counts = re.search(r"(?m)^builds=(\d+) hits=(\d+) misses=0 guest=0\Z", output.strip())
     if not counts or output.startswith("ADB failed") or not any(map(int, counts.groups())):
         return dict(result, status="preparation-failed", error=output[-300:])
     result.update(builds=int(counts[1]), hits=int(counts[2]))

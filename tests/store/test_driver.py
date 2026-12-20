@@ -20,6 +20,15 @@ import report
 
 
 class DriverTest(unittest.TestCase):
+    def test_startup_input(self):
+        self.assertLessEqual(set(prepare.STARTUP), {r["package"] for r in fetch_qq.manifest(True)})
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "startup.tsv"
+            for value in ("bad;cmd", "../relative", "lib lib", "x\nother", "", "x\tmore"):
+                path.write_text("package\tlibraries\nfoo.bar\t" + value + "\n")
+                with self.assertRaises(ValueError):
+                    prepare.load_recipes(path)
+
     def test_prepare_only_publishes_checked_nonroot_output(self):
         calls = []
         reply = "builds=4 hits=3 misses=0 guest=0"
@@ -47,6 +56,7 @@ class DriverTest(unittest.TestCase):
         out = prepare.prepare(sh, "tv.danmaku.bili")
         self.assertEqual((out["status"], out["builds"], out["hits"]), ("ready", 4, 3))
         for reply in ("TIMEOUT", "builds=4 hits=3 misses=0 guest=1",
+                      "builds=4 hits=3 misses=0 guest=0\nfailed",
                       "ADB failed (1) \nbuilds=4 hits=3 misses=0 guest=0"):
             calls.clear()
             self.assertEqual(prepare.prepare(sh, "tv.danmaku.bili")["status"], "preparation-failed")
