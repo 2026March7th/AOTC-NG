@@ -101,7 +101,7 @@ for pass in cold warm; do
     # Android 8 toybox prints a literal N for fractional seconds. Identify
     # each launch explicitly so the warm check cannot reuse a cold result.
     marker="$$-$RANDOM-$pass"
-    since="$(adb shell "date '+%m-%d %H:%M:%S'" | tr -d '\r')"
+    since="$(adb shell "date '+%m-%d %H:%M:%S.000'" | tr -d '\r')"
     # The probe finishes in onCreate, before there is a first frame for am -W to observe.
     timeout 15 adb shell am start --user 0 -n org.aotc.probe/.Probe --es probe_run "$marker"
     for _ in {1..30}; do
