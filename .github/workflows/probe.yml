@@ -36,11 +36,8 @@ jobs:
           cd smoke
           mkdir evidence
           sha256sum libaotc.so
-          awk -F '\t' 'NR==1 || $1=="com.sidhant.binarypuzzle" || $1=="com.jherkenhoff.qalculate" || $1=="com.xs.fm" || $1=="tv.danmaku.bili" || $1=="io.gitlab.derjosef.jigsaw" || $1=="dev.librenotes.app" || $1=="org.mlm.yadaw"' apps.tsv > focus.tsv
-          test "$(wc -l < focus.tsv)" -eq 8
-          cp focus.tsv apps.tsv
-          sed -i '/^python3 -u drive.py native$/d; /^python3 -u drive.py ndk$/d' run.sh
-          sed -i 's/xml", seconds=6)/xml", seconds=14)/;s/|RustStdoutStderr/|RustStdoutStderr|denied|JNI DETECTED|NoSuchMethodError/' drive.py
+          head -n 3 apps.tsv > retry.tsv
+          cp retry.tsv apps.tsv
           python3 fetch.py
           cp selection.tsv evidence/
       - name: Build timing probes on a matched sample
