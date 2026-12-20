@@ -119,6 +119,16 @@ class DriverTest(unittest.TestCase):
         after.putpixel((5, 4), 12)
         self.assertEqual(drive.changed_pixels(before, after), 0.01)
 
+    def test_same_package_on_different_android_versions(self):
+        with TemporaryDirectory() as root:
+            for i, api in enumerate(("36", "37")):
+                shard = Path(root) / f"store-{i}"
+                (shard / "aotc").mkdir(parents=True)
+                (shard / "props.txt").write_text(f"build\n{api}\n")
+                (shard / "aotc/results.jsonl").write_text(json.dumps(dict(mode="aotc", package="app")))
+            records = report.read_results(Path(root))
+            self.assertEqual(set(records), {("aotc", "app", "36"), ("aotc", "app", "37")})
+
     def test_evidence(self):
         with TemporaryDirectory() as root:
             path = Path(root) / "store-0" / "aotc" / "results.jsonl"
@@ -128,14 +138,16 @@ class DriverTest(unittest.TestCase):
                          tap=["scroll", 1, 2, 3, 4]),
                     dict(mode="aotc", package="c", status="observed", tapped=True,
                          tap=["Settings", 10, 20], missing=["regcomp"],
+                         failures=["E aotc-fatal: NO_CODE libtest.so+0x42 LR=0x10"],
                          translation={"111": dict(builds=2, hits=0, entries=42, ms=1.5),
                                       "222": dict(builds=0, hits=1, entries=7, ms=0.2)})]
             path.write_text("".join(json.dumps(r) + "\n" for r in rows))
             self.assertEqual([r["action"] for r in report.read_results(Path(root)).values()],
                              ["none", "gesture", "click"])
             records = report.read_results(Path(root))
-            self.assertNotIn("backend_calls", records["aotc", "a"])
-            app = records["aotc", "c"]
+            self.assertNotIn("backend_calls", records["aotc", "a", "-"])
+            app = records["aotc", "c", "-"]
+            self.assertEqual(app["bridge_errors"], "NO_CODE libtest.so+0x42")
             self.assertEqual((app["backend_calls"], app["object_hits"], app["dispatch_entries"],
                               app["translation_ms"], app["missing_imports"]), (2, 1, 49, 1.7, "regcomp"))
             with path.open("a") as out:

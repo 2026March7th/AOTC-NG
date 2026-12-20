@@ -12,7 +12,7 @@ FIELDS = ("mode", "package", "version", "status", "abi", "loaded", "mapped", "co
           "action", "new_labels", "removed_labels", "back_sent", "back_delta", "restored", "assertion", "move",
           "api", "shard", "aot_ready", "privacy", "guest", "feature", "feature_changed", "background",
           "resumed", "playback", "controls", "crash", "anr", "backend_calls", "object_hits",
-          "dispatch_entries", "translation_ms", "missing_imports")
+          "dispatch_entries", "translation_ms", "missing_imports", "bridge_errors")
 STABLE = {"observed", "unchanged"}
 
 
@@ -31,7 +31,7 @@ def timings(shard):
                 print(shard.name, mode, "result mismatch")
                 continue
             ns = median(r[2] for r in rows[2:])
-            print(shard.name, mode, "CPU median ms", round(ns / 1e6, 4),
+            print(shard.name, mode, "elapsed median ms", round(ns / 1e6, 4),
                   "time/native", round(ns / median(r[2] for r in trials["native"][2:]), 3))
 
 
@@ -46,7 +46,7 @@ def read_results(folder):
         for log in sorted(shard.glob("*/results.jsonl")):
             for line in log.read_text(encoding="utf-8").splitlines():
                 row = json.loads(line)
-                key = row["mode"], row["package"]
+                key = row["mode"], row["package"], api
                 if key in records or row["mode"] != log.parent.name:
                     raise ValueError(f"duplicate or inconsistent result {key}")
                 row.update(api=api, shard=shard.name)
@@ -58,6 +58,12 @@ def read_results(folder):
                     row["translation_ms"] = round(sum(m["ms"] for m in modules), 1)
                 if "missing" in row:
                     row["missing_imports"] = ",".join(row["missing"])
+                failures = "\n".join(row.get("failures", []))
+                # Restrict the public table to failure kinds and ELF offsets.
+                # Device paths and other raw log data stay in private artifacts.
+                errors = re.findall(r"aotc-fatal: ([A-Z_]+(?: [\w.+-]+\.so\+0x[\da-fA-F]+)?)", failures)
+                if errors:
+                    row["bridge_errors"] = ",".join(dict.fromkeys(errors))
                 actions = row.get("actions", [])
                 if actions:
                     row["controls"] = " > ".join(a["label"] for a in actions)
@@ -75,20 +81,22 @@ def read_results(folder):
 
 
 def summarize(records):
-    for mode in sorted({m for m, _ in records}):
-        rows = [r for (m, _), r in records.items() if m == mode]
+    for mode in sorted({m for m, _, _ in records}):
+        rows = [r for (m, _, _), r in records.items() if m == mode]
         live = [r for r in rows if r["status"] in STABLE and r.get("same_process") and r.get("tapped")]
         confirmed = [r for r in live if r.get("display_ms")]
-        print(mode, len(rows), dict(Counter(r["status"] for r in rows)))
+        print(mode, len(rows), "runs,", len({r["package"] for r in rows}), "packages",
+              dict(Counter(r["status"] for r in rows)))
         for key in ("abi", "cold_ms", "display_ms", "opened", "tapped", "loaded"):
             print(key, sum(bool(r.get(key)) for r in rows), end="  ")
         if any("actions" in row for row in rows):
             print()
             for field in ("aot_ready", "privacy", "guest", "feature", "feature_changed", "background", "resumed",
-                          "playback"):
+                          "playback", "crash", "anr"):
                 print(field, sum(bool(r.get(field)) for r in rows), end="  ")
             survived = [r for r in rows if r["status"] in {"feature-observed", "tap-only", "no-control"}
-                        and r.get("background") and r.get("resumed") and r.get("same_process")]
+                        and r.get("background") and r.get("resumed") and r.get("same_process")
+                        and not r.get("crash") and not r.get("anr")]
             print("\nsame process after Home", len(survived), "with click", sum(bool(r.get("tapped")) for r in survived),
                   "with feature change", sum(bool(r.get("feature_changed")) for r in survived))
             continue
@@ -105,7 +113,7 @@ def summarize(records):
             for metric in ("display_ms", "cold_ms", "restart_ms"):
                 pairs = []
                 for ref in live:
-                    run = records.get(("aotc", ref["package"]))
+                    run = records.get(("aotc", ref["package"], ref["api"]))
                     if (run and run["version"] == ref["version"] and run["status"] in STABLE
                             and run.get("loaded") and run.get("tapped") and run.get("same_process")
                             and run.get(metric) and ref.get(metric)):
