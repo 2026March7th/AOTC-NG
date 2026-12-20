@@ -14,7 +14,7 @@ FIELDS = ("mode", "package", "version", "status", "abi", "loaded", "mapped", "co
           "resumed", "playback", "controls", "crash", "anr", "backend_calls", "object_hits",
           "dispatch_entries", "translation_ms", "missing_imports", "bridge_errors", "reported_jit_fills",
           "host_helper", "aot_dispatches", "jit_dispatches", "jit_fills", "static_build_ms",
-          "static_load_ms", "jit_ms", "compile_wait_ms", "fault_blocks", "fault_instructions")
+          "static_load_ms", "jit_ms", "compile_wait_ms", "fault_blocks")
 STABLE = {"observed", "unchanged"}
 
 
@@ -66,7 +66,6 @@ def profile_metrics(row):
                        ("recover_ns", "jit_ms"), ("wait_ns", "compile_wait_ms")):
         row[field] = round(sum(t[key] for t in traces.values()) / 1e6, 3)
     blocks = []
-    instructions = set()
     for t in traces.values():
         f = t.get("fault")
         if not f or not re.fullmatch(r"[\w.+-]+\.so", f["library"]):
@@ -75,11 +74,6 @@ def profile_metrics(row):
         if f["host_entry"] and 0 <= offset < 1 << 31:
             source = "jit" if f["recovered"] else "aot"
             blocks.append(f"{source}/{f['library']}+0x{offset:x}")
-            exact = f.get("source_pc", 0) - f["elf_base"]
-            if f.get("source_pc") and 0 <= exact < 1 << 31:
-                instructions.add(f"{source}/{f['library']}+0x{exact:x}")
-    if instructions:
-        row["fault_instructions"] = ",".join(sorted(instructions))
     if blocks:
         row["fault_blocks"] = ",".join(sorted(set(blocks)))
 

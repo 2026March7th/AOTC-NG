@@ -13,7 +13,6 @@ typedef struct {
     char library[96];
     uint64_t callers[8];
     char imports[8][48];
-    uint64_t source_pc;
 } Profile;
-_Static_assert(sizeof(Profile) == 712, "store profile format v3");
+_Static_assert(sizeof(Profile) == 704, "store profile format v2");
 #endif

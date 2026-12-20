@@ -63,8 +63,6 @@ typedef struct Module {
     const uint64_t* addresses;
     const _Atomic GuestFn* functions;
     size_t count;
-    const void* sources;
-    size_t source_count;
     struct snx_recompiled* code; /* owns the descriptor for the life of the process */
     struct Module* previous; /* previous unit for the same executable segment */
     struct Module* next;
@@ -215,12 +213,9 @@ static size_t install_module(CodeRange* r, struct snx_recompiled* m, const uint6
     module->base = r->base;
     memcpy(module->library, r->library, sizeof module->library);
     module->count = count;
-    module->source_count = 0;
-    module->sources = NULL;
     module->addresses = addresses;
     module->functions = functions;
     module->previous = r->module;
-    source_finish(module);
     r->module = module;
     module->next = atomic_load_explicit(&b.modules, memory_order_relaxed);
     atomic_store_explicit(&b.modules, module, memory_order_release);
@@ -251,7 +246,6 @@ bool bridge_precompile(uint64_t address, size_t prefix, uint64_t* roots, size_t 
     uint64_t old_builds = 0, old_hits = 0;
     if (profile) aotc_counts(b.recompiler, &old_builds, &old_hits);
     double start = snx_seconds();
-    source_begin(r);
     struct snx_recompiled* m = aotc_static(b.recompiler, &range, prefix, roots, n, b.prepare, b.load_only);
     if (!m) {
         snprintf(error, capacity, "static translation: %s", snx_recompiler_error(b.recompiler));
@@ -275,7 +269,6 @@ bool bridge_precompile(uint64_t address, size_t prefix, uint64_t* roots, size_t 
               (snx_seconds() - start) * 1000);
     ok = true;
 done:
-    source_finish(NULL);
     pthread_mutex_unlock(&b.lock);
     return ok;
 }
