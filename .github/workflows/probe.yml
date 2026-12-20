@@ -1,40 +1,61 @@
-name: Native bridge ABI across Android releases
+name: Rebuild and test Android ARM64 bridge
 on:
   push:
     branches: [verify/arm64-apk]
 permissions:
   contents: read
-  actions: read
 jobs:
-  apps:
+  android:
     if: github.repository == '2026March7th/AOTC-NG'
     runs-on: ubuntu-24.04
-    timeout-minutes: 65
-    strategy:
-      max-parallel: 4
-      fail-fast: false
-      matrix:
-        shard: [26, 27, '36.1', '37.0', 28, 29, 31, 32, 33, 34, 35]
+    timeout-minutes: 36
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v5
+      - name: Prepare pinned sources and check scripts
+        run: |
+          set -euxo pipefail
+          python3 scripts/verify_logic.py
+          bash tests/device-fixture.sh
+          git init -q ScarletNX
+          git -C ScarletNX fetch -q --depth=1 https://github.com/scarletnx/ScarletNX.git 0f247545850ba123ba0e30045d08fa2c74bbc99e
+          git -C ScarletNX checkout -q FETCH_HEAD
+          for f in scripts/*.sh engine/src/android/tests/apk/*.sh; do bash -n "$f"; done
+          echo "AOTC_WORK=$PWD" >> "$GITHUB_ENV"
+          echo "NDK=$ANDROID_HOME/ndk/26.3.11579264" >> "$GITHUB_ENV"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;26.3.11579264' >sdk.log 2>&1 || { tail -c 900 sdk.log; exit 1; }
+      - name: Build graphics inputs and all engine objects
+        run: |
+          set -eu
+          clang --version
+          cmake --version
+          bash scripts/prepare_gfx.sh
+          if ! bash scripts/build.sh; then
+            tail -90 scripts/build.log
+            for err in official/nb/full_objs/*.o.err official/nb/out/*.o.err; do
+              if [ -s "$err" ]; then echo "$err"; head -10 "$err"; fi
+            done
+            exit 1
+          fi
+          tail -36 scripts/build.log
+          bash scripts/package.sh
+          cd out
+          sha256sum libaotc.so | tee SHA256SUMS
+          readelf -d libaotc.so | grep NEEDED
+          nm -D --defined-only libaotc.so | grep -E ' (NativeBridgeItf|linker_load_app|snx_zip_stored_at)$'
+      - uses: actions/upload-artifact@v4
         with:
           name: aotc-x86_64
-          run-id: 50594732170
-          github-token: ${{ github.token }}
-          path: out
+          path: |
+            out/libaotc.so
+            out/SHA256SUMS
+          if-no-files-found: error
       - name: Exercise APK, JNI and NativeActivity on Android x86_64
         run: |
           set -eu
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
-          image='system-images;android-${{ matrix.shard }};google_apis;x86_64'
-          sha256sum out/libaotc.so
-          if [ "${{ matrix.shard }}" = 27 ]; then
-            sdkmanager --list | grep 'system-images;android-27' | head -20 || true
-            image='system-images;android-27;default;x86_64'
-          fi
+          image='system-images;android-30;google_apis;x86_64'
           sdkmanager --install "platforms;android-34" "build-tools;34.0.0" "emulator" "$image" >sdk.log 2>&1 || { tail -c 1200 sdk.log; exit 1; }
           sudo setfacl -m "u:$USER:rw" /dev/kvm
           export ANDROID_USER_HOME="$HOME/.android"
@@ -42,10 +63,8 @@ jobs:
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd -f -n aotc -k "$image" -d pixel_2 -p "$ANDROID_AVD_HOME/aotc.avd"
           if ! test -s "$ANDROID_AVD_HOME/aotc.ini"; then
-            printf 'avd.ini.encoding=UTF-8\npath=%s/aotc.avd\ntarget=android-${{ matrix.shard }}\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/aotc.ini"
+            printf 'avd.ini.encoding=UTF-8\npath=%s/aotc.avd\ntarget=android-30\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/aotc.ini"
           fi
-          sed -i '/^disk.dataPartition.size/d' "$ANDROID_AVD_HOME/aotc.avd/config.ini"
-          echo 'disk.dataPartition.size=6144M' >> "$ANDROID_AVD_HOME/aotc.avd/config.ini"
           ls -l "$ANDROID_AVD_HOME/"
           emulator -list-avds
           adb start-server
@@ -59,8 +78,20 @@ jobs:
           tail -8 emulator.log
           adb shell getprop ro.product.cpu.abilist
           set -exo pipefail
-          adb shell df -h /data
-          timeout 10 adb logcat -c || true
+          timeout 10 adb logcat -c
           trap 'timeout 8 adb logcat -d -s AndroidRuntime:E DEBUG:E AotcProbe:I aotc-diag:I aotc-fatal:I | tail -50' ERR
-          adb shell getprop ro.build.fingerprint
-          timeout 150 bash engine/src/android/tests/apk/run.sh out/libaotc.so
+          timeout 120 bash engine/src/android/tests/apk/run.sh out/libaotc.so
+      - name: Analyze all maintained C translation units
+        run: |
+          bash scripts/analyze.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: full-prebuilt
+          path: out/prebuilt.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: audit
+          path: audit/**/*.txt
+          retention-days: 4

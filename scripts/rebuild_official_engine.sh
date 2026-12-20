@@ -402,7 +402,8 @@ log "链接 libaotc.so"
 # Android 8 的系统 libz 不导出 uncompress2、gzfread 和 gzfwrite。
 # 将 NDK 的静态库作为桥的私有依赖，避免在加载阶段解析这些符号。
 
-"$CC24" -shared -Wl,--strip-debug,-Bsymbolic-functions -o "$OUT/libaotc.so" \
+# Check all imports against the lowest supported platform while linking.
+"$CC26" -shared -Wl,-z,defs,--strip-debug,-Bsymbolic-functions -o "$OUT/libaotc.so" \
   "$OUT/aotc.o" "$OUT/trampoline.o" "$OUT/aotc_stub.o" "$OUT/glibc_compat.o" "$FULL"/*.o \
   "$LDEF_OBJS"/*.o \
   "$CORE_A" "$JIT_A" -lm -ldl -Wl,--exclude-libs,libz.a,-Bstatic -lz -Wl,-Bdynamic || die "链接失败"
