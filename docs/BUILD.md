@@ -20,6 +20,17 @@ sha256sum out/libaotc.so out/prebuilt.zip
 
 手动运行[预构建工作流](../.github/workflows/prebuilt.yml)可完成构建、模拟器探针和静态检查。下载 `full-prebuilt` 产物，解压其中的 `prebuilt.zip`。包内的桥接库由本次构建生成，guest 二进制和设备脚本沿用仓库版本。打包会重算清单，保留工作区原文件。在解压目录执行 `sha256sum -c SHA256SUMS` 检查完整性。
 
+## 提前生成对象
+
+构建产物包括 Android x86-64 工具 `out/aotc-prepare`，发布包中的路径是 `bin/aotc-prepare`。在应用自己的非 root UID 下，使用该 UID 独占的 0700 缓存目录。以下示例在 Android 端执行，三个环境变量均需指向绝对路径。
+
+```sh
+"$TOOLS/aotc-prepare" "$TOOLS/libaotc.so" "$CACHE" \
+  "$APK!/lib/arm64-v8a/libexample.so"
+```
+
+工具也接受已解压的 ELF 文件及多个库参数。按运行时顺序传入顶层库，依赖由链接器加载。`guest=0` 表示没有执行来宾代码。第二次调用应复用对象。运行进程需在初始化 NativeBridge 之前设置 `AOTC_MODE=load-only` 和相同的 `AOTC_CACHE`。系统桥默认采用库加载时静态编译。第三方 APK 需要宿主集成才能使用单独的预编译步骤。不要用 root 将编译结果写入别的应用目录。
+
 ## 分层检查
 
 前两项检查库路由和安装回退逻辑，使用临时目录模拟设备文件系统。最后一项需要 JDK 17、Android SDK 平台 34、Build Tools 34.0.0、`zip` 和一台已启动的 x86-64 测试模拟器。设置 `ANDROID_HOME`，确保能从 PATH 调用 `adb`。可将最后一行的参数替换为 `prebuilt/libaotc.so`。
@@ -30,10 +41,11 @@ bash tests/device-fixture.sh
 bash engine/src/android/tests/apk/run.sh out/libaotc.so
 ```
 
-脚本安装 `org.aotc.probe`，直接调用 NativeBridge 接口，结束后卸载。冷缓存和保留缓存两次运行都应输出 `PASS arm64 result=42`。
+脚本用独立进程验证四种情况。空缓存下 `load-only` 必须拒绝启动。`prepare` 生成对象，来宾执行次数必须为 0。再次启动的 `load-only` 和默认模式都要输出 `PASS arm64 result=42`，后端调用和分派缺失均为 0。测试结束后卸载 APK。
 
 - 加载与调用覆盖 APK 条目校验、依赖库构造、Android RELR 重定位、JNI 重载、v8 跳板复用、CriticalNative 的 9 个整数参数、25 个混合参数、位图像素读写和 NativeActivity 生命周期。
 - 运行时检查覆盖系统属性回调、设备 API 级别、ARM64 直接系统调用、线程清理、宽字符、格式化输出、文件错误码、timerfd、eventfd、ppoll 和 Looper。
-- 动态代码测试反复切换读写和执行权限，追加函数后再把首个函数的返回值从 42 改为 43，确认相邻函数仍返回 42。
+- 静态路径测试覆盖 256 个无导出名称、无展开表提示的间接回调。动态代码测试改为验证匿名映射申请执行权限时得到 `EACCES`，不会在未准备的地址运行代码。
+- `syscall` 测试覆盖 timerfd 创建、设置、读取和失败时的错误码。直接 `svc` 必须返回原始负错误码并保留 libc 的 `errno`。
 
 通过系统桥启动完整应用的步骤见[商店应用测试](../tests/store/README.md)。设备脚本和 ROM 属性见[首页](../README.md)。

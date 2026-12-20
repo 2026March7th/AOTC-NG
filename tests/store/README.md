@@ -6,12 +6,12 @@ Run the workflow manually on GitHub Actions. Each shard starts its own Google AP
 
 ## 应用宝 · YingYongBao
 
-- `yingyongbao.tsv` 包含 137 个新包，和 `apps.tsv` 按包名去重。来源是 `https://a.app.qq.com/o/simple.jsp?pkgname=<package>` 的 `apkUrl64`。采集时核对商店文件名中的摘要，用 `aapt` 比较包名和版本，运行 `apksigner verify --print-certs` 记录签名证书。`cert` 是证书指纹。复测时校验整个 APK 的 SHA-256 和唯一原生目录 `arm64-v8a`，安装后再检查系统的 ABI 选择。
+- `yingyongbao.tsv` 固定了 139 个来自应用宝的安装包，含原有 137 个样本及番茄畅听、哔哩哔哩两个专项包。后两项也在 Android 11 的清单中。使用应用宝详情页的 `apkUrl64`，下载时核对整个文件的 SHA-256 和唯一原生目录 `arm64-v8a`，安装后核对 Android 选择的 ABI。`cert` 表示采集时记录的签名证书指纹，`-` 表示未录入。
 - 偶数组用 SDK 镜像 36.1，奇数组用 37.0。每个包只分配到一个系统。通常使用同一份 APK 先测系统自带 NDK Translation，再切换为预构建的 AOTC。Edge 在两轮 NDK 对照时都出现模拟器失联，因此单独分配到第 17 组，只运行 AOTC。用 `mount.txt` 和 `props.txt` 确认桥文件和系统版本。缺少分组、记录或安装包均不算通过。
 - `offline_dialogs` 默认关闭。只在无外网的临时模拟器启用。驱动要求前台包名、焦点和控件标签匹配，避开年龄、监护人、登录和支付操作。权限对话框只尝试系统的拒绝按钮。`controls` 按顺序列出实际点击。`privacy`、`guest` 和 `feature` 分开记录。`feature-observed` 要求功能点击前后至少 2% 的像素发生变化，按 Home 后同一进程恢复到前台，并且未发现崩溃或 ANR。动画、离线页和错误弹窗都能造成画面变化，业务成功还要单独确认。
-- `aot_ready` 汇总目标进程日志中在 ELF 构造器之前已编译的入口数，和 `loaded` 分开。它不代表该应用所有函数均已编译，也不能证明某个函数实际执行过。
+- `translation_ms` 是进程内各次静态对象查找、生成、加载和发布的累计观测耗时，包含桥自身的启动模块。`backend_calls` 和 `object_hits` 按进程取最后一次计数再相加。`aot_ready` 只统计已发布的已知入口。应用库加载另看 `loaded`。多进程日志可能不完整，入口数不能用作静态翻译覆盖率。`anr` 和 `crash` 独立记录，二者可以同时发生。
 
-Select `yingyongbao` for the pinned Tencent-only set. Even shards run SDK image 36.1 and odd shards run 37.0. Each package is assigned to one image. Edge gets a separate AOTC-only AVD after two emulator disconnects during the stock run. The other shards test both bridges. The downloader checks the whole APK digest and the sole native ABI. The installer checks the selected ABI. Keep `offline_dialogs` off unless testing ordinary privacy prompts in a disposable offline AVD. The driver separates privacy, guest and feature clicks. `feature-observed` requires a screen change of at least 2% and the same process returning after Home with no detected crash or ANR. Inspect the evidence for actual feature completion. `aot_ready` counts statically prepared entry points.
+Select `yingyongbao` for 139 Tencent packages, including two cross-version media cases. The workflow uses isolated offline containers. In a separately provisioned test container, `AOTC_QQ=1` selects the same UI driver without assuming offline connectivity. Even shards run SDK image 36.1 and odd shards run 37.0. Each package is assigned to one image. Edge gets a separate AOTC-only AVD after two emulator disconnects during the stock run. The other shards test both bridges. The downloader checks the whole APK digest and the sole native ABI. The installer checks the selected ABI. Keep `offline_dialogs` off unless testing ordinary privacy prompts in a disposable offline AVD. The driver separates privacy, guest and feature clicks. `feature-observed` requires a screen change of at least 2% and the same process returning after Home with no detected crash or ANR. Inspect the evidence for actual feature completion. `aot_ready` counts statically prepared entry points.
 
 ## Android 11 · Inputs and actions
 

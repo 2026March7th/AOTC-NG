@@ -119,10 +119,17 @@ class DriverTest(unittest.TestCase):
                     dict(mode="aotc", package="b", status="left-app", tapped=True,
                          tap=["scroll", 1, 2, 3, 4]),
                     dict(mode="aotc", package="c", status="observed", tapped=True,
-                         tap=["Settings", 10, 20])]
+                         tap=["Settings", 10, 20], missing=["regcomp"],
+                         translation={"111": dict(builds=2, hits=0, entries=42, ms=1.5),
+                                      "222": dict(builds=0, hits=1, entries=7, ms=0.2)})]
             path.write_text("".join(json.dumps(r) + "\n" for r in rows))
             self.assertEqual([r["action"] for r in report.read_results(Path(root)).values()],
                              ["none", "gesture", "click"])
+            records = report.read_results(Path(root))
+            self.assertNotIn("backend_calls", records["aotc", "a"])
+            app = records["aotc", "c"]
+            self.assertEqual((app["backend_calls"], app["object_hits"], app["dispatch_entries"],
+                              app["translation_ms"], app["missing_imports"]), (2, 1, 49, 1.7, "regcomp"))
             with path.open("a") as out:
                 print(json.dumps(rows[2]), file=out)
             with self.assertRaises(ValueError):

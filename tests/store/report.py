@@ -11,7 +11,8 @@ FIELDS = ("mode", "package", "version", "status", "abi", "loaded", "mapped", "co
           "opened", "target", "tapped", "same_process", "idle_delta", "tap_delta", "restart_ms",
           "action", "new_labels", "removed_labels", "back_sent", "back_delta", "restored", "assertion", "move",
           "api", "shard", "aot_ready", "privacy", "guest", "feature", "feature_changed", "background",
-          "resumed", "playback", "controls")
+          "resumed", "playback", "controls", "crash", "anr", "backend_calls", "object_hits",
+          "dispatch_entries", "translation_ms", "missing_imports")
 STABLE = {"observed", "unchanged"}
 
 
@@ -49,6 +50,14 @@ def read_results(folder):
                 if key in records or row["mode"] != log.parent.name:
                     raise ValueError(f"duplicate or inconsistent result {key}")
                 row.update(api=api, shard=shard.name)
+                modules = list(row.get("translation", {}).values())
+                if modules:
+                    row["backend_calls"] = sum(m["builds"] for m in modules)
+                    row["object_hits"] = sum(m["hits"] for m in modules)
+                    row["dispatch_entries"] = sum(m["entries"] for m in modules)
+                    row["translation_ms"] = round(sum(m["ms"] for m in modules), 1)
+                if "missing" in row:
+                    row["missing_imports"] = ",".join(row["missing"])
                 actions = row.get("actions", [])
                 if actions:
                     row["controls"] = " > ".join(a["label"] for a in actions)
