@@ -1,4 +1,4 @@
-"""Drive original APKs inside a clean, offline test AVD. Report failures as data."""
+"""Drive original APKs inside a clean test AVD. Report failures as data."""
 import json
 import os
 from pathlib import Path
@@ -169,9 +169,13 @@ def foreground(pkg):
     return (" " + pkg + "/") in top
 
 
+def is_qq_run():
+    return os.getenv("AOTC_QQ") == "1" or os.getenv("AOTC_QQ_OFFLINE") == "1"
+
+
 def launch(component, folder, tag):
     intent = ("-a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 "
-              if os.getenv("AOTC_QQ_OFFLINE") == "1" else "")
+              if is_qq_run() else "")
     output = sh("am start -W " + intent + "-n " + component, seconds=24)
     (folder / (tag + ".txt")).write_text(output)
     match = re.search(r"TotalTime:\s+(\d+)", output)
@@ -250,7 +254,7 @@ def exercise(row, folder):
                   pid[0] + "/maps | awk '{print $6}' | sort -u | head -240")
         (folder / "libraries.txt").write_text(maps)
         row["mapped"] = bool(re.search(r"/lib/(arm64|x86_64)/|/recompiled\.so", maps))
-    if os.getenv("AOTC_QQ_OFFLINE") == "1":
+    if is_qq_run():
         import yingyongbao
         return yingyongbao.exercise(row, folder, component, pid)
     choice = target(pkg, folder)
@@ -371,6 +375,24 @@ def exercise(row, folder):
     return "observed" if row["changed"] else "unchanged"
 
 
+def translation_metrics(log):
+    # Each count is cumulative within its process. The HLE bootstrap is not
+    # proof that the application loaded a guest library.
+    latest = {}
+    for line in log.splitlines():
+        match = re.match(r"\S+\s+\S+\s+(\d+)\s+.*\[AOT\] ready=(\d+) roots=(\d+) "
+                         r"entries=(\d+) builds=(\d+) hits=(\d+) ms=([\d.]+)", line)
+        if not match:
+            continue
+        pid, ready, roots, entries, builds, hits, ms = match.groups()
+        row = latest.setdefault(pid, dict(builds=0, hits=0, ready=0, roots=0, entries=0, ms=0))
+        row.update(builds=int(builds), hits=int(hits))
+        for key, value in (("ready", ready), ("roots", roots), ("entries", entries)):
+            row[key] += int(value)
+        row["ms"] += float(ms)
+    return latest
+
+
 def run(pkg, version, paired):
     folder = OUT / pkg
     folder.mkdir(exist_ok=True)
@@ -396,15 +418,21 @@ def run(pkg, version, paired):
             r"Displayed |aotc-(diag|jni|fatal|debug|guest)|Fatal signal|F DEBUG|ANR in |AndroidRuntime|UnsatisfiedLinkError|"
             r"linker :|cannot locate symbol|dlopen failed|NativeBridge|chromium|[Cc]ronet|[Ff]atal error|panicked at|RustStdoutStderr", line)]
         (folder / "events.txt").write_text("\n".join(matches[:300]+matches[300:][-100:]))
+        row["translation"] = translation_metrics(owned)
+        row["missing"] = sorted(set(re.findall(r"\[missing\] (\S+)", owned)))
+        row["failures"] = [line[:360] for line in owned.splitlines()
+                           if "aotc-fatal" in line or "[LOAD] FAIL" in line][:20]
         row["aot_ready"] = sum(map(int, re.findall(r"\[AOT\] ready=(\d+)", owned)))
         row["loaded"] = "[LOAD] OK " in owned or any(
             "[LOAD] OK " in line and pkg in line for line in log.splitlines())
+        row["anr"] = bool(re.search(r"ANR in " + name, log))
+        row["crash"] = bool(re.search(r"aotc-fatal|FATAL EXCEPTION|Fatal signal \d+", owned)
+                            or re.search(r"(?:>>> |AndroidRuntime: Process: )" + name, log))
         if not log or log == "TIMEOUT" or log.startswith("ADB failed"):
             row["status"] = "missing-log"
-        elif ("ANR in " + pkg) in log:
+        elif row["anr"]:
             row["status"] = "anr"
-        elif (re.search(r"aotc-fatal|FATAL EXCEPTION|Fatal signal \d+", owned)
-              or re.search(r"(?:>>> |AndroidRuntime: Process: )" + name, log)):
+        elif row["crash"]:
             row["status"] = "crash-log"
     if row["status"] != "unavailable":
         sh("am force-stop " + pkg)

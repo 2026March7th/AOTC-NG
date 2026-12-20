@@ -14,12 +14,23 @@ host=lib/x86_64
 arm=lib/arm64-v8a
 mkdir -p "$tmp/$arm" "$tmp/$host" "$tmp/assets"
 cp "${1:?path to libaotc.so}" "$tmp/$host/libaotc.so"
+if [[ -f "$(dirname "$1")/aotc-prepare" ]]; then cp "$(dirname "$1")/aotc-prepare" "$tmp/"; fi
 cd "$tmp"
 "$tc/x86_64-linux-android26-clang" -shared -fPIC -I"$here/../../nativebridge" \
     "$here/probe.c" -ldl -llog -o "$host/libprobe.so"
 cc=("$tc/aarch64-linux-android26-clang" -fPIC -shared -O2 "-Wl,-z,max-page-size=16384")
 "${cc[@]}" -fno-builtin "$here/activity.c" -landroid -o "$arm/libactivity.so"
-"${cc[@]}" -Wl,--pack-dyn-relocs=relr,--use-android-relr-tags,-soname,libsibling.so -x c - -o "$arm/libsibling.so" <<'C'
+# Hidden function pointers in RELR data must work without export names,
+# unwind tables, or a first-call compiler. Exceed the old 128-root limit.
+{
+    for i in {0..255}; do printf 'static int f%d(void) { return %d; }\n' "$i" "$i"; done
+    printf 'static int (*volatile functions[])(void) = {'
+    printf 'f%d,' {0..255}
+    printf '};\n'
+} > callbacks.inc
+"${cc[@]}" -fno-unwind-tables -fno-asynchronous-unwind-tables -Wl,--no-eh-frame-hdr \
+    -Wl,--pack-dyn-relocs=relr,--use-android-relr-tags,-soname,libsibling.so -x c - -o "$arm/libsibling.so" <<'C'
+#include "callbacks.inc"
 #include <ctype.h>
 #include <ifaddrs.h>
 #include <netdb.h>
@@ -31,6 +42,8 @@ cc=("$tc/aarch64-linux-android26-clang" -fPIC -shared -O2 "-Wl,-z,max-page-size=
 #include <wctype.h>
 static int bias;
 __attribute__((constructor)) static void init(void) {
+    for (int i = 0; i < 256; ++i)
+        if (functions[i]() != i) return;
     regex_t pattern;
     regmatch_t match[2];
     if (regcomp(&pattern, "^arm([0-9]+)$", REG_EXTENDED)) return;
@@ -120,6 +133,18 @@ if [[ $(adb shell getprop ro.build.version.sdk) -ge 36 ]]; then
         if timeout 5 adb shell 'dumpsys activity users | grep "User #0: state=RUNNING_UNLOCKED"' >/dev/null; then break; fi
         sleep 2
     done
+fi
+# The CLI uses its own shell-owned cache, separate from the app probe.
+if [[ -f aotc-prepare ]]; then
+    remote="/data/local/tmp/aotc-probe-$$-$RANDOM"
+    adb shell "mkdir -m 700 $remote && mkdir -m 700 $remote/cache"
+    adb push aotc-prepare "$host/libaotc.so" probe.apk "$remote/"
+    adb shell "chmod 700 $remote/aotc-prepare"
+    for expected in "builds=4 hits=0" "builds=0 hits=4"; do
+        adb shell "$remote/aotc-prepare $remote/libaotc.so $remote/cache $remote/probe.apk!/lib/arm64-v8a/libanswer.so $remote/probe.apk!/lib/arm64-v8a/libactivity.so" | tee cli.log
+        grep -F "$expected misses=0 guest=0" cli.log
+    done
+    adb shell "rm -rf $remote"
 fi
 timeout 60 adb install --no-incremental probe.apk
 timeout 10 adb shell pm path org.aotc.probe | grep -F base.apk

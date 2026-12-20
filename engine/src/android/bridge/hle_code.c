@@ -6,6 +6,7 @@
 #include "android/bridge/bridge.h"
 #include "android/bridge/hle.h"
 #include <string.h>
+#include <stdio.h>
 
 static const uint32_t jump_code[] = {
     /* setjmp(env): the callee-saved registers, sp and the return address into env, then 0 */
@@ -64,16 +65,21 @@ _Static_assert(LITERAL % 2 == 0, "the veneer's literal is 8-byte aligned");
 static uint64_t code;
 
 bool hle_code_init(char* error, size_t capacity) {
-    code = bridge_window_reserve(0x10000, 0x10000);
-    if (!code) return false;
-    uint32_t words[DLOPEN + sizeof dlopen_code / sizeof *dlopen_code] = {0};
-    memcpy(words, jump_code, sizeof jump_code);
-    memcpy(words + DLOPEN, dlopen_code, sizeof dlopen_code);
-    uint64_t loader = hle_symbol("__loader_dlopen");
-    words[LITERAL] = (uint32_t)loader;
-    words[LITERAL + 1] = (uint32_t)(loader >> 32);
-    /* the window is reserved without access: this page is the guest's, readable for the compiler */
-    bridge_map_code(code, words, sizeof words);
+    if (!code) {
+        code = bridge_window_reserve(0x10000, 0x10000);
+        if (!code) {
+            snprintf(error, capacity, "no space for bionic stubs");
+            return false;
+        }
+        uint32_t words[DLOPEN + sizeof dlopen_code / sizeof *dlopen_code] = {0};
+        memcpy(words, jump_code, sizeof jump_code);
+        memcpy(words + DLOPEN, dlopen_code, sizeof dlopen_code);
+        uint64_t loader = hle_symbol("__loader_dlopen");
+        words[LITERAL] = (uint32_t)loader;
+        words[LITERAL + 1] = (uint32_t)(loader >> 32);
+        /* the window is reserved without access: this page is the guest's, readable for the compiler */
+        bridge_map_code(code, words, sizeof words);
+    }
     uint64_t roots[] = {code + SETJMP * 4, code + LONGJMP * 4, code + DLOPEN * 4};
     return bridge_precompile(code, roots, sizeof roots / sizeof *roots, error, capacity);
 }

@@ -134,27 +134,20 @@ static void start(ANativeActivity* activity) {
     char path[] = "books/one/chapter.txt";
     lldiv_t result = lldiv(-43, 7);
     if (result.quot != -6 || result.rem != -1 || strcmp(dirname(path), "books/one")) return;
-    /* JIT-style code generation with an advisory address near guest text.
-       The host only ever needs read access to these AArch64 instructions. */
+    /* The static bridge must report unsupported executable mappings before
+       a VM attempts to branch into an untranslated anonymous page. */
     size_t size = 65536;
-    void* hint = (void*)(((uintptr_t)start & ~(size - 1)) - (16u << 20));
-    void* mem = mmap(hint, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    void* mem = mmap(NULL, size, PROT_READ | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (mem != MAP_FAILED) {
+        munmap(mem, size);
+        return;
+    }
+    if (errno != EACCES) return;
+    mem = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (mem == MAP_FAILED) return;
-    const uint32_t code[] = {0x52800540, 0xd65f03c0}; /* mov w0, #42; ret */
-    memcpy(mem, code, sizeof code);
-    int (*volatile invoke)(void) = mem;
-    int (*volatile appended)(void) = (int (*)(void))((char*)mem + 64);
-    for (int i = 0; i < 16; ++i) {
-        if (mprotect(mem, size, PROT_READ | PROT_EXEC) || invoke() != 42 ||
-            mprotect(mem, size, PROT_READ | PROT_WRITE)) goto unmap;
-        memcpy((char*)mem + 64 + i * sizeof code, code, sizeof code);
-    }
-    if (!mprotect(mem, size, PROT_READ | PROT_EXEC) && appended() == 42 &&
-        !mprotect(mem, size, PROT_READ | PROT_WRITE)) {
-        *(uint32_t*)mem = 0x52800560; /* replace with mov w0, #43 */
-        if (!mprotect(mem, size, PROT_READ | PROT_EXEC) && invoke() == 43 && appended() == 42) *state = 2;
-    }
-unmap:
+    *(volatile int*)mem = 42;
+    if (mprotect(mem, size, PROT_READ | PROT_EXEC) == -1 && errno == EACCES &&
+        !mprotect(mem, size, PROT_READ) && *(volatile int*)mem == 42) *state = 2;
     munmap(mem, size);
 }
 

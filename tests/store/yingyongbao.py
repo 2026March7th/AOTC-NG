@@ -1,4 +1,4 @@
-"""Explicitly enabled, offline UI flow for the pinned YingYongBao corpus."""
+"""Explicitly enabled UI flow for the pinned YingYongBao corpus."""
 import json
 import os
 import re
@@ -52,7 +52,7 @@ def choose(xml, pkg, accepted, used):
         if not match:
             continue
         x, y, right, bottom = map(int, match.groups())
-        if x < right <= 1280 and y < bottom <= 1280:
+        if x < right <= 720 and y < bottom <= 1280:
             nodes[label] = ((x + right) // 2, (y + bottom) // 2)
     text = "\n".join(labels)
     if RESTRICTED.search(text):
@@ -71,7 +71,7 @@ def choose(xml, pkg, accepted, used):
 
 
 def deny_optional_prompt(sh):
-    """Dismiss only Android's own deny button in an offline AVD."""
+    """Dismiss only Android's own deny button in a disposable AVD."""
     focus = sh("dumpsys window | grep -m1 'mCurrentFocus='")
     owner = re.search(r" (com\.(?:google\.)?android\.permissioncontroller)/", focus)
     if not owner:
@@ -111,7 +111,7 @@ def exercise(row, folder, component, pid):
         (folder / f"screen-{step}.json").write_text(json.dumps(labels, ensure_ascii=False))
         before = shot(folder / f"screen-{step}.png")
         if not choice:
-            if not step and not labels:
+            if step < 3 and (not labels or step == 0 or (actions and actions[-1]["role"] == "privacy")):
                 time.sleep(3)
                 continue
             break

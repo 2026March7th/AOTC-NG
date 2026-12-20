@@ -399,7 +399,7 @@ MAP
 "$CC26" -shared -Wl,-z,defs,--strip-debug,-Bsymbolic-functions,--gc-sections,--version-script="$NB/bridge.map" -o "$OUT/libaotc.so" \
   "$OUT/aotc.o" "$OUT/trampoline.o" "$OUT/aotc_stub.o" "$OUT/glibc_compat.o" "$FULL"/*.o \
   "$LDEF_OBJS"/*.o \
-  "$CORE_A" -lm -ldl -Wl,--exclude-libs,libz.a,-Bstatic -lz -Wl,-Bdynamic || die "链接失败"
+  "$CORE_A" -lm -ldl -llog -Wl,--exclude-libs,libz.a,-Bstatic -lz -Wl,-Bdynamic || die "链接失败"
 if nm -D -u "$OUT/libaotc.so" | grep -E ' (uncompress2|gzfread|gzfwrite)(@|$)'; then
   die "libaotc.so 仍依赖 Android 8 缺失的 zlib 符号"
 fi
@@ -418,7 +418,7 @@ if grep -Fq 'libz.so' <<<"$NEEDED"; then
 else
   ok "zlib 私有静态链接"
 fi
-for lib in libc.so libm.so libdl.so; do echo "$NEEDED" | grep -q "$lib" && ok "依赖 $lib" || bad "缺依赖 $lib"; done
+for lib in libc.so libm.so libdl.so liblog.so; do echo "$NEEDED" | grep -q "$lib" && ok "依赖 $lib" || bad "缺依赖 $lib"; done
 COREU=$(nm -D --undefined-only "$SO" 2>/dev/null | grep -cE ' (snx_|hle_|arm32_|plat_|gles|snxa|libdeflate_)' || true)
 [ "${COREU:-0}" -eq 0 ] && ok "引擎内部符号 0 undefined（含 libdeflate）" || bad "$COREU 个引擎符号未解析"
 # Section GC may omit unreferenced ZIP routines. The input objects were

@@ -1310,16 +1310,20 @@ static void g_mmap(CPU* c, void* data) {
     (void)data;
     int prot = (int)X(2), flags = (int)X(3);
     void* hint = PTR(0);
-    /* the guest's code is never run as it is: its pages need reading, not executing */
-    int host_prot = (prot & ~L_PROT_EXEC) | (prot & L_PROT_EXEC ? 1 : 0);
+    /* Dynamic executable mappings have no static descriptor. Fail the
+       request, so a VM can select its non-JIT implementation. */
+    if (prot & L_PROT_EXEC) {
+        fail_errno(c, GNU_EACCES);
+        return;
+    }
     /* mmap does not extend files. In particular MAP_PRIVATE must leave the
        backing file intact. Callers needing more space must allocate it first. */
-    void* r = host_mmap(hint, X(1), host_prot, flags, (int)X(4), X(5));
+    void* r = host_mmap(hint, X(1), prot, flags, (int)X(4), X(5));
     if (r != map_failed()) mapping_changed(c, (uintptr_t)r, X(1));
     /* a private anonymous mapping is recorded for MADV_DONTNEED (host.h), any other forgotten over its range */
     if (r != map_failed()) {
         if ((flags & L_MAP_ANONYMOUS) && !(flags & L_MAP_SHARED))
-            host_anon_map((uint64_t)(uintptr_t)r, X(1), host_access(host_prot));
+            host_anon_map((uint64_t)(uintptr_t)r, X(1), host_access(prot));
         else
             host_anon_unmap((uint64_t)(uintptr_t)r, X(1));
     }
@@ -1328,6 +1332,10 @@ static void g_mmap(CPU* c, void* data) {
 static void g_mprotect(CPU* c, void* data) {
     (void)data;
     int prot = (int)X(2);
+    if ((prot & L_PROT_EXEC) && ((prot & 2) || !bridge_covers_code(X(0), X(1)))) {
+        fail_errno(c, GNU_EACCES);
+        return;
+    }
     int access = (prot & 1 || prot & L_PROT_EXEC ? HOST_READ : 0) | (prot & 2 ? HOST_READ | HOST_WRITE : 0);
     if (!plat_mem_protect(PTR(0), X(1), (unsigned)access)) {
         if ((prot & 2) || !(prot & L_PROT_EXEC)) mapping_changed(c, X(0), X(1));

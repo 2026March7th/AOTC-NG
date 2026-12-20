@@ -13,6 +13,14 @@ import report
 
 
 class DriverTest(unittest.TestCase):
+    def test_module_counts(self):
+        lines = ["01-02 12:34:00.000 " + pid + " 123 I aotc-diag: [AOT] ready=3 roots=3 entries=5 "
+                 "builds=" + builds + " hits=1 ms=0.5" for pid, builds in [("1", "0"), ("1", "1"), ("2", "0")]]
+        metrics = drive.translation_metrics("\n".join(lines))
+        self.assertEqual(metrics["1"], dict(ready=6, roots=6, entries=10, builds=1, hits=1, ms=1))
+        self.assertEqual(metrics["2"]["hits"], 1)
+        self.assertFalse(drive.translation_metrics("not a module"))
+
     def test_offline_dialog(self):
         def choose(message, label, pkg="org.test", accepted=False, clickable="true"):
             xml = (f'<hierarchy><node package="org.test" text="{message}"/>'

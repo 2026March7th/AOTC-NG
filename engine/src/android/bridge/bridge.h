@@ -12,7 +12,7 @@
    host functions that guest code calls. Guest memory is the host's: every CPU has mem 0 */
 
 bool bridge_init(const char* cache, char* error, size_t error_size);
-/* each JIT unit and its time on stderr (--jit-verbose), before bridge_init */
+/* Enable compiler diagnostics before bridge_init. */
 void bridge_set_verbose(bool verbose);
 
 /* size bytes of the code window for a library, aligned to align (a power of two): its guest address, 0 when the
@@ -50,6 +50,7 @@ uint64_t bridge_sigreturn(void);
    report: it reads the units without the lock */
 uint64_t bridge_guest_of_host(uintptr_t host);
 bool bridge_run_handler(CPU* c);
+bool bridge_covers_code(uint64_t address, size_t size);
 bool bridge_is_guest_code(uint64_t address);
 
 /* the calling thread's guest stack: its lowest address and its size */

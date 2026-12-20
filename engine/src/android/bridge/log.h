@@ -4,23 +4,15 @@
 #include <stdarg.h>
 #include <stdio.h>
 #ifdef __ANDROID__
-#include <dlfcn.h>
-#include <stdatomic.h>
+#include <android/log.h>
 #endif
 
-/* liblog can appear after the library constructor. Cache successes only. */
 static inline int aotc_log_line(int priority, const char* tag, const char* text) {
 #ifdef __ANDROID__
-    typedef int (*Write)(int, const char*, const char*);
-    static _Atomic(Write) writer;
-    Write fn = atomic_load_explicit(&writer, memory_order_relaxed);
-    if (!fn) {
-        fn = (Write)dlsym(RTLD_DEFAULT, "__android_log_write");
-        if (fn) atomic_store_explicit(&writer, fn, memory_order_relaxed);
-    }
-    if (fn) return fn(priority, tag, text);
-#endif
+    return __android_log_write(priority, tag, text);
+#else
     return fprintf(stderr, "%d/%s: %s\n", priority, tag, text);
+#endif
 }
 
 static inline void aotc_logf(int priority, const char* tag, const char* area, const char* fmt, ...) {

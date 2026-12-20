@@ -128,7 +128,8 @@ bool bridge_preparing(void) { return b.prepare; }
 __attribute__((visibility("default")))
 void aotc_translation_stats(uint64_t* builds, uint64_t* hits, uint64_t* misses, uint64_t* runs) {
     pthread_mutex_lock(&b.lock);
-    aotc_counts(b.recompiler, builds, hits);
+    if (b.recompiler) aotc_counts(b.recompiler, builds, hits);
+    else *builds = *hits = 0;
     *misses = atomic_load_explicit(&b.misses, memory_order_relaxed);
     *runs = atomic_load_explicit(&b.guest_runs, memory_order_relaxed);
     pthread_mutex_unlock(&b.lock);
@@ -645,6 +646,23 @@ uint64_t bridge_sigreturn(void) {
 bool bridge_run_handler(CPU* c) {
     run_guest(c, c->pc, true);
     return c->pc == b.sigreturn;
+}
+
+/* mprotect operates on whole pages, while ELF text can start mid-page. */
+bool bridge_covers_code(uint64_t address, size_t size) {
+    if (!size || address < b.lo || address >= b.exports_base || size > b.exports_base - address) return false;
+    bool covered = false;
+    pthread_mutex_lock(&b.lock);
+    for (size_t i = 0; i < b.range_count; ++i) {
+        const CodeRange* r = &b.ranges[i];
+        if (r->module && address >= (r->address & ~UINT64_C(4095)) &&
+            address + size <= ((r->address + r->size + 4095) & ~UINT64_C(4095))) {
+            covered = true;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&b.lock);
+    return covered;
 }
 
 bool bridge_is_guest_code(uint64_t address) {

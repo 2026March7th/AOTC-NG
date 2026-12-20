@@ -39,9 +39,11 @@ jobs:
             exit 1
           fi
           tail -36 scripts/build.log
+          nm --defined-only out/libaotc.so | grep -E ' (snx_recompile_ranges|snx_codegen_analyze|snx_jit_.*|aotc_translation_stats)$'
+          git -C ScarletNX rev-parse HEAD
           bash scripts/package.sh
           cd out
-          sha256sum libaotc.so | tee SHA256SUMS
+          sha256sum libaotc.so aotc-prepare | tee SHA256SUMS
           readelf -d libaotc.so | grep NEEDED
           nm -D --defined-only libaotc.so | grep -E ' (NativeBridgeItf|aotc_translation_stats)$'
       - uses: actions/upload-artifact@v4
@@ -49,6 +51,7 @@ jobs:
           name: aotc-x86_64
           path: |
             out/libaotc.so
+            out/aotc-prepare
             out/SHA256SUMS
           if-no-files-found: error
       - name: Exercise APK, JNI and NativeActivity on Android x86_64
@@ -80,7 +83,7 @@ jobs:
           set -exo pipefail
           timeout 10 adb logcat -c
           trap 'timeout 8 adb logcat -d -s AndroidRuntime:E DEBUG:E AotcProbe:I aotc-diag:I aotc-fatal:I | tail -50' ERR
-          timeout 180 bash engine/src/android/tests/apk/run.sh out/libaotc.so
+          timeout 180 bash -x engine/src/android/tests/apk/run.sh out/libaotc.so
       - name: Analyze all maintained C translation units
         if: always() && hashFiles('out/libaotc.so') != ''
         run: |
