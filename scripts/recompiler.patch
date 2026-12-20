@@ -71,17 +71,7 @@
 +        m->entry_count = (size_t)d->count;
 +        return 0;
      }
-@@ -741,2 +722,3 @@
-+#include "android/bridge/function_name.h"
- /* The descriptor (native.h's snx_native_data), as data: DESCRIPTOR_SYMBOL, its tables of the
-    entries' addresses and functions beside it, and with stale checks the functions' bytes (snx_stale). Its object
-@@ -758,3 +740,4 @@
-     for (size_t i = 0; i < count; ++i) {
--        snprintf(name, sizeof name, "F_%llX", (unsigned long long)codegen->functions[function[i]].start);
-+        if (!i || function[i] != function[i - 1])
-+            aotc_function_name(name, codegen->functions[function[i]].start);
-         snx_xelf_reloc(o, SNX_ELF_RELRO, functions + i * sizeof(GuestFn), name, pointer, 0);
-@@ -797,4 +780,3 @@
+@@ -797,4 +778,3 @@
     module made before a change to that code is not loaded) */
 -static char* cache_path_of(struct snx_recompiler* r, SnxCodegen* codegen, const char* code) {
 -    char name[64];
