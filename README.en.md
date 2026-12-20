@@ -6,7 +6,7 @@ AOTC-NG is an experimental Android NativeBridge for x86-64. ScarletNX compiles A
 
 [Static modes and limits](docs/HOW-TO-EDIT.en.md) · Cold compilation can delay startup. Dispatch misses cannot start the compiler. Generated or modified ARM64 code and undiscovered indirect targets can prevent an app from running.
 
-**Read the [compatibility and performance results](docs/ANDROID16-17.en.md) first.** Initial launches may include compilation. Some apps fail during initialization, rendering or background work. ABI selection, a visible window and successful feature use are separate checks.
+**Read the [compatibility and performance results](docs/STATIC-AOT.en.md) first.** Initial launches may include compilation. Some apps fail during initialization, rendering or background work. ABI selection, a visible window and successful feature use are separate checks.
 
 ## Try the bridge
 
@@ -25,6 +25,6 @@ If `getprop ro.dalvik.vm.native.bridge` still reports the previous bridge after 
 
 - [Build and test](docs/BUILD.en.md) lists the pinned ScarletNX revision, NDK and commands.
 - [Source guide](docs/HOW-TO-EDIT.en.md) explains APK loading, JNI, graphics, compilation and diagnostics.
-- The [test manifest](tests/store/apps.tsv) pins each package, version, source and SHA-256 digest.
+- The [test manifest](tests/store/yingyongbao.tsv) pins each package, version, source and SHA-256 digest.
 
 See [LICENSE](LICENSE) and [CREDITS.md](CREDITS.md). Third-party binaries in `prebuilt/guest/` retain their respective licenses.

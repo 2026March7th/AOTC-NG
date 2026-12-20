@@ -34,6 +34,7 @@ cc=("$tc/aarch64-linux-android26-clang" -fPIC -shared -O2 "-Wl,-z,max-page-size=
 #include <ctype.h>
 #include <ifaddrs.h>
 #include <netdb.h>
+#include <netinet/in.h>
 #include <regex.h>
 #include <string.h>
 #include <sys/uio.h>
@@ -52,6 +53,7 @@ __attribute__((constructor)) static void init(void) {
     regfree(&pattern);
     if (!ok || getgroups(0, NULL) < 0 || !iswspace(btowc(' ')) || wctob(L'Z') != 'Z' ||
         !iswctype(L'A', wctype("alpha"))) return;
+    if (!IN6_IS_ADDR_UNSPECIFIED(&in6addr_any) || !IN6_IS_ADDR_LOOPBACK(&in6addr_loopback)) return;
     struct addrinfo hint = {.ai_flags = AI_NUMERICHOST}, *out = NULL;
     if (getaddrinfo("192.0.2.1", NULL, &hint, &out) || !out) return;
     freeaddrinfo(out);
@@ -66,6 +68,9 @@ __attribute__((constructor)) static void init(void) {
 }
 int twice(int n) { return 2 * n + bias; }
 C
+# Exercise an ELF whose DT_STRSZ includes a non-string trailer. Keep all
+# symbol, dependency and SONAME bytes (including their terminators) intact.
+python3 "$here/pad_dynstr.py" "$arm/libsibling.so"
 "${cc[@]}" -Wl,-soname,libanswer.so -x c - -L"$arm" -lsibling -ljnigraphics -o "$arm/libanswer.so" <<'C'
 #include <jni.h>
 #include <stdint.h>

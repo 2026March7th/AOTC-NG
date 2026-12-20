@@ -330,8 +330,7 @@ static void guest_exit(CPU* c, void* data) {
     exit((int)X(0));
 }
 
-/* A first call to __errno can itself trigger compilation. Keep the guest's
-   errno separate so compiler and log I/O cannot clobber a failed operation. */
+/* Keep the guest's errno separate from bridge calls and diagnostic I/O. */
 int* hle_errno_location(void) {
     return &t_hle_libc.error;
 }

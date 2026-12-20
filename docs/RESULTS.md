@@ -1,6 +1,6 @@
 # 上一版 Android 11 实测
 
-最新构建请看 [Android 16 QPR2 和 17 实测](ANDROID16-17.md)。
+当前构建请看[静态翻译实测](STATIC-AOT.md)。
 
 中文 · [English](RESULTS.en.md) · [逐包记录](measurements/arena.tsv) · [复测方法](../tests/store/README.md)
 

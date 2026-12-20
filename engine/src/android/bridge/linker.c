@@ -318,7 +318,11 @@ static bool contains(const GuestLibrary* l, uint64_t at, size_t size) {
    final nonempty GNU bucket ends at a chain word with its low bit set. */
 static bool symbol_tables(GuestLibrary* l) {
     if (!l->strings_size || !contains(l, (uintptr_t)l->strings, l->strings_size) ||
-        l->strings[l->strings_size - 1] || !l->symbols || ((uintptr_t)l->symbols & 7)) return false;
+        !l->symbols || ((uintptr_t)l->symbols & 7)) return false;
+    /* Some producers include non-string padding in DT_STRSZ. Retain only
+       the terminated prefix, so every accepted offset has a bounded NUL. */
+    while (l->strings_size && l->strings[l->strings_size - 1]) --l->strings_size;
+    if (!l->strings_size) return false;
     size_t count = 0;
     if (l->hash) {
         const uint32_t* h = l->hash;
@@ -845,7 +849,9 @@ static GuestLibrary* load_file(const char* path, const LibraryFile* file, char* 
         return NULL;
     }
     if (!symbol_tables(l) || soname >= l->strings_size) {
-        snprintf(error, error_size, "\"%s\": no symbol table", path);
+        snprintf(error, error_size, "\"%s\": invalid dynamic symbol or string table", path);
+        free(l->path);
+        free(l);
         return NULL;
     }
 

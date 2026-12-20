@@ -1,6 +1,6 @@
 # 源码导览
 
-中文 · [English](HOW-TO-EDIT.en.md) · [构建](BUILD.md) · [测试结果](RESULTS.md)
+中文 · [English](HOW-TO-EDIT.en.md) · [构建](BUILD.md) · [测试结果](STATIC-AOT.md)
 
 本仓库维护 `engine/src/android/`。在独立的 ScarletNX 构建树中编译。`scripts/build.sh` 会覆盖该树中同名的桥接源码，随后逐文件比对。改动请保留在本仓库。
 
@@ -19,7 +19,9 @@
 
 ## 静态翻译和对象复用
 
-`linker.c` 在重定位时收集函数指针、构造器、动态符号和常见 `.eh_frame_hdr` 表中的入口。桥按可执行段去重，交给 `snx_recompile_ranges` 做函数发现和代码生成。IRELATIVE 解析器推迟到静态对象就绪后调用。`scripts/recompiler.patch` 只修改构建副本，`bridge/static_module.inc` 在函数分析前查找可重定位对象。
+`linker.c` 在重定位时收集函数指针、构造器、动态符号和常见 `.eh_frame_hdr` 表中的入口。桥按可执行段去重，交给 `snx_recompile_ranges` 做函数发现和代码生成。IRELATIVE 解析器推迟到静态对象就绪后调用。`scripts/recompiler.patch` 和 `scripts/codegen.patch` 只修改构建副本，`bridge/static_module.inc` 在函数分析前查找可重定位对象。
+
+`bridge/static_blocks.inc` 使用 ScarletNX 的指令位图补全递归分析遗漏的非零区间，为分支和跨区间落点增加入口。每段最多 256 条指令，避免把大段数据作为单个函数处理。可执行段中的常量也可能被编译，不能用发布的入口数推算有效指令覆盖率。
 
 | `AOTC_MODE` | 缓存未命中 | 是否执行来宾代码 |
 | --- | --- | --- |

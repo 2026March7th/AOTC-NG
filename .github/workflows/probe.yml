@@ -1,38 +1,33 @@
-name: List public Tencent package metadata
+name: Isolated store APK comparison
 on:
   push:
     branches: [verify/arm64-apk]
 permissions:
   contents: read
+  actions: read
 jobs:
-  metadata:
+  apps:
     if: github.repository == '2026March7th/AOTC-NG'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
-      - name: List packages from public Android store category pages
-        run: |
-          python3 - <<'PY'
-          import urllib.request,re,html,time,json
-          pkgs={}
-          for cat in "tools video music reading photography system office edu transportation tourism lifestyle food car".split():
-              try:
-                  req=urllib.request.Request("https://sj.qq.com/app/"+cat)
-                  page=urllib.request.urlopen(req,timeout=12).read(6000000).decode()
-              except Exception as e:
-                  print(cat,str(e))
-                  if cat=='tools':break
-                  continue
-              page=html.unescape(page).replace('\\u002F','/')
-              n=len(pkgs)
-              for pkg in re.findall('/appdetail/([A-Za-z0-9._]+)',page):
-                  pkgs.setdefault(pkg,cat)
-              print(cat,len(page),len(pkgs)-n)
-              time.sleep(1)
-          open('categories.json','w').write(json.dumps(pkgs))
-          PY
-      - uses: actions/upload-artifact@v4
+      - uses: actions/checkout@v5
         with:
-          name: public-store
-          path: categories.json
-          retention-days: 2
+          persist-credentials: false
+      - name: Verify catalog
+        env:
+          N: 13
+          S: ${{ matrix.shard }}
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;34.0.0" >bt.log 2>&1 || { tail -c 600 bt.log; exit 1; }
+          python3 verifyqq.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: store-${{ matrix.shard }}
+          path: catalog.jsonl
+          retention-days: 3

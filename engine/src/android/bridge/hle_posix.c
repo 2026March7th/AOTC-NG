@@ -1202,7 +1202,7 @@ ABSENT(symlink);
 /* a session of its own would take the whole emulator process from its terminal, and the app is no process of its own */
 ABSENT(setsid);
 
-/* ---- memory maps: executable ones go into the code window, where the JIT finds them ---- */
+/* ---- memory maps: executable guest code is loaded by the ELF linker ---- */
 
 /* Linux's mmap flags (bionic's) */
 enum {
@@ -2547,6 +2547,10 @@ static void nothing(CPU* c, void* data) {
 #define A(name, adapter) {#name, adapter, NULL}
 
 const HleSymbol hle_posix[] = {
+#ifdef __ANDROID__
+    {"in6addr_any", NULL, (void*)&in6addr_any},
+    {"in6addr_loopback", NULL, (void*)&in6addr_loopback},
+#endif
     {"__sF", NULL, g_posix.sF},
     {"stdin", NULL, &g_posix.guest_stdin},
     {"stdout", NULL, &g_posix.guest_stdout},

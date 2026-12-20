@@ -6,7 +6,7 @@ AOTC-NG 是 Android x86-64 的实验性 NativeBridge。ScarletNX 按 ARM64 ELF �
 
 [静态模式和限制](docs/HOW-TO-EDIT.md)　默认模式仍有首次编译开销。分派缺失不会触发补编。依赖动态生成 ARM64 代码、自修改代码或未发现的间接跳转的应用可能无法运行。
 
-**先看[兼容性和性能实测](docs/ANDROID16-17.md)**。首次启动可能需要编译代码。部分应用在初始化、图形渲染或后台线程中失败。选择了 ARM64、进入启动页、完成功能操作是三个独立的检查项。
+**先看[兼容性和性能实测](docs/STATIC-AOT.md)**。首次启动可能需要编译代码。部分应用在初始化、图形渲染或后台线程中失败。选择了 ARM64、进入启动页、完成功能操作是三个独立的检查项。
 
 ## 试用
 
@@ -25,6 +25,6 @@ AOTC-NG 是 Android x86-64 的实验性 NativeBridge。ScarletNX 按 ARM64 ELF �
 
 - [构建和验证](docs/BUILD.md)包含固定版本的 ScarletNX、NDK 和测试命令。
 - [源码导览](docs/HOW-TO-EDIT.md)介绍 APK 加载、JNI、窗口、编译缓存和故障定位。
-- [测试样本](tests/store/apps.tsv)按包名、版本、来源和 SHA-256 固定。
+- [应用宝样本](tests/store/yingyongbao.tsv)按包名、版本、来源和 SHA-256 固定。
 
 代码许可见 [LICENSE](LICENSE) 和 [CREDITS.md](CREDITS.md)。`prebuilt/guest/` 中的第三方二进制沿用各自的许可。
