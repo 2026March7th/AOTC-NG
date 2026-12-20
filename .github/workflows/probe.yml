@@ -4,86 +4,17 @@ on:
     branches: [verify/arm64-apk]
 permissions:
   contents: read
+  actions: read
 jobs:
-  android:
-    if: github.repository == '2026March7th/AOTC-NG'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 36
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - name: Prepare pinned sources and check scripts
-        run: |
-          set -euxo pipefail
-          python3 scripts/verify_logic.py
-          clang -std=c11 -Wall -Wextra -Werror tests/static_entries.c -o "$RUNNER_TEMP/static-entries"
-          "$RUNNER_TEMP/static-entries"
-          clang -std=c11 -Wall -Wextra -Werror tests/source_map.c -o "$RUNNER_TEMP/source-map"
-          "$RUNNER_TEMP/source-map"
-          python3 scripts/test_review.py
-          bash tests/device-fixture.sh
-          git init -q ScarletNX
-          git -C ScarletNX fetch -q --depth=1 https://github.com/scarletnx/ScarletNX.git 0f247545850ba123ba0e30045d08fa2c74bbc99e
-          git -C ScarletNX checkout -q FETCH_HEAD
-          for f in scripts/*.sh engine/src/android/tests/apk/*.sh; do bash -n "$f"; done
-          echo "AOTC_WORK=$PWD" >> "$GITHUB_ENV"
-          echo "NDK=$ANDROID_HOME/ndk/26.3.11579264" >> "$GITHUB_ENV"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;26.3.11579264' >sdk.log 2>&1 || { tail -c 900 sdk.log; exit 1; }
-      - name: Build graphics inputs and all engine objects
-        run: |
-          set -eu
-          clang --version
-          cmake --version
-          bash scripts/prepare_gfx.sh
-          if ! bash scripts/build.sh; then
-            tail -90 scripts/build.log
-            for err in official/nb/full_objs/*.o.err official/nb/out/*.o.err; do
-              if [ -s "$err" ]; then echo "$err"; head -10 "$err"; fi
-            done
-            exit 1
-          fi
-          grep 'warning:' scripts/build.log || true
-          tail -36 scripts/build.log
-          bash scripts/package.sh
-          cd out
-          sha256sum libaotc.so aotc-prepare | tee SHA256SUMS
-          readelf -d libaotc.so | grep NEEDED
-          nm -D --defined-only libaotc.so > exports.txt
-          grep -E ' NativeBridgeItf$' exports.txt
-          grep -E ' aotc_translation_stats$' exports.txt
-          grep -E ' aotc_fallback_count$' exports.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: aotc-x86_64
-          path: |
-            out/libaotc.so
-            out/aotc-prepare
-            out/SHA256SUMS
-          if-no-files-found: error
-      - name: Analyze all maintained C translation units
-        run: |
-          bash scripts/analyze.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: staged-prebuilt
-          path: out/prebuilt.zip
-          retention-days: 1
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: audit
-          path: audit/**/*.txt
-          retention-days: 4
   probe:
-    needs: android
+    if: github.repository == '2026March7th/AOTC-NG'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        api: ['30']
+        api: ["36.1","37.0"]
+        renderer: ["swiftshader -feature -GLDMA"]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -91,6 +22,8 @@ jobs:
       - uses: actions/download-artifact@v5
         with:
           name: aotc-x86_64
+          run-id: 50649992066
+          github-token: ${{ github.token }}
           path: out
       - name: Select the pinned NDK
         run: echo "NDK=$ANDROID_HOME/ndk/26.3.11579264" >> "$GITHUB_ENV"
@@ -115,7 +48,7 @@ jobs:
           adb start-server
           trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
           emulator -list-avds
-          nohup emulator -avd aotc -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -cores 2 -memory 3072 >emulator.log 2>&1 </dev/null &
+          nohup emulator -avd aotc -no-window -no-audio -no-boot-anim -no-snapshot -gpu ${{ matrix.renderer }} -cores 2 -memory 3072 >emulator.log 2>&1 </dev/null &
           pid=$!
           for i in {1..90}; do
             kill -0 "$pid" || { tail -40 emulator.log; exit 1; }
@@ -126,6 +59,25 @@ jobs:
           test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
           adb shell df -h /data
           adb shell getprop ro.product.cpu.abilist
+          if [ "$target" != android-30 ]; then
+            adb root
+            sleep 3
+            timeout 50 adb wait-for-device
+            for _ in {1..60}; do
+              if timeout 6 adb shell cmd package path com.android.settings 2>/dev/null | grep -q '^package:' &&
+                 timeout 6 adb shell dumpsys activity users | grep -q RUNNING_UNLOCKED; then
+                break
+              fi
+              sleep 2
+            done
+            adb shell cmd overlay list | grep -i navbar || true
+            adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton
+            sleep 4
+            adb shell input keyevent 82
+            adb shell wm size 720x1280
+            adb shell wm density 320
+            adb shell dumpsys activity users | grep RUNNING_UNLOCKED
+          fi
           set -exo pipefail
           timeout 10 adb logcat -c
           trap 'timeout 8 adb logcat -d -s AndroidRuntime:E DEBUG:E AotcProbe:I aotc-diag:I aotc-fatal:I | tail -50' ERR
