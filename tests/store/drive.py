@@ -170,6 +170,15 @@ def foreground(pkg):
     return (" " + pkg + "/") in top
 
 
+def app_pids(pkg):
+    # ADB returns text on error. Matching two identical timeouts must never
+    # authorize a tap or count as the same live process after Home.
+    pids = sh("pidof " + pkg).split()
+    if not all(re.fullmatch(r"[1-9][0-9]{0,8}", p) for p in pids):
+        return []
+    return pids
+
+
 def is_qq_run():
     return os.getenv("AOTC_QQ") == "1" or os.getenv("AOTC_QQ_OFFLINE") == "1"
 
@@ -248,7 +257,7 @@ def exercise(row, folder, restart=False):
     tag = "restart" if restart else "cold"
     elapsed = row[tag + "_ms"] = launch(component, folder, tag)
     time.sleep(4 if pkg in ("com.xs.fm", "tv.danmaku.bili") else 2)
-    if is_qq_run() and not foreground(pkg) and sh("pidof " + pkg).split():
+    if is_qq_run() and not foreground(pkg) and app_pids(pkg):
         # Some launchers request Android permissions before the first
         # activity becomes interactive. Only dismiss a system deny button.
         import yingyongbao
@@ -258,8 +267,9 @@ def exercise(row, folder, restart=False):
     if not foreground(pkg):
         return "launch"
     row["opened"] = True
-    pid = sh("pidof " + pkg).split()
-    row["pids"] = [p for p in pid if p.isdigit()]
+    pid = row["pids"] = app_pids(pkg)
+    if not pid:
+        return "missing-pid"
     if not elapsed:
         # Android 11's am start -W may stop waiting at ten seconds. Preserve
         # that timeout, then give the app another chance to draw before input.
@@ -274,18 +284,17 @@ def exercise(row, folder, restart=False):
             time.sleep(2)
         if not foreground(pkg):
             return "lost-focus"
-    if pid and pid[0].isdigit():
-        maps = sh("grep -E '(/lib/(arm64|x86_64)/|/lib[a-zA-Z0-9_.-]+.so|/recompiled.so)' /proc/" +
-                  pid[0] + "/maps | awk '{print $6}' | sort -u | head -240")
-        (folder / "libraries.txt").write_text(maps)
-        row["mapped"] = bool(re.search(r"/lib/(arm64|x86_64)/|/recompiled\.so", maps))
+    maps = sh("grep -E '(/lib/(arm64|x86_64)/|/lib[a-zA-Z0-9_.-]+[.]so|/recompiled[.]so)' /proc/" +
+              pid[0] + "/maps | awk '{print $6}' | sort -u | head -240")
+    (folder / "libraries.txt").write_text(maps)
+    row["mapped"] = bool(re.search(r"/lib/(arm64|x86_64)/|/recompiled\.so", maps))
     if is_qq_run():
         import yingyongbao
         return yingyongbao.exercise(row, folder, component, pid)
     choice = target(pkg, folder)
     if not choice and not elapsed and not (folder / "labels.json").exists() and foreground(pkg):
         choice = target(pkg, folder)
-    if not foreground(pkg):
+    if not foreground(pkg) or app_pids(pkg) != pid:
         return "lost-focus"
     if pkg in ("com.filestech.notes_tech", "dev.encgallery"):
         # The secure window disallows screenshots. Test its accessible
@@ -328,7 +337,7 @@ def exercise(row, folder, restart=False):
         choice = CANVAS.get(pkg)
         if choice:
             row["canvas"] = True
-    if not foreground(pkg):
+    if not foreground(pkg) or app_pids(pkg) != pid:
         return "lost-focus"
     if pkg == "io.github.pastthepixels.freepaint":
         # A tap creates an empty path in this version. Draw an actual stroke.
