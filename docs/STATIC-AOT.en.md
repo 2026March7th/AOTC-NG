@@ -1,0 +1,71 @@
+# ARM64 static translation results
+
+[中文](STATIC-AOT.md) · English · [Build and prepare](BUILD.en.md) · [Design](HOW-TO-EDIT.en.md)
+
+**Experimental branch. Keep the system bridge on daily devices.** These results cover ARM64 libraries in x86-64 emulators. Load-time compilation, missing dispatch targets, native crashes and ANRs still limit use. The tests do not cover every Android release, physical devices, prolonged background use or every app feature.
+
+## What runs statically
+
+- ScarletNX translates ELF executable segments using symbols, relocations, unwind metadata, control flow and additional jump table discovery. By default each library is compiled at load time before its constructors run. A later `dlopen` can still incur compilation.
+- `aotc-prepare` builds objects in a separate process. `AOTC_MODE=load-only` rejects cache misses. Package installation does not invoke the tool automatically. Both processes need matching addresses, load order, inputs, CPU features and a private cache.
+- Dispatch misses never trigger compilation from the current PC. JNI stubs adapt calling conventions. Anonymous executable ARM64 pages and self-modifying guest code are unsupported. The `ready` count covers known roots only. It cannot establish full indirect branch coverage.
+- Changes include copied switch indices, link-relative targets, ELF string tables, timers, networking, regular expressions and checked formatting. Checks included Clang on 45 C translation units, ShellCheck and the device script fixture. A manual line-by-line review of the entire repository remains incomplete.
+
+## Tencent YingYongBao
+
+Batch runs predate the final LuaJIT change. Each linked revision opens the corresponding test run.
+
+The [manifest](../tests/store/yingyongbao.tsv) pins package versions, SHA-256 hashes and certificate fingerprints. The first 139 packages form the original set. The remaining 151 are new. Each APK has a single native ABI, `arm64-v8a`. These runs used isolated Google APIs emulators with public DNS, HTTP and HTTPS access. Each package was assigned to one OS per batch, Android 16 QPR2 or 17. Repeat runs do not increase the unique count.
+
+| Batch | Packages | ABI verified | Foreground | Library load | Tap | Resumed | Resumed after tap | Feature change | Crash logged | ANR |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Initial](measurements/static-baseline.tsv) [7deef01](https://github.com/2026March7th/AOTC-NG/actions/runs/50612064453) | 139 | 131 | 38 | 100 | 26 | 11 | 2 | 0 | 108 | 4 |
+| [Full](measurements/static-store.tsv) [7c83093](https://github.com/2026March7th/AOTC-NG/actions/runs/50616019420) | 290 | 286 | 120 | 191 | 76 | 51 | 15 | 2 | 202 | 12 |
+| [Retest](measurements/static-final.tsv) [b85dcea](https://github.com/2026March7th/AOTC-NG/actions/runs/50618251143) | 174 | 163 | 70 | 99 | 45 | 27 | 6 | 2 | 125 | 6 |
+| Of which 16 QPR2 | 84 | 80 | 33 | 49 | 23 | 12 | 5 | 1 | 60 | 4 |
+| Of which 17 | 90 | 83 | 37 | 50 | 22 | 15 | 1 | 1 | 65 | 2 |
+| New packages in retest | 151 | 141 | 57 | 78 | 35 | 24 | 5 | 2 | 109 | 4 |
+
+Taps include ordinary privacy prompts, guest mode and feature controls. Resume requires the same process back in the foreground after Home without a detected crash or ANR. Feature change also requires at least 2% changed pixels after a feature tap. Permission dialogs or errors can meet that threshold. Crash logs include fatal errors in the target process and can overlap ANRs. Missing packages and runs without actionable UI remain in the totals. See the [method](../tests/store/README.md).
+
+The [initial](measurements/static-baseline.tsv) and [full](measurements/static-store.tsv) runs shared 130 ABI-confirmed packages matched by version and OS. Packages with a recorded `NO_CODE` in the target process fell from 64 to 20. Crash logs fell from 108 to 85, same-process resumes increased from 11 to 23, and ANRs rose from 3 to 9. Host load and network responses varied between runs.
+
+The retest included all 151 additions and 23 older packages. All 16 shards logged validated network connectivity. Eleven packages were unavailable. Crash records affected 125 packages, ANRs affected six and their union was 129. Of 27 same-process resumes, 21 showed a successful library load. Across three separate runs every one of the 290 packages had its ABI verified at least once. Best outcomes from different runs cannot be combined into a pass.
+
+- Among 159 packages matched to the full run by version, OS and ABI, packages reporting a missing `__sprintf_chk` fell from 29 to zero. Packages with `NO_CODE` fell from 29 to 25. Same-process resumes increased from 25 to 27. Other failures remained after resolving that import.
+- All 45 tapped packages in the retest included a privacy confirmation. Only two reached feature taps. The calligraphy dictionary displayed a list of works after Discover → Featured and resume. The PDF reader switched from Local files to Bookshelf and resumed to an empty shelf with a sign-in prompt. Reading a document was unverified. QQ Music only reached consent and resume.
+
+## Media and reading
+
+[Retained-data results](measurements/static-restarts.tsv) from [the dual-OS run on b85dcea](https://github.com/2026March7th/AOTC-NG/actions/runs/50617311107) cover a fresh launch and two force-stop restarts per app per OS. See also the [earlier NDK comparison](measurements/static-media.tsv).
+
+- Bilibili 9.24.0 reached Accept on both first launches. Five of six attempts produced ANRs. The earlier missing target at `libsqliteJni.so+0x83da0` did not recur in these records after the switch fix. Playback remains unverified.
+- Fanqie Changting 6.8.6.32 failed the foreground or focus checks on all six attempts. Even cache hits did not yield verified playback.
+- **KOReader v2026.07.1** came from the official ARM64 release and is separate from the store counts. The previous static build exited at `libluajit.so+0x808b8`. For PLT calls to an imported `luaL_openlibs`, the linker now selects interpreter mode using the [LuaJIT C API](https://luajit.org/ext_c_api.html) only when the same provider exports `luaJIT_setmode`. LuaJIT interprets the Lua bytecode. ScarletNX statically translates the interpreter's ARM64 machine code. The bridge still rejects dynamic executable pages. Inlined, manually resolved or subsequently re-enabled JIT paths are outside this fix.
+- [Final build 397cb18](https://github.com/2026March7th/AOTC-NG/actions/runs/50618657338) used a synthetic 240-line text file on an offline Android 11 emulator with storage access granted. Screenshots from the [test script](https://github.com/2026March7th/AOTC-NG/blob/397cb18abc1898f1f966545069534051313f78cb/.github/reader-test.py) showed pages 1/15, 2/15, 1/15 and the reader menu. The same process stayed in the foreground with no recorded ANR. The stock control produced only a startup screenshot this time. The preceding stock control completed page turns. PDF, EPUB and other devices remain unverified.
+
+## Preparation and execution
+
+The packaged `libaotc.so` has SHA-256 `6912e2d57a7a8a7bf24d2263c822bea7ea2bbd743c0e7dc9c6fa3d8075e02c99`, matching the file mounted in the reader emulator. Final checks covered probes on Android 11, 16 QPR2 and 17 plus reading on Android 11. **Batch app tests, real-library preparation and timings predate the LuaJIT change.** Each table identifies its own build.
+
+The [b85dcea bridge](https://github.com/2026March7th/AOTC-NG/actions/runs/50617236983) has SHA-256 `de04f038d25f0e627232b1c1beea4d3314f60f2795d1454de6c15c26b81dc675`. [Separate-process probes](https://github.com/2026March7th/AOTC-NG/actions/runs/50618275896) passed on API 26, 36 and 37. Load-only rejected an empty cache. Preparation built four objects with `guest=0`. Load-only and default runs each hit four objects with no builds or missed dispatches and returned 42 from ARM64.
+
+Selected libraries from the store APKs were `libsscronet`, `libbytehook` and `libmetasec_ml` for Fanqie Changting, and `libblkv`, `libbili_core`, `libignet` and `libijkffmpeg` for Bilibili. Both `aotc-prepare` invocations recorded `guest=0`. Counts include dependencies and the bridge bootstrap. Times measure tool execution without launching the applications.
+
+| Source | Android | Cold builds | Cold time | Warm hits | Warm time |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Fanqie Changting | 16 QPR2 | 7 | 22.146 s | 7 | 2.642 s |
+| Bilibili | 17 | 9 | 17.931 s | 9 | 1.502 s |
+
+## CPU comparison
+
+The [benchmark](../tests/store/benchmark.sh) compiles the same C kernel for x86-64 and ARM64. Each of 12 calls runs 40 smoothing passes on a 256 × 256 image. All 12 checksums must match native. Times are medians of the last ten calls in milliseconds, lower is better. Compare within a row only. Timing starts after library loading and excludes cold compilation, app startup, UI, playback and sustained frame rates.
+
+| [b85dcea](https://github.com/2026March7th/AOTC-NG/actions/runs/50618275896) | x86-64 | AOTC | NDK Translation | Houdini | AOTC / x86-64 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Android 16 QPR2 | 10.6056 | 5.1172 | 10.1876 | 7.1312 | 0.483 |
+| Android 17 | 6.5438 | 8.7981 | 8.8153 | 7.6948 | 1.344 |
+
+The last ten native calls on Android 16 QPR2 ranged from 1.70 to 47.72 ms, a spread larger than the differences between medians. On Android 17 the AOTC median was close to NDK Translation and slower than native and Houdini. On the store retest runners the same build took 0.555 and 2.238 times the native medians on Android 16 and 17 respectively. Those runners did not benchmark Houdini and the Android 16 NDK sample was incomplete.
+
+[Samples and checksums](measurements/static-timings.tsv) cover multiple builds. The [pinned Houdini binaries](https://github.com/YHYxxc/vendor_intel_proprietary_houdini/commit/95e26fc3b261e480761c5e3994467131cef0e2f4) were used for comparison only. Failed initialization leaves an empty measurement and does not count as a win. VM load varies considerably. This single kernel cannot establish overall application speed.

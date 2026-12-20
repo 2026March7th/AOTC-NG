@@ -149,6 +149,22 @@ class DriverTest(unittest.TestCase):
             self.assertNotIn("cold_ms", warm)
             self.assertNotIn("restart_ms", cold)
 
+    def test_restart_report_does_not_borrow_a_cold_result(self):
+        with TemporaryDirectory() as root:
+            shard = Path(root) / "store-0"
+            for child, timing in (("aotc", {"cold_ms": 600}), ("restart-1/aotc", {"restart_ms": 0})):
+                folder = shard / child
+                folder.mkdir(parents=True)
+                (folder / "results.jsonl").write_text(json.dumps(dict(mode="aotc", package="app", **timing)))
+            (shard / "props.txt").write_text("build\n37\n")
+            key = ("aotc", "app", "37")
+            self.assertEqual(report.read_results(Path(root))[key]["cold_ms"], 600)
+            warm = report.read_results(Path(root), 1)[key]
+            self.assertEqual(warm["restart_ms"], 0)
+            self.assertNotIn("cold_ms", warm)
+            with self.assertRaises(ValueError):
+                report.read_results(Path(root), 2)
+
     def test_evidence(self):
         with TemporaryDirectory() as root:
             path = Path(root) / "store-0" / "aotc" / "results.jsonl"

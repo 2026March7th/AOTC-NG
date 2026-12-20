@@ -35,6 +35,8 @@ Set `AOTC_QQ_RESTARTS` to 1 or 2 to restart each installed app after a force-sto
 
 ```bash
 python3 tests/store/report.py evidence --tsv results.tsv
+# 仅汇总第一次保留数据重启。Only when AOTC_QQ_RESTARTS was enabled.
+python3 tests/store/report.py evidence --restart 1 --tsv restart-1.tsv
 ```
 
 `observed` 表示操作后同一进程仍在前台，变化像素比例超过 0.2% 且超过空闲变化的 1.5 倍。`unchanged` 表示未观察到足够变化。操作后稳定要求有前后截图、同一进程仍在前台，且未检测到目标包的崩溃或 ANR。`display_ms` 来自 ActivityTaskManager 的 Displayed 日志，即使 `am start` 超时也可能存在。`no-screenshot` 表示屏幕受保护，只尝试已确认的入口控件。动画、提示框和网络错误页也会改变画面。要认定功能通过，还需检查截图和应用特有的断言。

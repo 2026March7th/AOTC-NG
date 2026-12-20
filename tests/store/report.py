@@ -35,15 +35,17 @@ def timings(shard):
                   "time/native", round(ns / median(r[2] for r in trials["native"][2:]), 3))
 
 
-def read_results(folder):
+def read_results(folder, restart=0):
     records = {}
     for shard in sorted(folder.glob("store-*")):
         if not shard.is_dir():
             continue
-        timings(shard)
+        if not restart:
+            timings(shard)
         props = shard / "props.txt"
         api = props.read_text().splitlines()[1] if props.is_file() else "-"
-        for log in sorted(shard.glob("*/results.jsonl")):
+        attempt = shard / f"restart-{restart}" if restart else shard
+        for log in sorted(attempt.glob("*/results.jsonl")):
             for line in log.read_text(encoding="utf-8").splitlines():
                 row = json.loads(line)
                 key = row["mode"], row["package"], api
@@ -76,11 +78,11 @@ def read_results(folder):
                                  "gesture" if len(tap) == 5 else "canvas" if row.get("canvas") else "click")
                 records[key] = row
     if not records:
-        raise ValueError("no store-N/MODE/results.jsonl files found")
+        raise ValueError(f"no results.jsonl files found for launch attempt {restart}")
     return records
 
 
-def summarize(records):
+def summarize(records, restart=0):
     for mode in sorted({m for m, _, _ in records}):
         rows = [r for (m, _, _), r in records.items() if m == mode]
         live = [r for r in rows if r["status"] in STABLE and r.get("same_process") and r.get("tapped")]
@@ -89,7 +91,7 @@ def summarize(records):
               dict(Counter(r["status"] for r in rows)))
         for key in ("abi", "cold_ms", "display_ms", "opened", "tapped", "loaded"):
             print(key, sum(bool(r.get(key)) for r in rows), end="  ")
-        if any("actions" in row for row in rows):
+        if restart or any("actions" in row for row in rows):
             print()
             for field in ("aot_ready", "privacy", "guest", "feature", "feature_changed", "background", "resumed",
                           "playback", "crash", "anr"):
@@ -126,10 +128,12 @@ def summarize(records):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("results", type=Path)
+    parser.add_argument("--restart", choices=(1, 2), type=int, default=0,
+                        help="report only this force-stop restart, ignoring first launches")
     parser.add_argument("--tsv", type=Path)
     args = parser.parse_args()
-    data = read_results(args.results)
-    summarize(data)
+    data = read_results(args.results, args.restart)
+    summarize(data, args.restart)
     if args.tsv:
         with args.tsv.open("w", newline="", encoding="utf-8") as out:
             writer = csv.DictWriter(out, FIELDS, delimiter="\t", lineterminator="\n", extrasaction="ignore",

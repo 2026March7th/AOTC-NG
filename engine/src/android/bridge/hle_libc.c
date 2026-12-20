@@ -323,6 +323,11 @@ static void assert2(CPU* c, void* data) {
                STR(0), (int)X(1), STR(2), STR(3));
     abort();
 }
+static void guest_assert(CPU* c, void* data) {
+    (void)data;
+    aotc_fatal("ASSERT_FAIL", X(30), "%s:%d: assertion \"%s\" failed", STR(0), (int)X(1), STR(2));
+    abort();
+}
 static void set_abort_message(CPU* c, void* data) {
     (void)data;
     aotc_fatal("ABORT_MESSAGE", X(30), "%s", STR(0));
@@ -1078,6 +1083,25 @@ static void property_read_callback(CPU* c, void* data) {
     PropertyRead read = {X(1), X(2)};
     __system_property_read_callback(PTR(0), report_property, &read);
 }
+
+/* The legacy API accepts a null name buffer and uses fixed buffer sizes.
+   Let bionic handle long property names and values exactly as on device. */
+static void property_read(CPU* c, void* data) {
+    (void)data;
+    char name[PROP_NAME_MAX] = {0};
+    char* key = X(1) ? PTR(1) : name;
+    char* value = PTR(2);
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+    int len = __system_property_read(PTR(0), key, value);
+#pragma clang diagnostic pop
+    const char* override = len >= 0 ? translated_property(key) : NULL;
+    if (override) {
+        snprintf(value, PROP_VALUE_MAX, "%s", override);
+        len = (int)strlen(value);
+    }
+    X(0) = (uint64_t)(int64_t)len;
+}
 #endif
 
 /* LP64 ldiv_t and lldiv_t are two words, returned in x0 and x1. */
@@ -1699,6 +1723,7 @@ const HleSymbol hle_libc[] = {
     {"__system_property_get", system_property_get, NULL},
 #ifdef __ANDROID__
     P(__system_property_find),
+    {"__system_property_read", property_read, NULL},
     {"__system_property_read_callback", property_read_callback, NULL},
 #endif
     /* the C++ runtime's hooks */
@@ -1713,6 +1738,7 @@ const HleSymbol hle_libc[] = {
     {"__stack_chk_guard", NULL, &stack_chk_guard},
     {"__progname", NULL, &aotc_progname},
     {"__assert2", assert2, NULL},
+    {"__assert", guest_assert, NULL},
     {"abort", guest_abort, NULL},
     {"exit", guest_exit, NULL},
     {"_exit", guest_exit, NULL},
