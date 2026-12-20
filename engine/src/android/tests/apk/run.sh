@@ -62,6 +62,7 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
 }
 JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_answer(JNIEnv* env, jclass cls, jint n) { return twice(n); }
 C
+"$tc/llvm-nm" --dynamic --undefined-only "$arm/libactivity.so"
 head -c 64 "$arm/libanswer.so" > assets/truncated.bin
 cp "$arm/libanswer.so" assets/compressed.bin
 cat > AndroidManifest.xml <<'XML'
@@ -90,7 +91,7 @@ for pass in cold warm; do
     # The probe finishes in onCreate, before there is a first frame for am -W to observe.
     timeout 15 adb shell am start -n org.aotc.probe/.Probe
     for _ in {1..30}; do
-        timeout 8 adb logcat -t "$since" -s AotcProbe:I aotc-diag:I aotc-fatal:I > run.log
+        timeout 8 adb logcat -t "$since" -s AotcProbe:I aotc-diag:I aotc-fatal:I aotc-guest:I > run.log
         if grep -Eq 'AotcProbe.*(PASS|FAIL)' run.log; then break; fi
         sleep 1
     done
