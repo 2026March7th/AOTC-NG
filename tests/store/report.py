@@ -151,7 +151,18 @@ if __name__ == "__main__":
     parser.add_argument("--restart", choices=(1, 2), type=int, default=0,
                         help="report only this force-stop restart, ignoring first launches")
     parser.add_argument("--tsv", type=Path)
+    parser.add_argument("--timings-only", action="store_true",
+                        help="summarize CPU probes without requiring store app logs")
     args = parser.parse_args()
+    if args.timings_only:
+        if args.restart or args.tsv:
+            parser.error("--timings-only cannot be combined with --restart or --tsv")
+        shards = sorted(args.results.glob("store-*/timing-native.txt"))
+        if not shards:
+            parser.error("no native timing samples found")
+        for log in shards:
+            timings(log.parent)
+        raise SystemExit
     data = read_results(args.results, args.restart)
     summarize(data, args.restart)
     if args.tsv:

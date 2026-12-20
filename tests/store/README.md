@@ -27,7 +27,7 @@ Set `AOTC_QQ_RESTARTS` to 1 or 2 to restart each installed app after a force-sto
 - `fetch.py` rejects duplicate packages, checks SHA-256 and requires the exact ABI set in `lib/*/*.so`. The optional x86-64 APK has the same version name. Original APKs are neither repacked nor signed again.
 - `run.sh` checks the emulator and bridge, runs the x86-64 and stock ARM64 controls, then bind-mounts the candidate over the stock bridge in the disposable AVD. It verifies the bytes seen by PID 1 and restarts the framework. The test exercises the bridge without installing the optional guest directory or editing system properties.
 - `drive.py` installs one APK at a time, verifies `primaryCpuAbi` and launches its main activity. It prefers a package-specific control, then a named action or a known canvas location. Other screens receive a scroll. It records screenshots, foreground state, process survival, native loads and crash logs. Each app is removed before the next install. No accounts or online playback are tested.
-- `benchmark.sh` compiles one scalar image smoothing kernel for both ABIs. It runs separately from the store sample. Compare checksums for all 12 calls and take the median of calls 3–12. Compare only on the same runner. Failed or incomplete trials have no timing ratio.
+- `benchmark.sh` compiles one scalar image smoothing kernel for both ABIs. It runs separately from the store sample. Compare checksums for all 12 calls and take the median of calls 3–12. `timing-*.txt` records elapsed time. `cpu-*.txt` measures CPU time on the calling thread only. Compare results on the same runner. Failed or incomplete trials have no timing ratio. Use `python tests/store/report.py evidence --timings-only` for an archive without app sessions.
 
 ## 汇总 · Report
 

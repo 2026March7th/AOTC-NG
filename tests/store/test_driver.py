@@ -63,6 +63,20 @@ class DriverTest(unittest.TestCase):
                         trial.replace("11 111 90", "11 111 0")):
             self.assertFalse(report.first_trial(invalid))
 
+    def test_cpu_time_requires_matching_wall_trial(self):
+        with TemporaryDirectory() as tmp, patch("builtins.print") as output:
+            folder = Path(tmp)
+            trial = "".join(f"{i} {100 + i} 9000000\n" for i in range(12))
+            (folder / "timing-native.txt").write_text(trial)
+            cpu = folder / "cpu-native.txt"
+            cpu.write_text(trial.replace("9000000", "2000000"))
+            report.timings(folder)
+            output.assert_any_call(folder.name, "native", "thread CPU median ms", 2.0)
+            output.reset_mock()
+            cpu.write_text(trial.replace("111 ", "112 "))
+            report.timings(folder)
+            output.assert_any_call(cpu, "incomplete or inconsistent")
+
     def test_module_counts(self):
         lines = ["01-02 12:34:00.000 " + pid + " 123 I aotc-diag: [AOT] ready=3 roots=3 entries=5 "
                  "builds=" + builds + " hits=1 ms=0.5" for pid, builds in [("1", "0"), ("1", "1"), ("2", "0")]]

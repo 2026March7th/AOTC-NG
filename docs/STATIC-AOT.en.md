@@ -4,6 +4,30 @@
 
 **Experimental build. Use a disposable emulator.** These results cover ARM64 libraries in x86-64 emulators. Load-time compilation, missing dispatch targets, native crashes and ANRs still limit use. The tests do not cover every Android release, physical devices, prolonged background use or every app feature.
 
+## 120-app retest and CPU time
+
+The `libaotc.so` SHA-256 for [build bfdfffc](https://github.com/2026March7th/AOTC-NG/actions/runs/50634809741) was `6755e91c3bd3ba6e1be2386f474dfe8674550d11c8d86a8496a6b8eb305e4314`. The [13 online shards](https://github.com/2026March7th/AOTC-NG/actions/runs/50635650857) retained the packages, versions and OS assignments of 85a1185. Edge ran in a separate emulator. Each package ran on one OS version. Checks covered APK hashes and the assigned ABI after installation. Columns are independent counts.
+
+| [App records](measurements/static-daily.tsv) | ARM64 | Loaded | Foreground | Tapped | Resumed same process | Resumed after tap | Resumed after feature change | Crash | ANR |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Android 16 QPR2 | 63 | 55 | 44 | 35 | 18 | 11 | 1 | 26 | 7 |
+| Android 17 | 57 | 48 | 39 | 26 | 17 | 7 | 2 | 22 | 6 |
+| Total | 120 | 103 | 83 | 61 | 35 | 18 | 3 | 48 | 13 |
+
+One package recorded both a crash and an ANR. 34 packages logged successful JIT recovery. 16 loaded an x86-64 helper, recorded separately as `host_helper`. Nine reported missing dispatch entries, including targets outside guest text. Bilibili crashed on an internal ART address after Accept. Fanqie Changting lost focus after its privacy tap. Playback was unverified.
+
+In the [reader and initial timing run](https://github.com/2026March7th/AOTC-NG/actions/runs/50635701850), KOReader on Android 11 opened a document, displayed pages 1/15, 2/15 and 1/15 in order and showed the navigation menu. No crash or ANR was observed.
+
+The [repeat run](https://github.com/2026March7th/AOTC-NG/actions/runs/50636740726) recorded [calling-thread CPU time](measurements/static-cpu.tsv) and [elapsed time](measurements/static-timings.tsv). Each row compares four modes on one Intel host. All twelve checksums matched before removing two warm-ups and taking the median of ten samples. The table shows CPU milliseconds on the calling thread. It excludes work on other threads. Emulator performance varies by shard.
+
+| System and shard | Native x86-64 | AOTC | NDK Translation | Houdini |
+| --- | ---: | ---: | ---: | ---: |
+| 16 QPR2 · 2 | 3.2756 | 3.8020 | 7.3847 | 3.4296 |
+| 17 · 1 | 2.5942 | 2.9536 | 4.8397 | 2.6611 |
+| 17 · 3 | 1.6092 | 2.8989 | 4.6925 | 2.6817 |
+
+AOTC used 1.14 to 1.80 times the native thread CPU time on this scalar smoothing kernel. It was faster than NDK Translation and slower than Houdini on all three hosts. The kernel excludes cold starts and graphics rendering.
+
 ## Media APIs and matched app tests
 
 [Media build a967ebc](https://github.com/2026March7th/AOTC-NG/actions/runs/50632016290) uses Android's synchronous Media NDK APIs. Its SHA-256 was `ed1845d868b400b5597ef156d57eebf31ad568fb5ae13b68a6c726df91aae6b5`. The ARM64 probe extracted MP3 audio and obtained 2,492 bytes of PCM on Android 11, 16 QPR2 and 17 in each of `load-only`, default and `static` modes. Duplicate log lines count once.

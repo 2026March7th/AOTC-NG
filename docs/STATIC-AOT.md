@@ -4,6 +4,30 @@
 
 **实验版本，建议在可重置的模拟器中测试。** 测试对象是 x86-64 模拟器上的 ARM64 原生库。主要问题是加载时编译耗时、缺失的分派入口、原生崩溃和 ANR。没有验证所有 Android 版本、真机、长期后台运行或全量功能。
 
+## 120 款应用宝复测与 CPU 时间
+
+[构建 bfdfffc](https://github.com/2026March7th/AOTC-NG/actions/runs/50634809741) 的 `libaotc.so` SHA-256 为 `6755e91c3bd3ba6e1be2386f474dfe8674550d11c8d86a8496a6b8eb305e4314`。[13 组联网测试](https://github.com/2026March7th/AOTC-NG/actions/runs/50635650857)使用与 85a1185 相同的包、版本和系统分配。Edge 单独使用一个模拟器。每个包仅测试一个系统版本。通过 APK 的 SHA-256 和设备安装后的 ABI 两道检查。下表各列为独立计数。
+
+| [应用明细](measurements/static-daily.tsv) | ARM64 | 库加载 | 前台 | 点击 | 同进程恢复 | 点击后恢复 | 功能画面变化后恢复 | 崩溃 | ANR |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Android 16 QPR2 | 63 | 55 | 44 | 35 | 18 | 11 | 1 | 26 | 7 |
+| Android 17 | 57 | 48 | 39 | 26 | 17 | 7 | 2 | 22 | 6 |
+| 合计 | 120 | 103 | 83 | 61 | 35 | 18 | 3 | 48 | 13 |
+
+1 款同时记录到崩溃和 ANR。34 款记录到成功补编。16 款加载了 x86-64 辅助库，单独记录为 `host_helper`。9 款报缺失入口，包括跳到来宾代码段外的地址。哔哩哔哩点击接受后跳到 ART 内部地址并崩溃。番茄畅听点击同意后失去前台。未确认媒体播放。
+
+[阅读器与首次计时](https://github.com/2026March7th/AOTC-NG/actions/runs/50635701850)中，Android 11 上的 KOReader 打开文档，页码依次为 1/15、2/15 和 1/15，随后显示目录菜单。日志未见崩溃或 ANR。
+
+[复测](https://github.com/2026March7th/AOTC-NG/actions/runs/50636740726)同时记录[调用线程 CPU 时间](measurements/static-cpu.tsv)和[实际经过时间](measurements/static-timings.tsv)。同一台 Intel 宿主上的四组结果逐次核对校验值，先去掉两次预热，再取十次的中位数。下表为线程 CPU 毫秒，不含其他线程的工作量。不同分组的模拟器性能有波动。
+
+| 系统与分组 | 原生 x86-64 | AOTC | NDK Translation | Houdini |
+| --- | ---: | ---: | ---: | ---: |
+| 16 QPR2 · 2 | 3.2756 | 3.8020 | 7.3847 | 3.4296 |
+| 17 · 1 | 2.5942 | 2.9536 | 4.8397 | 2.6611 |
+| 17 · 3 | 1.6092 | 2.8989 | 4.6925 | 2.6817 |
+
+此标量图像平滑测试中，AOTC 的线程 CPU 耗时为原生的 1.14 至 1.80 倍。三组均快于 NDK Translation、慢于 Houdini。这项测试不含应用冷启动和图形渲染。
+
 ## 媒体接口与应用对照
 
 [媒体版 a967ebc](https://github.com/2026March7th/AOTC-NG/actions/runs/50632016290) 接入 Android 的同步 Media NDK 接口，库 SHA-256 为 `ed1845d868b400b5597ef156d57eebf31ad568fb5ae13b68a6c726df91aae6b5`。在 Android 11、16 QPR2 和 17 上，ARM64 探针从测试音频提取 MP3 音轨，解码得到每次 2,492 字节 PCM。每个版本的 `load-only`、默认和 `static` 各一次，重复的日志行只计一次。
