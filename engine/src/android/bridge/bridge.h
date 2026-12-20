@@ -8,7 +8,7 @@
 #include <stdint.h>
 
 /* The native bridge's core (docs/platforms/android-apps/native.md): the code window that holds the guest libraries, its dispatch
-   table and the JIT that fills it, each thread's CPU state, calls from the host into guest code, and the addresses of
+   table and static compiler, each thread's CPU state, calls from the host into guest code, and the addresses of
    host functions that guest code calls. Guest memory is the host's: every CPU has mem 0 */
 
 bool bridge_init(const char* cache, char* error, size_t error_size);
@@ -18,13 +18,13 @@ void bridge_set_verbose(bool verbose);
 /* size bytes of the code window for a library, aligned to align (a power of two): its guest address, 0 when the
    window is full */
 uint64_t bridge_window_reserve(size_t size, size_t align);
-/* guest code written at address (in the window, page-aligned) from the host's bytes: readable, and compiled when first
-   reached */
+/* guest code written at address (in the window, page-aligned) from the host's bytes: readable by the compiler */
 void bridge_map_code(uint64_t address, const void* code, size_t size);
 /* Register a code segment. The loader can translate known entries before guest execution. */
 void bridge_add_code(uint64_t address, size_t size);
-#define BRIDGE_ENTRY_LIMIT 128
-void bridge_precompile(uint64_t address, const uint64_t* entries, size_t count);
+/* Sort and deduplicate the caller's scratch array in place. */
+bool bridge_precompile(uint64_t address, uint64_t* roots, size_t count, char* error, size_t capacity);
+bool bridge_preparing(void);
 /* Replace/remove pages of guest-generated code after a successful mapping change. */
 void bridge_remap_code(uint64_t address, size_t size, bool executable, bool protect);
 
@@ -47,7 +47,7 @@ uint64_t bridge_call(uint64_t fn, const uint64_t* args, unsigned count);
    the code at address compiled ahead of its first call */
 uint64_t bridge_sigreturn(void);
 /* the guest address whose compiled code starts nearest below host address host (a function's or a block leader's,
-   in any unit the JIT made): the guest code that a host fault at host is in. 0 when none is below it. For a crash
+   in any translated module): the guest code that a host fault at host is in. 0 when none is below it. For a crash
    report: it reads the units without the lock */
 uint64_t bridge_guest_of_host(uintptr_t host);
 bool bridge_run_handler(CPU* c);

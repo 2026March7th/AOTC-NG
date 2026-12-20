@@ -162,7 +162,7 @@ static const char* signature(const char* shorty, uint32_t len, AotcJniCallType t
 
 static void* nb_typed_trampoline(void* handle, const char* name, const char* shorty, uint32_t len,
                                  AotcJniCallType type) {
-    if (!handle || !name) return NULL;
+    if (bridge_preparing() || !handle || !name) return NULL;
     GuestLibrary* lib = (GuestLibrary*)handle;
     bool vm_callback = !strcmp(name, "JNI_OnLoad") || !strcmp(name, "JNI_OnUnload");
     uint64_t fn = linker_symbol(lib, name);

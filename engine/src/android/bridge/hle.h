@@ -56,7 +56,7 @@ uint64_t hle_android_window(int* width, int* height);
 /* whether an ANativeWindow is a SurfaceTexture's, which shows nowhere (hle_android.c) */
 bool hle_android_is_texture_window(uint64_t window);
 /* bionic's functions that are guest code (hle_code.c): written into the code window once, after bridge_init */
-void hle_code_init(void);
+bool hle_code_init(char* error, size_t capacity);
 uint64_t hle_code_symbol(const char* name);
 /* Android's ICU, libicuuc.so and libicui18n.so, which apps open with dlopen (hle_icu.c): whether the host's ICU is
    there for it, and the guest address of one of its functions by the versioned name (u_strlen_76), 0 for another */
