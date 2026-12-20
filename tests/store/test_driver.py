@@ -316,6 +316,22 @@ class DriverTest(unittest.TestCase):
         self.assertTrue(yingyongbao.is_playing(first.replace("PAUSED(2)", "3"), "org.player"))
         self.assertFalse(yingyongbao.is_playing("", "org.player"))
 
+    def test_reader_play_button(self):
+        # White triangle on the pinned 720x1280 mini-player. Store the spans
+        # of the binary mask only, without text or surrounding imagery.
+        frame = Image.new("L", (720, 1100), 160)
+        left = [31, 29, 29] + [28] * 27 + [29, 30]
+        width = [1, 5, 7, 10, 11, 13, 15, 16, 18, 20, 21, 23, 25, 26, 27, 27,
+                 28, 27, 27, 26, 24, 23, 21, 19, 18, 16, 14, 13, 11, 9, 7, 4]
+        for y, (x, length) in enumerate(zip(left, width), 929 - 80):
+            frame.paste(255, (588 + x, y, 588 + x + length, y + 1))
+        tabs = ["首页", "推荐", "音乐", "听书"]
+        self.assertEqual(yingyongbao.reader_control(frame, tabs), ("feature", "播放", 625, 945))
+        self.assertIsNone(yingyongbao.reader_control(frame, []))
+        self.assertIsNone(yingyongbao.reader_control(frame, tabs + ["监护人"]))
+        frame.putpixel((625, 945 - 80), 160)
+        self.assertIsNone(yingyongbao.reader_control(frame, tabs))
+
     def test_media_session_without_headers(self):
         log = (" package=org.player\n state=PlaybackState {state=PAUSED(2)}\n"
                " package=org.player.other\n state=PlaybackState {state=PLAYING(3)}\n")
