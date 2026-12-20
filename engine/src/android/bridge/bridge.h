@@ -21,8 +21,10 @@ uint64_t bridge_window_reserve(size_t size, size_t align);
 /* guest code written at address (in the window, page-aligned) from the host's bytes: readable, and compiled when first
    reached */
 void bridge_map_code(uint64_t address, const void* code, size_t size);
-/* code that a library maps at [address, address + size): compiled when first reached */
+/* Register a code segment. The loader can translate known entries before guest execution. */
 void bridge_add_code(uint64_t address, size_t size);
+#define BRIDGE_ENTRY_LIMIT 128
+void bridge_precompile(uint64_t address, const uint64_t* entries, size_t count);
 /* Replace/remove pages of guest-generated code after a successful mapping change. */
 void bridge_remap_code(uint64_t address, size_t size, bool executable, bool protect);
 
