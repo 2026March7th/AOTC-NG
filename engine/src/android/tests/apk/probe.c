@@ -42,12 +42,12 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     if (phase == 3) unsetenv("AOTC_MODE");
     else if (phase == 4) setenv("AOTC_MODE", "static", 1);
     else setenv("AOTC_MODE", phase == 1 ? "prepare" : "load-only", 1);
-    static const struct NativeBridgeRuntimeCallbacks callbacks = {.getMethodShorty = method_shorty};
+    static const struct NativeBridgeRuntimeCallbacks art_callbacks = {.getMethodShorty = method_shorty};
     if (phase == 3) {
         combine = (*env)->GetStaticMethodID(env, cls, "combine", "(JDLjava/lang/String;[I)I");
         CHECK(combine);
     }
-    bool started = nb->initialize(phase == 3 ? &callbacks : NULL, dir, "x86_64");
+    bool started = nb->initialize(phase == 3 ? &art_callbacks : NULL, dir, "x86_64");
     if (phase == 0) {
         CHECK(!started && strstr(nb->getError(), "static object missing"));
         stats(&builds, &hits, &misses, &runs);

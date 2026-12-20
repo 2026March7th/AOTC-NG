@@ -53,7 +53,7 @@ def category(path, data):
         return "binary"
     if path.endswith(".tsv"):
         return "data"
-    if path.endswith(".md") or path == "LICENSE":
+    if path.endswith(".md") or path in {"LICENSE", ".gitignore"}:
         return "documentation"
     if path.startswith("prebuilt/") and not path.endswith(".sh"):
         return "packaging"
@@ -73,13 +73,28 @@ def ranges(value, limit):
     return result
 
 
-def inventory(files):
+def verify_history(entries):
+    if not entries:
+        return
+    specs = [f"{r['revision']}:{r['path']}" for r in entries]
+    response = git("cat-file", "--batch-check", data=("\n".join(specs) + "\n").encode())
+    results = response.decode().splitlines()
+    if len(results) != len(entries):
+        raise ValueError("incomplete object lookup")
+    for spec, record, result in zip(specs, entries, results):
+        if result.split()[:2] != [record["blob"], "blob"]:
+            raise ValueError(f"missing history or mismatched revision: {spec}")
+
+
+def inventory(files, verify=False):
     records = csv.DictReader(files[LEDGER][1].decode("utf8").splitlines(), delimiter="\t")
     if records.fieldnames != HEADER:
         raise ValueError("invalid ledger header")
     checked = {}
-    for r in records:
-        if None in r or not all(r.values()) or not re.fullmatch("[0-9a-f]{40}", r["blob"]):
+    entries = list(records)
+    for r in entries:
+        if (None in r or not all(v and v.strip() for v in r.values()) or
+                not all(re.fullmatch("[0-9a-f]{40}", r[k]) for k in ("blob", "revision"))):
             raise ValueError(f"invalid review record {r}")
         path = r["path"]
         if path not in files or files[path][0] != r["blob"]:
@@ -90,6 +105,8 @@ def inventory(files):
             raise ValueError(f"binary has no reviewable lines: {path}")
         lines = ranges(r["lines"], len(data.splitlines()))
         checked.setdefault(path, set()).update(lines)
+    if verify:
+        verify_history(entries)
     for path, (oid, data) in files.items():
         group = category(path, data)
         size = 0 if group == "binary" else len(data.splitlines())
@@ -101,10 +118,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--write", action="store_true", help="regenerate the tracked inventory")
     parser.add_argument("--check", action="store_true", help="require the staged inventory to match")
+    parser.add_argument("--verify-history", action="store_true", help="require all cited commits locally")
     args = parser.parse_args()
     if args.write and args.check:
         parser.error("choose one of --check or --write")
-    rows = list(inventory(index()))
+    rows = list(inventory(index(), args.verify_history))
     text = "path\tkind\tblob\tlines\treviewed\n" + "".join(
         "\t".join(map(str, row)) + "\n" for row in rows)
     if args.write:
