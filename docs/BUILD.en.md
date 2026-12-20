@@ -31,6 +31,10 @@ Use `out/aotc-prepare` (packaged as `bin/aotc-prepare`) on Android x86-64, under
 
 The helper also accepts extracted files. Supply top-level libraries in runtime load order. Dependencies are resolved automatically. Expect `guest=0` on preparation and cache hits on the second run. Set `AOTC_MODE=load-only` and the same `AOTC_CACHE` before initializing NativeBridge in another process. Third-party APKs require integration with their host for this step. The system bridge defaults to static compilation at library load.
 
+To reuse objects across different load orders, prefix the preparation command with `AOTC_LAYOUT=record` in a fresh private staging directory. Publish the directory only on success. The runtime reads `android-aot/placement-v1` unless `AOTC_LAYOUT=0` is set. Up to 128 hints describe file names, sizes and alignments. The engine recomputes addresses and may reserve up to a quarter of the remaining window. Invalid plans fall back to normal allocation. Object keys and entry validation still apply.
+
+During the build, [jni_calls.py](../scripts/jni_calls.py) reads the NDK Clang C syntax tree and generates typed calls for fixed JNI signatures, including floating-point arguments. Variadic and `va_list` calls still use their A forms. The [table test](../tests/jni_table.py) checks all 233 JNI 1.6 slots. Generated code stays in the build tree.
+
 ## Verification
 
 The first two commands check library routing and exercise install and rollback in a temporary directory. The APK probe requires JDK 17, Android SDK platform 34, Build Tools 34.0.0, `zip` and one running x86-64 test emulator. Set `ANDROID_HOME` and put `adb` on PATH. Use `prebuilt/libaotc.so` in the last command to test the bundled binary.
