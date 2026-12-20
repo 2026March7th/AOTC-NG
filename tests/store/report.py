@@ -9,7 +9,9 @@ from statistics import median
 
 FIELDS = ("mode", "package", "version", "status", "abi", "loaded", "mapped", "cold_ms", "display_ms",
           "opened", "target", "tapped", "same_process", "idle_delta", "tap_delta", "restart_ms",
-          "action", "new_labels", "removed_labels", "back_sent", "back_delta", "restored", "assertion", "move")
+          "action", "new_labels", "removed_labels", "back_sent", "back_delta", "restored", "assertion", "move",
+          "api", "shard", "aot_ready", "privacy", "guest", "feature", "feature_changed", "background",
+          "resumed", "playback", "controls")
 STABLE = {"observed", "unchanged"}
 
 
@@ -38,12 +40,21 @@ def read_results(folder):
         if not shard.is_dir():
             continue
         timings(shard)
+        props = shard / "props.txt"
+        api = props.read_text().splitlines()[1] if props.is_file() else "-"
         for log in sorted(shard.glob("*/results.jsonl")):
             for line in log.read_text(encoding="utf-8").splitlines():
                 row = json.loads(line)
                 key = row["mode"], row["package"]
                 if key in records or row["mode"] != log.parent.name:
                     raise ValueError(f"duplicate or inconsistent result {key}")
+                row.update(api=api, shard=shard.name)
+                actions = row.get("actions", [])
+                if actions:
+                    row["controls"] = " > ".join(a["label"] for a in actions)
+                    row["tapped"] = True
+                    last = actions[-1]
+                    row["tap"] = [last["label"], last["x"], last["y"]]
                 tap = row.get("tap", [])
                 row["target"] = tap[0] if tap else "-"
                 row["action"] = ("none" if not row.get("tapped") else
@@ -62,6 +73,16 @@ def summarize(records):
         print(mode, len(rows), dict(Counter(r["status"] for r in rows)))
         for key in ("abi", "cold_ms", "display_ms", "opened", "tapped", "loaded"):
             print(key, sum(bool(r.get(key)) for r in rows), end="  ")
+        if any("actions" in row for row in rows):
+            print()
+            for field in ("aot_ready", "privacy", "guest", "feature", "feature_changed", "background", "resumed",
+                          "playback"):
+                print(field, sum(bool(r.get(field)) for r in rows), end="  ")
+            survived = [r for r in rows if r["status"] in {"feature-observed", "tap-only", "no-control"}
+                        and r.get("background") and r.get("resumed") and r.get("same_process")]
+            print("\nsame process after Home", len(survived), "with click", sum(bool(r.get("tapped")) for r in survived),
+                  "with feature change", sum(bool(r.get("feature_changed")) for r in survived))
+            continue
         print("\nstable", len(live), "with first frame", len(confirmed),
               "changed", sum(r["status"] == "observed" for r in confirmed))
         if mode == "aotc":

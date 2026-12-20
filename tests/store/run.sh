@@ -46,6 +46,9 @@ adb shell 'ls /system/lib64/*houdini* /vendor/lib64/*houdini* /system/bin/*houdi
 benchmark() {
   test -f "bench-$2.apk" || return 0
   timeout 40 adb install --no-incremental --abi "$2" "bench-$2.apk" | tee "evidence/install-$1.txt" | grep -Fx Success
+  # logcat time windows can include a previous install when the emulator clock
+  # resynchronizes. Clear only the private AVD's buffers before each workload.
+  adb logcat -c
   local since
   since="$(adb shell "date '+%m-%d %H:%M:%S.%3N'" | tr -d '\r')"
   adb shell pm path org.aotc.timing
@@ -90,7 +93,8 @@ for _ in {1..30}; do
   if timeout 5 adb shell 'dumpsys activity users | grep RUNNING_UNLOCKED' >evidence/users.txt; then break; fi
   sleep 2
 done
-adb shell dumpsys activity users | head -40 | tee evidence/users.txt
+adb shell dumpsys activity users >evidence/users.txt
+grep 'RUNNING_UNLOCKED' evidence/users.txt
 sleep 4
 adb shell input keyevent 82
 adb shell wm size 720x1280
