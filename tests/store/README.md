@@ -1,6 +1,6 @@
 # 商店应用测试 · Store app tests
 
-在 GitHub Actions 手动运行 [Isolated store APK comparison](../../.github/workflows/compatibility.yml)。工作流分 8 组，每组使用独立的 Android 11 Google APIs x86-64 模拟器。下载在宿主完成，应用运行在断网的 Docker 容器内。需要 Linux、KVM 和兼容的 Android SDK。该工作流不会在提交时自动运行。
+在 GitHub Actions 手动运行 [Isolated store APK comparison](../../.github/workflows/compatibility.yml)。工作流分 12 组，每组使用独立的 Android 11 Google APIs x86-64 模拟器。下载在宿主完成，应用运行在断网的 Docker 容器内。需要 Linux、KVM 和兼容的 Android SDK。该工作流不会在提交时自动运行。
 
 Run the workflow manually on GitHub Actions. Each shard starts its own Android 11 Google APIs x86-64 AVD inside a Docker container with networking disabled. Package downloads run on the host. Use only disposable runners with KVM. Do not point the driver at a personal device.
 
@@ -20,6 +20,6 @@ Run the workflow manually on GitHub Actions. Each shard starts its own Android 1
 python3 tests/store/report.py evidence --tsv results.tsv
 ```
 
-`observed` 表示操作后同一进程仍在前台，变化像素比例超过 0.2% 且超过空闲变化的 1.5 倍。`unchanged` 表示未观察到足够变化。汇总启动数另要求 `am start -W` 返回有效的 `TotalTime`。动画、提示框和网络错误页也会改变画面。要认定功能通过，还需检查截图和应用特有的断言。
+`observed` 表示操作后同一进程仍在前台，变化像素比例超过 0.2% 且超过空闲变化的 1.5 倍。`unchanged` 表示未观察到足够变化。汇总启动数另要求 `am start -W` 返回有效的 `TotalTime`。`display_ms` 来自 ActivityTaskManager 的 Displayed 日志，即使 `am start` 超时也可能存在。`no-screenshot` 表示屏幕受保护，只尝试已确认的入口控件。动画、提示框和网络错误页也会改变画面。要认定功能通过，还需检查截图和应用特有的断言。
 
 A changed frame is a screening signal. It can include animations, prompts and offline pages. Report package coverage, confirmed library loads and feature checks separately. `cold_ms` measures first launch after installation. `restart_ms` measures a force-stop followed by a new launch with app data intact. Neither measures frame rate or media throughput.

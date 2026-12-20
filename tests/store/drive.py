@@ -12,12 +12,13 @@ MODE = sys.argv[1]
 ABI = "x86_64" if MODE == "native" else "arm64-v8a"
 OUT = Path("evidence") / MODE
 OUT.mkdir(parents=True, exist_ok=True)
-SAFE = re.compile(r"setting|options|preference|about|how to|tutorial|skip|close|dismiss|"
-                  r"not now|next|got it|start|new game|easy|play|practice|search|"
+SAFE = re.compile(r"settings?|options|preference|about|how to|tutorial|skip|close|dismiss|"
+                  r"not now|next|got it|start|start game|begin|get started|new game|easy|play|practice|search|"
                   r"menu|more options|library|playlist|help|privacy policy|隐私政策|设置|跳过|稍后|"
                   r"navigation drawer|open navigation drawer|open menu|more|info|statistics|"
                   r"history|favorites|albums|artists|songs|tracks|folders|new puzzle|"
-                  r"continue without an account|learn more|instructions|how to play", re.I)
+                  r"continue without an account|learn more|instructions|how to play|select level|levels|"
+                  r"notes tech splash screen\. tap the screen to continue", re.I)
 
 
 def adb(*args, seconds=12, binary=False):
@@ -68,7 +69,7 @@ def target(pkg, folder):
             nodes.append((label, (x+xx)//2, (y+yy)//2))
     (folder / "labels.json").write_text(json.dumps(nodes, ensure_ascii=False))
     choices = [n for n in nodes if SAFE.fullmatch(n[0])]
-    return min(choices, key=lambda n: n[0].lower() not in {"play", "new game", "start"}, default=None)
+    return min(choices, key=lambda n: n[0].lower() not in {"play", "new game", "start", "start game"}, default=None)
 
 
 def foreground(pkg):
@@ -114,7 +115,15 @@ def exercise(row, folder):
     if not row["cold_ms"]:
         # Android 11's am start -W may stop waiting at ten seconds. Preserve
         # that timeout, then give the app another chance to draw before input.
-        time.sleep(12)
+        deadline = time.monotonic() + 24
+        while time.monotonic() < deadline:
+            frames = adb("logcat", "-b", "system", "-t", row["since"], "-s", "ActivityTaskManager:I")
+            if "Displayed " + pkg + "/" in frames:
+                time.sleep(1)
+                break
+            if not foreground(pkg):
+                return "lost-focus"
+            time.sleep(2)
         if not foreground(pkg):
             return "lost-focus"
     if pid and pid[0].isdigit():
@@ -123,8 +132,19 @@ def exercise(row, folder):
         (folder / "libraries.txt").write_text(maps)
         row["mapped"] = bool(re.search(r"/lib/(arm64|x86_64)/|/recompiled\.so", maps))
     choice = target(pkg, folder)
+    if not choice and not row["cold_ms"] and not (folder / "labels.json").exists() and foreground(pkg):
+        choice = target(pkg, folder)
     if not foreground(pkg):
         return "lost-focus"
+    if pkg in ("com.filestech.notes_tech", "dev.encgallery"):
+        # The secure window disallows screenshots. Test its accessible
+        # splash control only and report this separately from visual checks.
+        if choice and (choice[0].lower().startswith("notes tech splash") or choice[0] == "Next"):
+            row["tap"] = choice
+            row["tapped"] = not sh("input tap %d %d" % tuple(choice[1:]), seconds=9)
+            time.sleep(2)
+            row["same_process"] = bool(pid) and pid == sh("pidof " + pkg).split()
+        return "no-screenshot"
     idle = shot(folder / "idle.png")
     time.sleep(0.6)
     before = shot(folder / "before.png")
@@ -133,7 +153,15 @@ def exercise(row, folder):
         # has no separate accessibility node. Verify the colors and never tap
         # the pink confirmation button. Screenshot uses physical coordinates.
         with Image.open(folder / "before.png") as screen:
-            if screen.size == (1080, 1920):
+            if screen.size == (720, 1280) and (folder / "labels.json").exists():
+                labels = json.loads((folder / "labels.json").read_text())
+                # Link text on the line above "Policy", well above consent.
+                link = [x for x in range(350, 545)
+                        if any(screen.getpixel((x, y))[2] > screen.getpixel((x, y))[0] + 40
+                               for y in range(574, 589))]
+                if link and any(n[0] == "Welcome to bilibili" for n in labels):
+                    choice = ("Guest Mode Privacy Policy", link[len(link) // 2], 581)
+            elif screen.size == (1080, 1920):
                 red, green, blue = screen.getpixel((410, 1020))[:3]
                 link = screen.getpixel((531, 900))
                 if red > 225 and green < 150 and blue < 190 and link[2] > link[0] + 35:
@@ -146,7 +174,10 @@ def exercise(row, folder):
     if choice is None:
         # A canvas may not expose any accessible children. Avoid the bottom
         # strip used for consent and destructive confirmation buttons.
-        choice = ("canvas", 360, 430) if before.width < before.height else ("canvas", 640, 240)
+        if pkg == "com.sidhant.arrowescape":
+            choice = ("Play (canvas)", 360, 630)
+        else:
+            choice = ("canvas", 360, 430) if before.width < before.height else ("canvas", 640, 240)
     if pkg == "io.github.pastthepixels.freepaint" and choice[0] == "canvas":
         # A tap creates an empty path in this version. Draw an actual stroke.
         row["tap"] = ("draw", 220, 440, 490, 710)
