@@ -2,7 +2,7 @@
 
 [中文](BUILD.md) · English · [Source guide](HOW-TO-EDIT.en.md)
 
-Use Linux x86-64 with Android NDK r26d, CMake 3.28 or newer, Ninja, Clang, GCC, Git, Python 3, Make, curl and tar. Run these commands from this repository in a dedicated scratch build tree.
+Use Linux x86-64 with Android NDK r26d, CMake 3.28 or newer, Ninja, Clang, GCC, Git, Python 3, Make, curl, tar, patch, zip and unzip. Run these commands from this repository in a dedicated scratch build tree.
 
 ```bash
 export AOTC_WORK="$(mktemp -d)"
@@ -12,10 +12,13 @@ git -C "$AOTC_WORK/ScarletNX" fetch --depth=1 https://github.com/scarletnx/Scarl
 git -C "$AOTC_WORK/ScarletNX" checkout --detach FETCH_HEAD
 bash scripts/prepare_gfx.sh
 bash scripts/build.sh
-sha256sum out/libaotc.so
+bash scripts/package.sh
+sha256sum out/libaotc.so out/prebuilt.zip
 ```
 
 `prepare_gfx.sh` verifies and stages volk and Vulkan-Headers, compiles eight shaders and generates a minimal SDL adapter. `build.sh` copies and verifies bridge sources before calling `rebuild_official_engine.sh`. That script generates an EGL/GLES interface list from the NDK, compiles the core and bridge with NDK Clang, links libdeflate statically and checks the ELF output. See `scripts/build.log` for details.
+
+The manual [prebuilt workflow](../.github/workflows/prebuilt.yml) runs the build, emulator probe and static checks. Its `full-prebuilt` artifact contains `prebuilt.zip`. The archive includes the new bridge, the checked-in guest files, device scripts and a fresh manifest. Guest binaries are copied, not rebuilt. Local packaging leaves the checkout untouched. Verify the unpacked directory with `sha256sum -c SHA256SUMS`.
 
 ## Verification
 
@@ -30,3 +33,5 @@ bash engine/src/android/tests/apk/run.sh out/libaotc.so
 The script installs and removes `org.aotc.probe`. It invokes NativeBridge callbacks directly and expects `PASS arm64 result=42`. It covers APK entry validation, sibling constructors, overloaded JNI registration, 25 mixed arguments, NativeActivity callbacks, device API level, errno, timerfd, the looper and dynamically generated ARM64 code.
 
 Run the [store application tests](../tests/store/README.md) to exercise Android's system bridge. See the [README](../README.en.md) for device scripts and ROM properties.
+
+Run the probe on a cold and a warm cache. Both passes must log `PASS arm64 result=42`. The checks include Android RELR tags, raw ARM64 system calls, formatted output and rewriting a function in place from 42 to 43.

@@ -123,7 +123,7 @@ def target(pkg, folder):
 
 
 def foreground(pkg):
-    top = sh("dumpsys activity activities | grep mResumedActivity | head -1")
+    top = sh("dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | head -1")
     return (" " + pkg + "/") in top
 
 

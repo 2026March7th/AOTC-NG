@@ -15,7 +15,9 @@ Edit `engine/src/android/` in this repository. Use a separate ScarletNX build tr
 | Incorrect file or timer behavior | `bridge/hle_posix.c` and `hle_libc.c` | Open flags, file length, per-thread errno and Android API level |
 | Slow first run or missing code | `bridge/bridge.c` and `fault.c` | Executable ranges, first compilation, dispatch hits and signal logs |
 
-`system_libraries` in `hle.c` selects bare library names handled by the bridge. Keep `prebuilt/guest/system_libraries.txt` in sync. Direct ARM64 `svc` instructions return `-ENOSYS`. Some missing imports return zero, which can allow execution to continue with incorrect results.
+`system_libraries` in `hle.c` selects bare library names handled by the bridge. Keep `prebuilt/guest/system_libraries.txt` in sync. Direct `svc` uses x8 and x0–x5 with the guest kernel. Unsupported calls return raw `-ENOSYS`. Some missing imports return zero, which can allow execution to continue with incorrect results.
+
+The pinned `scripts/recompiler.patch` changes a build copy of ScarletNX. The Android x86-64 loader shares one code arena across modules. The bridge publishes only descriptor entries and caches relocatable objects as `.x64.objs`. Replacing executable pages retires overlapping dispatch entries. Code still executing remains mapped. Cold starts still include on-demand compilation.
 
 `scripts/graphics_api.py` generates `gfx_abi.inc` from NDK headers. Check parameters and return types when adding graphics calls, especially callbacks, varargs and spilled arguments. Never return a host function pointer as an ARM64 entry point.
 
