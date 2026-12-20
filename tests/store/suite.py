@@ -104,31 +104,86 @@ def compare(folder, write, digest):
         groups[mode] = data
         for (work, i), values in data.items():
             write((api, n + 1, mode, work, 1, i, *values))
-    medians = []
+    summarize(api, groups, errors)
+    return api, errors
+
+
+def summarize(api, groups, errors):
+    medians = {}
     for work in WORK:
-        if any((work, i) not in data for data in groups.values() for i in SAMPLES):
+        if any(m not in groups or (work, i) not in groups[m] for m in MODES for i in SAMPLES):
             errors.append(f"{work} incomplete")
             continue
-        if any(len({data[work, i][0] for data in groups.values()}) != 1 for i in SAMPLES):
+        if any(len({groups[m][work, i][0] for m in MODES}) != 1 for i in SAMPLES):
             errors.append(f"{work} result mismatch")
             continue
-        times = {m: median(groups[m][work, i][1] for i in SAMPLES if i >= 2) for m in MODES}
-        medians.append(times)
-        print(api, work, *(round(times[m] / 1e6, 4) for m in MODES))
-    if not errors:
-        for other in ("native", "ndk", "houdini"):
-            ratio = geometric_mean(t["aotc"] / t[other] for t in medians)
-            print(api, "AOTC /", other, "wall time", round(ratio, 4))
-    return api, errors
+        medians[work] = {m: tuple(median(groups[m][work, i][f] for i in SAMPLES if i >= 2)
+                                  for f in (1, 2)) for m in MODES}
+        print(api, work, *(round(medians[work][m][0] / 1e6, 4) for m in MODES))
+    if errors:
+        return
+    for other in ("native", "ndk", "houdini"):
+        for field, label in enumerate(("wall time", "calling thread CPU")):
+            ratio = geometric_mean(t["aotc"][field] / t[other][field] for t in medians.values())
+            print(api, "AOTC /", other, label, round(ratio, 4))
+    for work, t in medians.items():
+        relative = t["aotc"][0] / min(t["ndk"][0], t["houdini"][0])
+        if relative > 1.1:
+            print(api, work, "slower than faster translator by", round((relative - 1) * 100, 2), "%")
+
+
+def replay(source):
+    """Recompute published numbers. Only the raw logs can attest mounts and crashes."""
+    reader = csv.reader(source, delimiter="\t")
+    if tuple(next(reader, ())) != COLUMNS:
+        raise ValueError("unexpected timing header")
+    systems = {"36": {}, "37": {}}
+    order = {api: {} for api in systems}
+    repeats = {}
+    for api, pos, mode, work, trial, index, result, wall, cpu in reader:
+        trial, i, pos = int(trial), int(index), int(pos)
+        values = int(result), int(wall), int(cpu)
+        if (api not in systems or mode not in MODES or work not in WORK or i not in SAMPLES
+                or min(values[1:]) <= 0 or not 1 <= pos <= len(MODES)
+                or order[api].setdefault(pos, mode) != mode or trial < 1 or (trial > 1 and work != "smooth")):
+            raise ValueError("invalid timing row or order")
+        data = (systems[api].setdefault(mode, {}) if trial == 1
+                else repeats.setdefault((api, mode, trial), {}))
+        if (work, i) in data:
+            raise ValueError("duplicate timing sample")
+        data[work, i] = values
+    for (api, mode, trial), data in repeats.items():
+        if ((trial > 2 and (api, mode, trial - 1) not in repeats)
+                or len(data) != len(SAMPLES)
+                or any(systems[api].get(mode, {}).get(k, (None,))[0] != v[0] for k, v in data.items())):
+            raise ValueError("incomplete or inconsistent repeated trial")
+    if any(set(o.values()) != set(MODES) for o in order.values()):
+        raise ValueError("expected all four modes on both images")
+    for api, groups in systems.items():
+        errors = []
+        summarize(api, groups, errors)
+        if errors:
+            raise ValueError(f"{api} " + ", ".join(errors))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("folder", type=Path)
-    parser.add_argument("digest")
-    parser.add_argument("output", type=Path)
+    parser.add_argument("folder", type=Path, help="raw artifact directory or published TSV with --replay")
+    parser.add_argument("digest", nargs="?")
+    parser.add_argument("output", type=Path, nargs="?")
+    parser.add_argument("--replay", action="store_true", help="check the published arithmetic only")
     args = parser.parse_args()
-    if not re.fullmatch(r"[a-f0-9]{64}", args.digest):
+    if args.replay:
+        if args.digest is not None or args.output is not None:
+            parser.error("--replay accepts only one timing table")
+        print("api workload", *MODES, "(wall time in ms, table only)")
+        try:
+            with args.folder.open(encoding="utf8", newline="") as f:
+                replay(f)
+        except (ValueError, OSError, csv.Error) as e:
+            parser.error(str(e))
+        return
+    if not args.output or not re.fullmatch(r"[a-f0-9]{64}", args.digest or ""):
         parser.error("expected the SHA-256 of libaotc.so")
     seen = set()
     failures = []
