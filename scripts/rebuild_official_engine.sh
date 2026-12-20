@@ -419,7 +419,12 @@ ok(){ echo "  [OK] $1"; PASS=$((PASS+1)); }
 bad(){ echo "  [FAIL] $1"; FAILV=$((FAILV+1)); }
 readelf -h "$SO" | grep -q 'Advanced Micro Devices X86-64' && ok "x86-64 架构" || bad "架构不是 x86-64"
 NEEDED=$(readelf -d "$SO" | grep NEEDED | grep -oE '\[[^]]+\]' | tr -d '[]' | tr '\n' ' ')
-for lib in libc.so libm.so libdl.so libz.so; do echo "$NEEDED" | grep -q "$lib" && ok "依赖 $lib" || bad "缺依赖 $lib"; done
+if grep -Fq 'libz.so' <<<"$NEEDED"; then
+  bad "意外依赖系统 libz.so"
+else
+  ok "zlib 私有静态链接"
+fi
+for lib in libc.so libm.so libdl.so; do echo "$NEEDED" | grep -q "$lib" && ok "依赖 $lib" || bad "缺依赖 $lib"; done
 COREU=$(nm -D --undefined-only "$SO" 2>/dev/null | grep -cE ' (snx_|hle_|arm32_|plat_|gles|snxa|libdeflate_)' || true)
 [ "${COREU:-0}" -eq 0 ] && ok "引擎内部符号 0 undefined（含 libdeflate）" || bad "$COREU 个引擎符号未解析"
 # 关键回归检查：libdeflate 的 3 个符号必须在 so 内已定义、且不在 UND 列表
