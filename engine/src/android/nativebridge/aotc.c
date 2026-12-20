@@ -88,30 +88,25 @@ static void mkdir_p(const char* path) {
     size_t n = snprintf(buf, sizeof buf, "%s", path);
     if (n == 0 || n >= sizeof buf) return;
     for (char* p = buf + 1; *p; ++p) {
-        if (*p == '/') { char c = *p; *p = '\0'; mkdir(buf, 0777); *p = c; }
+        if (*p == '/') { char c = *p; *p = '\0'; mkdir(buf, 0700); *p = c; }
     }
-    mkdir(buf, 0777);
+    mkdir(buf, 0700);
 }
 
-/* Explicit override, ART's private code cache, then the legacy fallback for
- * callers with no private directory. Android apps cannot write /data/local/tmp. */
-static void pick_cache_dir(void) {
-    const char* env = getenv("AOTC_CACHE");
-    if (env && env[0] == '/') {
-        snprintf(g_cache_dir, sizeof g_cache_dir, "%s", env);
-        mkdir_p(g_cache_dir);
-        return;
+/* Do not put compiled code in a shared writable directory. */
+static bool pick_cache_dir(void) {
+    const char* candidates[] = {getenv("AOTC_CACHE"), g_libdir, getenv("TMPDIR")};
+    for (unsigned i = 0; i < sizeof candidates / sizeof candidates[0]; ++i) {
+        const char* path = candidates[i];
+        if (!path || path[0] != '/' || strlen(path) >= sizeof g_cache_dir) continue;
+        mkdir_p(path);
+        struct stat st;
+        if (lstat(path, &st) || !S_ISDIR(st.st_mode) || st.st_uid != geteuid() ||
+            (st.st_mode & S_IWOTH) || access(path, W_OK | X_OK)) continue;
+        strcpy(g_cache_dir, path);
+        return true;
     }
-    if (g_libdir && g_libdir[0] == '/' && strlen(g_libdir) < sizeof g_cache_dir) {
-        snprintf(g_cache_dir, sizeof g_cache_dir, "%s", g_libdir);
-        mkdir_p(g_cache_dir);
-        return;
-    }
-    snprintf(g_cache_dir, sizeof g_cache_dir, "/data/local/tmp/aotc-cache");
-    mkdir_p(g_cache_dir);
-    chmod(g_cache_dir, 0777);
-    if (access(g_cache_dir, W_OK) != 0)
-        snprintf(g_cache_dir, sizeof g_cache_dir, "/data/local/tmp");
+    return false;
 }
 
 /* The system bridge may be loaded in a namespace where RTLD_DEFAULT cannot
@@ -169,17 +164,11 @@ static bool nb_initialize(const struct NativeBridgeRuntimeCallbacks* cbs,
         return true;
     }
     g_libdir = private_dir && *private_dir ? private_dir : NULL;
-    pick_cache_dir();
-    /* The official recompiler (API 24, no SNX_MEMFD) falls back to TMPDIR for
-     * JIT module files; Android has no /tmp.  Point it at this process's app
-     * private_dir (code_cache), the only place writable under an app's SELinux
-     * label.  Set it on EVERY initialize: the bridge is initialized once per
-     * app process, so a forked app must not inherit zygote's TMPDIR. */
-    {
-        const char* tmp = g_libdir ? g_libdir : g_cache_dir;
-        mkdir_p(tmp);
-        setenv("TMPDIR", tmp, 1);
-        idiag("INIT", "TMPDIR=%s", getenv("TMPDIR"));
+    if (!pick_cache_dir() || setenv("TMPDIR", g_cache_dir, 1)) {
+        seterr("no writable, process-owned code cache");
+        g_libdir = NULL;
+        pthread_mutex_unlock(&g_start_lock);
+        return false;
     }
     start_engine();
     g_libdir = NULL; /* ART owns private_dir only during initialize. */

@@ -419,6 +419,7 @@ static void jni_find_class(CPU* c, void* data) {
     JNIEnv* env = host_env(X(0));
     const char* name = STR(1);
     jclass found = (*env)->FindClass(env, name);
+#ifndef __ANDROID__
     if (!found && (*env)->ExceptionCheck(env) && !t_app_calls) {
         (*env)->ExceptionClear(env);
         char* dotted = snx_format("%s", name);
@@ -452,6 +453,7 @@ static void jni_find_class(CPU* c, void* data) {
             (*env)->Throw(env, pending);
         }
     }
+#endif
     X(0) = (uint64_t)(uintptr_t)found;
 }
 

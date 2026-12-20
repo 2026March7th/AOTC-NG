@@ -27,9 +27,26 @@ C
 "${cc[@]}" -Wl,-soname,libanswer.so -x c - -L"$arm" -lsibling -o "$arm/libanswer.so" <<'C'
 #include <jni.h>
 extern int twice(int);
+static jint plus_one(JNIEnv* env, jclass cls, jint n) { return n + 1; }
+static jlong plus_two(JNIEnv* env, jclass cls, jlong n) { return n + 2; }
+static jdouble mixed(JNIEnv* env, jclass cls, double a, double b, double c, double d, double e,
+    double f, double g, double h, int i, int j, int k, int l, int m, double n,
+    int o, int p, int q, int r, int s, int t, int u, int v, int w, int x, double y) {
+    const double args[] = {a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y};
+    double sum = 0;
+    for (unsigned z = 0; z < 25; ++z) sum += (z + 1) * args[z];
+    return sum;
+}
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
     JNIEnv* env = NULL;
     if ((*vm)->GetEnv(vm, (void**)&env, JNI_VERSION_1_6) != JNI_OK || !env) return JNI_ERR;
+    JNINativeMethod methods[] = {
+        {"overloaded", "(I)I", (void*)plus_one},
+        {"overloaded", "(J)J", (void*)plus_two},
+        {"mixed", "(DDDDDDDDIIIIIDIIIIIIIIIID)D", (void*)mixed}
+    };
+    jclass cls = (*env)->FindClass(env, "org/aotc/probe/Probe");
+    if (!cls || (*env)->RegisterNatives(env, cls, methods, 3) != JNI_OK) return JNI_ERR;
     return (*env)->GetVersion(env);
 }
 JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_answer(JNIEnv* env, jclass cls, jint n) { return twice(n); }

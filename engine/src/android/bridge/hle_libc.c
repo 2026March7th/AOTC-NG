@@ -45,6 +45,9 @@
 #include <wchar.h>
 #include <wctype.h>
 #include <stdatomic.h>
+#ifdef __ANDROID__
+#include <sys/system_properties.h>
+#endif
 #include <dlfcn.h> /* AOTC-NG: dlsym __android_log_write for on-device fatal diagnostics */
 
 /* ---- the generic adapters ---- */
@@ -1039,6 +1042,12 @@ void hle_locale_leave(void) {
 static const struct {
     const char *name, *value;
 } properties[] = {
+#ifdef __ANDROID__
+    /* Only the translated ABI is virtual. Read device values from Bionic. */
+    {"ro.product.cpu.abi", "arm64-v8a"}, {"ro.product.cpu.abilist", "arm64-v8a"},
+    {"ro.product.cpu.abilist64", "arm64-v8a"}, {"ro.product.cpu.abilist32", ""},
+    {"ro.arch", "arm64"},
+#else
     {"ro.build.version.sdk", "37"},          {"ro.build.version.release", "17"},
     {"ro.product.cpu.abi", "arm64-v8a"},     {"ro.product.manufacturer", "ScarletNX"},
     {"ro.product.cpu.abilist", "arm64-v8a,armeabi-v7a,armeabi"},
@@ -1049,6 +1058,7 @@ static const struct {
     {"ro.debuggable", "0"},                  {"ro.secure", "1"},
     {"ro.build.tags", "release-keys"},       {"ro.board.platform", "scarletnx"},
     {"ro.kernel.qemu", ""},                  {"ro.boot.qemu", ""},
+#endif
 };
 /* __system_property_get(name, value): the value's length, "" (0) for one the device doesn't have */
 static void system_property_get(CPU* c, void* data) {
@@ -1058,9 +1068,14 @@ static void system_property_get(CPU* c, void* data) {
     for (size_t i = 0; i < sizeof properties / sizeof *properties; ++i)
         if (!strcmp(properties[i].name, STR(0))) {
             snprintf(out, 92, "%s", properties[i].value); /* PROP_VALUE_MAX */
-            break;
+            X(0) = strlen(out);
+            return;
         }
-    X(0) = strlen(out);
+#ifdef __ANDROID__
+    X(0) = __system_property_get(STR(0), out);
+#else
+    X(0) = 0;
+#endif
 }
 
 /* LP64 ldiv_t and lldiv_t are two words, returned in x0 and x1. */
@@ -1075,7 +1090,13 @@ static void g_lldiv(CPU* c, void* data) {
 /* ---- the device ---- */
 static void get_device_api_level(CPU* c, void* data) {
     (void)data;
+#ifdef __ANDROID__
+    char sdk[PROP_VALUE_MAX] = {0};
+    __system_property_get("ro.build.version.sdk", sdk);
+    X(0) = (uint64_t)atoi(sdk);
+#else
     X(0) = 37;
+#endif
 }
 
 /* ---- liblog ---- */
