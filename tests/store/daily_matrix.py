@@ -1,0 +1,81 @@
+"""Summarize both systems against the pinned APKs, including absent results."""
+import argparse
+from collections import Counter
+import csv
+from pathlib import Path
+import re
+import sys
+
+from fetch_qq import manifest
+from report import read_results
+
+APIS = ("36", "37")
+COLUMNS = ("api", "package", "version", "status", "opened", "background", "resumed", "same_process",
+           "crash", "anr", "recovered", "tapped", "feature_changed", "playback", "arm64_executed",
+           "prepared", "prepare_ms", "aot_dispatches", "jit_dispatches", "jit_fills", "object_hits",
+           "static_build_ms", "static_load_ms", "compile_wait_ms", "cold_ms", "display_ms", "fault_blocks",
+           "fault_instructions", "bridge_errors", "shard", "bridge_sha256")
+
+
+def recovered(row):
+    return (row["status"] in {"feature-observed", "tap-only", "no-control"}
+            and all(row.get(k) is True for k in ("opened", "background", "resumed", "same_process"))
+            and all(row.get(k) is False for k in ("crash", "anr")))
+
+
+def matrix(folder, records, apps, digest, baseline=False):
+    expected = {(api, app["package"]): app for app in apps
+                for api in ((app["baseline_api"],) if baseline else APIS)}
+    if not re.fullmatch(r"[a-f0-9]{64}", digest):
+        raise ValueError("expected the tested libaotc.so SHA-256")
+    seen = set()
+    for (mode, pkg, api), row in records.items():
+        if mode != "aotc":
+            continue
+        key = api, pkg
+        if key not in expected or row["version"] != expected[key]["version"]:
+            raise ValueError(f"unrecognized APK or assignment: {key}")
+        directory = folder / row["shard"]
+        if (directory / "mount.txt").read_text().strip() != "Bridge mounted in emulator: " + digest:
+            raise ValueError(f"wrong bridge: {key}")
+        if row["status"] != "unavailable":
+            fetch = (directory / "fetch.log").read_text().splitlines()
+            if f"{pkg} {expected[key]['abis']} {expected[key]['sha256']}" not in fetch:
+                raise ValueError(f"unverified APK: {key}")
+        seen.add(key)
+        prepared = row.get("prepare", {})
+        result = dict(row, recovered=recovered(row), prepared=prepared.get("status", "-"),
+                      prepare_ms=prepared.get("ms", "-"), bridge_sha256=digest)
+        counts = [row.get(k) for k in ("aot_dispatches", "jit_dispatches")]
+        if all(isinstance(n, int) for n in counts):
+            result["arm64_executed"] = row.get("abi") == "arm64-v8a" and sum(counts) > 0
+        yield result
+    for api, pkg in expected.keys() - seen:
+        yield dict(api=api, package=pkg, version=expected[api, pkg]["version"], status="missing")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder", type=Path)
+    parser.add_argument("digest", help="expected libaotc.so SHA-256")
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--baseline", action="store_true", help="use the original single-OS assignment")
+    args = parser.parse_args()
+    rows = sorted(matrix(args.folder, read_results(args.folder), manifest(True), args.digest, args.baseline),
+                  key=lambda r: (r["api"], r["package"]))
+    with args.output.open("w", encoding="utf8", newline="") as out:
+        writer = csv.DictWriter(out, COLUMNS, delimiter="\t", lineterminator="\n",
+                                extrasaction="ignore", restval="-")
+        writer.writeheader()
+        writer.writerows(rows)
+    for api in APIS:
+        group = [r for r in rows if r["api"] == api]
+        print(api, len(group), dict(Counter(r["status"] for r in group)))
+        print({k: sum(r.get(k) is True for r in group)
+               for k in ("opened", "recovered", "feature_changed", "playback", "arm64_executed", "crash", "anr")})
+    if any(r["status"] in {"missing", "unavailable", "driver-error", "missing-log"} for r in rows):
+        sys.exit("incomplete matrix, keep missing rows in the denominator")
+
+
+if __name__ == "__main__":
+    main()
