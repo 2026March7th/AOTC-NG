@@ -44,6 +44,7 @@ jobs:
           nm -D --defined-only libaotc.so > exports.txt
           grep -E ' NativeBridgeItf$' exports.txt
           grep -E ' aotc_translation_stats$' exports.txt
+          grep -E ' aotc_fallback_count$' exports.txt
       - uses: actions/upload-artifact@v4
         with:
           name: aotc-x86_64

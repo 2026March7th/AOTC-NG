@@ -5,6 +5,8 @@
 #include "android/bridge/activity.h"
 #ifdef __ANDROID__
 #include "android/bridge/graphics.h"
+#include "android/bridge/hle_impl.h"
+#include <dlfcn.h>
 #endif
 #include "android/bridge/gles2.h"
 #include "android/bridge/hle_vulkan.h"
@@ -98,7 +100,7 @@ static void index_tables(void) {
 /* the functions that can wait as long as another thread or the system makes them: a guest signal runs its handler
    during the wait, as Linux interrupts it (a garbage collector stops each thread with one) */
 static const char* const blocking[] = {
-    "pthread_cond_wait", "pthread_cond_timedwait", "pthread_cond_clockwait", "pthread_cond_timedwait_monotonic_np",
+    "__cxa_guard_acquire", "pthread_cond_wait", "pthread_cond_timedwait", "pthread_cond_clockwait", "pthread_cond_timedwait_monotonic_np",
     "pthread_mutex_lock", "pthread_mutex_timedlock", "pthread_mutex_lock_timeout_np", "pthread_rwlock_rdlock",
     "pthread_rwlock_wrlock", "pthread_rwlock_timedrdlock", "pthread_rwlock_timedwrlock", "pthread_join",
     "pthread_barrier_wait", "sem_wait", "sem_timedwait", "sem_clockwait", "nanosleep", "clock_nanosleep", "usleep",
@@ -122,8 +124,40 @@ const HleSymbol* hle_find(const char* name) {
     return found ? *found : NULL;
 }
 
+#ifdef __ANDROID__
+/* The NDK's system libstdc++ exposes the same LP64 allocation and
+   static-initializer ABI on both sides. Never return a host code pointer
+   to the guest, and keep application-provided C++ runtimes in ELF scope. */
+static pthread_once_t cpp_once = PTHREAD_ONCE_INIT;
+static void* cpp_library;
+static void open_cpp(void) {
+    cpp_library = dlopen("libstdc++.so", RTLD_NOW | RTLD_LOCAL);
+}
+static uint64_t system_cpp(const char* name) {
+    static const char* const api[] = {
+        "_Znwm", "_Znam", "_ZdlPv", "_ZdaPv",
+        "_ZnwmRKSt9nothrow_t", "_ZnamRKSt9nothrow_t", "_ZdlPvRKSt9nothrow_t", "_ZdaPvRKSt9nothrow_t",
+        "__cxa_guard_acquire", "__cxa_guard_release", "__cxa_guard_abort", "__cxa_pure_virtual"
+    };
+    for (size_t i = 0; i < sizeof api / sizeof *api; ++i) {
+        if (strcmp(api[i], name)) continue;
+        pthread_once(&cpp_once, open_cpp);
+        void* fn = cpp_library ? dlsym(cpp_library, name) : NULL;
+        if (!fn) return 0;
+        uint64_t address = bridge_export(name, hle_pass, fn);
+        if (blocks(name)) bridge_export_blocks(address);
+        return address;
+    }
+    return 0;
+}
+#endif
+
 uint64_t hle_symbol(const char* name) {
 #ifdef __ANDROID__
+    if (name[0] == '_' && (name[1] == 'Z' || !strncmp(name, "__cxa_", 6))) {
+        uint64_t cpp = system_cpp(name);
+        if (cpp) return cpp;
+    }
     /* eglGetProcAddress itself stays on the guest-side resolver. */
     if ((!strncmp(name, "egl", 3) && strcmp(name, "eglGetProcAddress")) ||
         (!strncmp(name, "gl", 2) && name[2] >= 'A' && name[2] <= 'Z'))

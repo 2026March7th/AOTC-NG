@@ -16,13 +16,24 @@ FIELDS = ("mode", "package", "version", "status", "abi", "loaded", "mapped", "co
 STABLE = {"observed", "unchanged"}
 
 
+def first_trial(log):
+    """Keep the initial 12 samples. A recreated Activity can append a partial repeat."""
+    rows = [tuple(map(int, m.groups())) for m in re.finditer(
+        r"^(\d+) (-?\d+) (\d+)\s*$", log, re.MULTILINE)]
+    if len(rows) < 12:
+        return []
+    for n, (sample, checksum, ns) in enumerate(rows):
+        if sample != n % 12 or ns <= 0 or checksum != rows[sample][1]:
+            return []
+    return rows[:12]
+
+
 def timings(shard):
     trials = {}
     for log in shard.glob("timing-*.txt"):
-        rows = [tuple(map(int, m.groups())) for m in re.finditer(
-            r"^(\d+) (-?\d+) (\d+)\s*$", log.read_text(), re.MULTILINE)]
-        if [r[0] for r in rows] != list(range(12)) or not all(r[2] > 0 for r in rows):
-            print(log, "incomplete")
+        rows = first_trial(log.read_text())
+        if not rows:
+            print(log, "incomplete or inconsistent")
             continue
         trials[log.stem[7:]] = rows
     if "native" in trials:

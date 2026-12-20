@@ -267,8 +267,30 @@ static int check_scope(void) {
     return promoted && promoted() == 19 && local_value() == 42;
 }
 
+static int check_system_cpp(void) {
+    void* cpp = dlopen("libstdc++.so", RTLD_NOW);
+    if (!cpp) return 0;
+    void* (*allocate)(size_t) = dlsym(cpp, "_Znam");
+    void (*destroy)(void*) = dlsym(cpp, "_ZdaPv");
+    int (*acquire)(uint64_t*) = dlsym(cpp, "__cxa_guard_acquire");
+    void (*release)(uint64_t*) = dlsym(cpp, "__cxa_guard_release");
+    void (*cancel)(uint64_t*) = dlsym(cpp, "__cxa_guard_abort");
+    if (!allocate || !destroy || !acquire || !release || !cancel) return 0;
+    uint64_t guard = 0;
+    if (!acquire(&guard)) return 0;
+    cancel(&guard);
+    if (!acquire(&guard)) return 0;
+    unsigned char* p = allocate(64);
+    if (!p) return 0;
+    memset(p, 42, 64);
+    int value = p[63];
+    destroy(p);
+    release(&guard);
+    return value == 42 && (guard & 1) && !acquire(&guard);
+}
+
 static int check_io(ANativeActivity* activity) {
-    if (!check_scope()) return 0;
+    if (!check_scope() || !check_system_cpp()) return 0;
     if (!check_fetch_fault()) return 0;
     if (table_switch(0) != 40 || table_switch(1) != 43 || table_switch(96) != 42 || table_switch(97) != 0) return 0;
     if (signed_switch(0) != 40 || signed_switch(1) != 43 || signed_switch(96) != 42 || signed_switch(97) != 0) return 0;

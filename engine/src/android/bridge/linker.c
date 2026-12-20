@@ -520,7 +520,7 @@ static bool prepare_entries(Relocating* r, const Elf64_Phdr* ph, uint64_t init,
         size_t n = 0;
         for (size_t j = 0; j < r->count; ++j)
             if (r->targets[j] - at < length) roots[n++] = r->targets[j];
-        bridge_add_code(at, length);
+        bridge_add_code(at, length, !(ph[i].p_flags & PF_W));
         /* lld commonly puts switch tables in an earlier read-only LOAD.
            Include that prefix as data, never as executable text. Exclude
            writable segments and any preceding executable mapping. */

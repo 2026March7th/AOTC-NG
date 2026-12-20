@@ -4,7 +4,26 @@
 
 **Experimental branch. Keep the system bridge on daily devices.** These results cover ARM64 libraries in x86-64 emulators. Load-time compilation, missing dispatch targets, native crashes and ANRs still limit use. The tests do not cover every Android release, physical devices, prolonged background use or every app feature.
 
-## Current prebuilt versus the previous bridge
+## Linker and static dispatch regression tests
+
+The `libaotc.so` SHA-256 for [build 85a1185](https://github.com/2026March7th/AOTC-NG/actions/runs/50624918881) is `7220d05b0d1acb4e08271d13cbd89f359e4996ca86ab24c5130a383f206446a9`. Probes passed on Android 11, 16 QPR2 and 17. Both load-only and default runs recorded four hits, no backend calls and no dispatch misses. Static discovery now covers signed `LDRSW` table offsets and uses cache key version 6.
+
+The linker maps the dependency graph, relocates and prepares static modules, then runs constructors in dependency order. Following [Android symbol lookup rules](https://android.googlesource.com/platform/bionic/%2Bshow/android-n-mr2-preview-1/android-changes-for-ndk-developers.md), unrelated local libraries no longer supply relocation targets. Loading `libmmkv.so` first previously removed nine static roots from `libmsaoaidsec.so` in all three apps. Root counts now stay at 509 for iReader and WPS and 436 for Bilibili.
+
+- The [nine constructor tests](measurements/static-constructors.tsv) load original ARM64 libraries from the same three YingYongBao packages in matched orders on an offline Android 16 QPR2 emulator. Clean exits rose from 5/9 to 9/9. [Calling JNI_OnLoad separately](https://github.com/2026March7th/AOTC-NG/actions/runs/50626970145) still caused a read fault at `0xc` in all three libraries. This ART process lacks the full app's Java classes.
+- [120 store retests](measurements/static-linker.tsv) ran in [ten online containers](https://github.com/2026March7th/AOTC-NG/actions/runs/50625842465). ARM64 was confirmed for 117 apps. Three matching APKs were unavailable. 95 logged a successful load, 67 reached the foreground and 51 received taps. Of the 19 same-process resumes, seven included taps and two showed feature changes. 82 apps recorded crashes and nine had ANRs, with two in both groups. 26 logged `NO_CODE`, including Fanqie Changting at `libEncryptor.so+0x1acc`. Bilibili had an ANR. Playback was unverified.
+- In a [separate KOReader test](https://github.com/2026March7th/AOTC-NG/actions/runs/50625679422), AOTC on Android 11 opened a 240-line text file, advanced, returned and opened the menu. Screenshots showed 1/15, 2/15, 1/15 and the menu. The stock control produced only a startup screenshot.
+
+[Image smoothing timings](measurements/static-timings.tsv) are medians in milliseconds after matching all 12 checksums and dropping the first two samples. The Android 17 native run appended seven repeated samples. Only the first complete series was used.
+
+| Intel host | Native x86-64 | AOTC | NDK Translation | Houdini |
+| --- | ---: | ---: | ---: | ---: |
+| [16 QPR2](https://github.com/2026March7th/AOTC-NG/actions/runs/50627044823) | 5.272 | 20.283 | 17.225 | 7.967 |
+| [17](https://github.com/2026March7th/AOTC-NG/actions/runs/50626498923) | 4.972 | 8.377 | 10.067 | 5.391 |
+
+Houdini failed to initialize on the AMD hosts. Another Android 16 run lost ADB during emulator restart. The raw table retains the other validated samples. Host variability limits comparison to the same workload and run.
+
+## Earlier cache optimization
 
 The `libaotc.so` SHA-256 for [build 87edec8](https://github.com/2026March7th/AOTC-NG/actions/runs/50621491098) is `88282fc29cb4a5a7cfbc48b642b36c92d556e6f5f43bb7a08bff7b899681d559`. Probes on Android 11, 16 QPR2 and 17 passed event waits, temporary signal mask restoration, property reads and cache checks. After truncating one of four objects, preparation rebuilt only that object, hit the other three and hit all four on the next invocation. Preparation executed no guest code.
 

@@ -13,6 +13,15 @@ import report
 
 
 class DriverTest(unittest.TestCase):
+    def test_timing_relaunch_keeps_first_run(self):
+        trial = "".join(f"{i} {100 + i} 90\n" for i in range(12))
+        repeat = "0 100 1\n1 101 2\n"
+        self.assertEqual(report.first_trial(trial + repeat), report.first_trial(trial))
+        self.assertEqual(report.first_trial(trial + repeat)[0], (0, 100, 90))
+        for invalid in (repeat, repeat + trial, trial + "0 101 1\n", trial + "12 100 1\n",
+                        trial.replace("11 111 90", "11 111 0")):
+            self.assertFalse(report.first_trial(invalid))
+
     def test_module_counts(self):
         lines = ["01-02 12:34:00.000 " + pid + " 123 I aotc-diag: [AOT] ready=3 roots=3 entries=5 "
                  "builds=" + builds + " hits=1 ms=0.5" for pid, builds in [("1", "0"), ("1", "1"), ("2", "0")]]

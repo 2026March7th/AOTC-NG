@@ -100,6 +100,18 @@ extern int twice(int);
 extern int scope_value(void);
 extern int from_parent(void);
 int root_value(void) { return 23; }
+/* An opaque runtime index enters the second instruction of a linear
+ * block. The first instruction is the only statically referenced label. */
+__asm__(".text\n.p2align 2\n"
+        ".global Java_org_aotc_probe_Probe_intermediate\n"
+        ".type Java_org_aotc_probe_Probe_intermediate, %function\n"
+        "Java_org_aotc_probe_Probe_intermediate:\n"
+        "adr x9, 1f\n"
+        "add x9, x9, w0, uxtw #2\n"
+        "br x9\n"
+        "1: mov w0, #0\n"
+        "add w0, w0, #41\n"
+        "ret\n");
 extern void luaL_openlibs(int*);
 static jint plus_one(JNIEnv* env, jclass cls, jint n) { return n + 1; }
 static jlong plus_two(JNIEnv* env, jclass cls, jlong n) { return n + 2; }
@@ -180,7 +192,7 @@ timeout 60 adb install --no-incremental probe.apk
 timeout 10 adb shell pm path org.aotc.probe | grep -F base.apk
 trap 'timeout 15 adb uninstall org.aotc.probe >/dev/null || true; rm -rf "$tmp"' EXIT
 phase=0
-for pass in missing prepare load-only default; do
+for pass in missing prepare load-only default static; do
     echo "Testing $pass code cache"
     adb shell am force-stop org.aotc.probe
     # Android 8 toybox prints a literal N for fractional seconds. Identify

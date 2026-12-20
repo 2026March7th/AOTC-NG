@@ -27,9 +27,11 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     CHECK(!nb->isCompatibleWith(9) && !nb->isCompatibleWith(0));
     setenv("AOTC_CACHE", dir, 1);
     void (*stats)(uint64_t*, uint64_t*, uint64_t*, uint64_t*) = dlsym(bridge, "aotc_translation_stats");
-    CHECK(stats);
+    uint64_t (*fills)(void) = dlsym(bridge, "aotc_fallback_count");
+    CHECK(stats && fills && !fills());
     uint64_t builds, hits, misses, runs;
     if (phase == 3) unsetenv("AOTC_MODE");
+    else if (phase == 4) setenv("AOTC_MODE", "static", 1);
     else setenv("AOTC_MODE", phase == 1 ? "prepare" : "load-only", 1);
     bool started = nb->initialize(NULL, dir, "x86_64");
     if (phase == 0) {
@@ -109,7 +111,18 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     stats(&builds, &hits, &misses, &runs);
     __android_log_print(ANDROID_LOG_INFO, "AotcProbe", "phase=%d builds=%" PRIu64 " hits=%" PRIu64
                         " misses=%" PRIu64 " guest=%" PRIu64, phase, builds, hits, misses, runs);
-    CHECK(!builds && hits >= 4 && !misses && runs);
+    CHECK(!builds && hits >= 4 && !misses && runs && !fills());
+    if (phase == 3) {
+        typedef jint (*Intermediate)(int);
+        Intermediate jump = (Intermediate)nb->getTrampolineWithJNICallType(
+            lib, "Java_org_aotc_probe_Probe_intermediate", "II", 2, AOTC_JNI_CRITICAL);
+        CHECK(jump && jump(0) == 41 && !fills());
+        CHECK(jump(1) == 42 && fills() == 1);
+        CHECK(jump(1) == 42 && jump(0) == 41 && fills() == 1);
+        stats(&builds, &hits, &misses, &runs);
+        CHECK(builds == 1 && !misses);
+        __android_log_print(ANDROID_LOG_INFO, "AotcProbe", "hybrid fills=1 reused=1");
+    }
     result = answer(env, cls, 18);
 done:
     (*env)->ReleaseStringUTFChars(env, apk, path);

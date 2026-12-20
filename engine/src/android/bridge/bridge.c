@@ -62,6 +62,7 @@ typedef struct Module {
     const _Atomic GuestFn* functions;
     size_t count;
     struct snx_recompiled* code; /* owns the descriptor for the life of the process */
+    struct Module* previous; /* previous unit for the same executable segment */
     struct Module* next;
 } Module;
 
@@ -69,6 +70,7 @@ typedef struct {
     uint64_t address;
     size_t size;
     Module* module;
+    bool immutable_text;
 } CodeRange;
 
 static struct {
@@ -77,7 +79,8 @@ static struct {
     uint64_t next;         /* the first free address for a library */
     _Atomic GuestFn* table;
     struct snx_recompiler* recompiler;
-    bool prepare, load_only;
+    bool prepare, load_only, hybrid, trace_imports;
+    _Atomic uint64_t fallbacks;
     _Atomic uint64_t misses;
     _Atomic uint64_t guest_runs;
     _Atomic(Module*) modules;
@@ -127,6 +130,12 @@ void aotc_counts(const struct snx_recompiler*, uint64_t*, uint64_t*);
 struct snx_recompiled* aotc_static(struct snx_recompiler*, const struct snx_code_range*,
                                   size_t, const uint64_t*, size_t, int, int);
 size_t aotc_entries(const struct snx_recompiled*, const uint64_t**, const _Atomic GuestFn**);
+struct snx_recompiled* aotc_recover(struct snx_recompiler*, const struct snx_code_range*, uint64_t);
+
+__attribute__((visibility("default")))
+uint64_t aotc_fallback_count(void) {
+    return atomic_load_explicit(&b.fallbacks, memory_order_relaxed);
+}
 
 bool bridge_preparing(void) { return b.prepare; }
 
@@ -172,6 +181,7 @@ static void install_module(CodeRange* r, struct snx_recompiled* m) {
     module->hi = hi;
     module->code = m;
     module->count = aotc_entries(m, &module->addresses, &module->functions);
+    module->previous = r->module;
     r->module = module;
     module->next = atomic_load_explicit(&b.modules, memory_order_relaxed);
     atomic_store_explicit(&b.modules, module, memory_order_release);
@@ -219,14 +229,52 @@ done:
     return ok;
 }
 
+/* Called only after the static lookup misses. Never translate an arbitrary
+   pointer, an anonymous mapping, or a segment whose static build failed.
+   The compiler is shared. Recheck the slot after a competing thread wins. */
+static GuestFn recover_entry(uint64_t pc) {
+    if (!b.hybrid || (pc & 3) || pc < b.lo || pc >= b.exports_base) return NULL;
+    pthread_mutex_lock(&b.lock);
+    CodeRange* r = range_of(pc);
+    _Atomic GuestFn* slot = &b.table[(pc - b.lo) >> 2];
+    GuestFn entry = atomic_load_explicit(slot, memory_order_acquire);
+    if (!entry && r && r->immutable_text && r->module && r->size - (pc - r->address) >= 4) {
+        /* A single indirect landing site, bounded even if a very large
+           function has no return. Cross-window exits use normal dispatch. */
+        const size_t window = 64 * 1024;
+        uint64_t start = pc - (pc - r->address) % window;
+        size_t length = r->size - (start - r->address);
+        struct snx_code_range range = {start, (const void*)(uintptr_t)start, length < window ? length : window};
+        double began = snx_seconds();
+        struct snx_recompiled* unit = aotc_recover(b.recompiler, &range, pc);
+        if (unit) {
+            install_module(r, unit);
+            entry = atomic_load_explicit(slot, memory_order_acquire);
+        }
+        if (entry) {
+            uint64_t n = atomic_fetch_add_explicit(&b.fallbacks, 1, memory_order_relaxed) + 1;
+            if (n <= 8 || !(n & (n - 1)))
+                aotc_logf(4, "aotc-diag", "JIT", "fills=%llu offset=0x%llx entries=%zu ms=%.2f",
+                          (unsigned long long)n, (unsigned long long)(pc - r->address), r->module->count,
+                          (snx_seconds() - began) * 1000);
+        } else {
+            bdiag("RECOVERY_FAILED pc=0x%llx %s", (unsigned long long)pc,
+                  unit ? "missing entry" : snx_recompiler_error(b.recompiler));
+        }
+    }
+    pthread_mutex_unlock(&b.lock);
+    return entry;
+}
+
 /* a guest address with no function in the table */
 static void miss(CPU* c, u64 pc) {
-    if (compiled(pc)) {
-        GuestFn entry = atomic_load_explicit(&b.table[(pc - b.lo) >> 2], memory_order_acquire);
-        if (entry) {
-            entry(c, pc);
-            return;
-        }
+    GuestFn entry = NULL;
+    if (!(pc & 3) && pc >= b.lo && pc < b.hi)
+        entry = atomic_load_explicit(&b.table[(pc - b.lo) >> 2], memory_order_acquire);
+    if (!entry) entry = recover_entry(pc);
+    if (entry) {
+        entry(c, pc);
+        return;
     }
 #ifdef __ANDROID__
     /* An instruction fetch outside the guest code window faults on ARM.
@@ -293,6 +341,7 @@ static void svc(CPU* c, u32 imm) {
 
 static void call_export(CPU* c, u64 entry) {
     Export* e = &b.exports[(entry - b.exports_base) >> 2];
+    if (b.trace_imports) fprintf(stderr, "guest import: %s\n", e->name);
     signals_in_export(entry);
     hle_errno_begin();
     if (e->blocks) {
@@ -393,7 +442,10 @@ bool bridge_init(const char* cache, char* error, size_t error_size) {
     const char* mode = getenv("AOTC_MODE");
     b.prepare = mode && !strcmp(mode, "prepare");
     b.load_only = mode && !strcmp(mode, "load-only");
-    if (mode && *mode && !b.prepare && !b.load_only && strcmp(mode, "static")) {
+    b.hybrid = !mode || !*mode || !strcmp(mode, "hybrid");
+    const char* trace = getenv("AOTC_TRACE_IMPORTS");
+    b.trace_imports = trace && !strcmp(trace, "1");
+    if (!b.hybrid && !b.prepare && !b.load_only && strcmp(mode, "static")) {
         snprintf(error, error_size, "unknown AOTC_MODE");
         return false;
     }
@@ -473,10 +525,10 @@ static void append_range(CodeRange range) {
     b.ranges[b.range_count++] = range;
 }
 
-void bridge_add_code(uint64_t address, size_t size) {
+void bridge_add_code(uint64_t address, size_t size, bool immutable_text) {
     if (!size || address < b.lo || address >= b.exports_base || size > b.exports_base - address) return;
     pthread_mutex_lock(&b.lock);
-    append_range((CodeRange){.address = address, .size = size});
+    append_range((CodeRange){.address = address, .size = size, .immutable_text = immutable_text});
     pthread_mutex_unlock(&b.lock);
 }
 
@@ -488,7 +540,7 @@ void bridge_invalidate(uint64_t address, size_t size) {
     for (size_t i = b.range_count; i-- > 0;) {
         CodeRange* r = &b.ranges[i];
         if (address >= r->address + r->size || address + size <= r->address) continue;
-        if (r->module) publish(r->module, false);
+        for (Module* m = r->module; m; m = m->previous) publish(m, false);
         b.ranges[i] = b.ranges[--b.range_count];
     }
     pthread_mutex_unlock(&b.lock);
@@ -499,7 +551,7 @@ void bridge_map_code(uint64_t address, const void* code, size_t size) {
     if (plat_mem_commit((void*)(uintptr_t)address, span)) return;
     memcpy((void*)(uintptr_t)address, code, size);
     plat_mem_protect((void*)(uintptr_t)address, span, HOST_READ);
-    bridge_add_code(address, (size + 3) & ~(size_t)3);
+    bridge_add_code(address, (size + 3) & ~(size_t)3, false);
 }
 
 uint64_t bridge_stack_guard(void) {
