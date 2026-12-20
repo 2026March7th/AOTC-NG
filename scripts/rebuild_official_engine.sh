@@ -465,7 +465,7 @@ sys.exit(0 if ok else 1)
 PY_TRAMP
 
 # NativeBridgeItf 单次解析：符号表 + 重定位 + .text 区间，一次 readelf 完成两项校验
-python3 - "$SO" <<'PY_ITF' && ok "15 个回调全部有效 + 18 槽表结构 OK" || bad "NativeBridgeItf 表结构 FAIL"
+python3 - "$SO" <<'PY_ITF' && ok "NativeBridge v8 的 20 个回调均指向 .text" || bad "NativeBridgeItf 表结构 FAIL"
 import struct,subprocess,sys
 so=sys.argv[1]
 sym=subprocess.check_output(["readelf","-sW",so],text=True)
@@ -484,21 +484,22 @@ for ln in ph.splitlines():
         f=ln.split(); v=int(f[2],16); fo=int(f[1],16); fs=int(f[4],16)
         if v<=addr<v+fs: off=fo+(addr-v); break
 if off is None: sys.exit(1)
-if size != 144: sys.exit("wrong NativeBridgeItf size")
+layout=struct.Struct("<21Q")  # v8 and 20 function pointers on x86-64
+if size != layout.size: sys.exit("wrong NativeBridgeItf size")
 with open(so,"rb") as f:
     f.seek(off)
     data=f.read(size)
-ptrs=list(struct.unpack("<18Q",data[:144]))
+ptrs=list(layout.unpack(data))
 rel=subprocess.check_output(["readelf","-rW",so],text=True); add={}
 for ln in rel.splitlines():
     f=ln.split()
     if len(f)>=4 and f[2]=="R_X86_64_RELATIVE":
         try: add[int(f[0],16)]=int(f[3],16)
         except: pass
-for i in range(1,18):
+for i in range(1,len(ptrs)):
     sv=addr+i*8
     if sv in add: ptrs[i]=add[sv]
-sys.exit(0 if ptrs[0]==3 and all(lo<=ptrs[i]<hi for i in range(1,16)) else 1)
+sys.exit(0 if ptrs[0]==8 and all(lo<=entry<hi for entry in ptrs[1:]) else 1)
 PY_ITF
 
 # 核验构建树只包含来自 AOTC-NG 的预期改动。

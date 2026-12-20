@@ -170,7 +170,9 @@ def foreground(pkg):
 
 
 def launch(component, folder, tag):
-    output = sh("am start -W -n " + component, seconds=24)
+    intent = ("-a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 "
+              if os.getenv("AOTC_QQ_OFFLINE") == "1" else "")
+    output = sh("am start -W " + intent + "-n " + component, seconds=24)
     (folder / (tag + ".txt")).write_text(output)
     match = re.search(r"TotalTime:\s+(\d+)", output)
     return int(match[1]) if match and "Status: ok" in output else None

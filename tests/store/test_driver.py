@@ -25,9 +25,23 @@ class DriverTest(unittest.TestCase):
         self.assertIsNone(choose("隐私政策", "同意", pkg="other"))
         self.assertIsNone(choose("隐私政策", "同意", clickable="false"))
         self.assertIsNone(choose("隐私政策及监护人授权", "同意"))
+        self.assertEqual(choose("监护人", "不同意并进入基本功能模式")[0], "guest")
+        self.assertEqual(choose("Privacy Notice", "I Agree")[0], "privacy")
         self.assertIsNone(choose("购买", "同意"))
         self.assertIsNone(choose("登录", "同意并登录"))
         self.assertIsNone(choose("隐私政策", "确定"))
+
+    def test_deny_button(self):
+        owner = "com.android.permissioncontroller"
+        focus = f"mCurrentFocus=Window{{123 u0 {owner}/.GrantPermissionsActivity}}"
+        xml = ('<hierarchy><node package="' + owner + '" enabled="true" bounds="[0,2][60,40]" '
+               'resource-id="' + owner + ':id/permission_deny_button"/></hierarchy>')
+        from unittest.mock import Mock
+        shell = Mock(side_effect=[focus, xml, focus, ""])
+        self.assertTrue(yingyongbao.deny_optional_prompt(shell))
+        shell.assert_called_with("input tap 30 21")
+        self.assertFalse(yingyongbao.deny_optional_prompt(Mock(side_effect=[focus, xml, "changed"])))
+        self.assertFalse(yingyongbao.deny_optional_prompt(Mock(side_effect=[focus, xml.replace("deny", "allow")])))
 
     def test_control_selection(self):
         xml = """<hierarchy>
