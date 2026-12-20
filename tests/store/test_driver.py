@@ -14,6 +14,7 @@ import drive
 import prepare
 import fetch_qq
 import daily_matrix
+import reader
 import fault_cluster
 import yingyongbao
 import report
@@ -315,6 +316,18 @@ class DriverTest(unittest.TestCase):
         self.assertTrue(yingyongbao.is_playing(first + second, "org.player.other"))
         self.assertTrue(yingyongbao.is_playing(first.replace("PAUSED(2)", "3"), "org.player"))
         self.assertFalse(yingyongbao.is_playing("", "org.player"))
+
+    def test_reader_menu_clock(self):
+        frame = Image.new("L", (1080, 1740), 255)
+        menu = reader.fingerprint(frame, menu=True)
+        body = reader.fingerprint(frame)
+        frame.putpixel((851, 969), 0)
+        self.assertEqual(reader.fingerprint(frame, menu=True), menu)
+        self.assertNotEqual(reader.fingerprint(frame), body)
+        frame.putpixel((111, 940), 0)
+        self.assertNotEqual(reader.fingerprint(frame, menu=True), menu)
+        with self.assertRaises(ValueError):
+            reader.fingerprint(Image.new("L", (720, 1100)), menu=True)
 
     def test_reader_play_button(self):
         # White triangle on the pinned 720x1280 mini-player. Store the spans
