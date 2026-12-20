@@ -129,6 +129,26 @@ class DriverTest(unittest.TestCase):
             records = report.read_results(Path(root))
             self.assertEqual(set(records), {("aotc", "app", "36"), ("aotc", "app", "37")})
 
+    def test_restart_keeps_first_launch_record(self):
+        def launch(row, folder, restart=False):
+            row["abi"] = "arm64-v8a"
+            row["restart_ms" if restart else "cold_ms"] = 70 if restart else 540
+            return "no-control"
+
+        with TemporaryDirectory() as root, patch.object(drive, "adb") as adb, patch.object(drive, "sh"), \
+                patch.object(drive, "MODE", "aotc", create=True), \
+                patch.object(drive, "OUT", Path(root) / "aotc", create=True), \
+                patch.object(drive, "exercise", side_effect=launch):
+            self.assertTrue(drive.run("org.test", "1", False, 0, 1))
+            adb.assert_not_called()
+            self.assertFalse(drive.run("org.test", "1", False, 1, 1))
+            adb.assert_called_once_with("uninstall", "org.test", seconds=22)
+            cold = json.loads((drive.OUT / "results.jsonl").read_text())
+            warm = json.loads((Path(root) / "restart-1/aotc/results.jsonl").read_text())
+            self.assertEqual((cold["cold_ms"], warm["restart_ms"]), (540, 70))
+            self.assertNotIn("cold_ms", warm)
+            self.assertNotIn("restart_ms", cold)
+
     def test_evidence(self):
         with TemporaryDirectory() as root:
             path = Path(root) / "store-0" / "aotc" / "results.jsonl"

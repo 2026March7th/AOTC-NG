@@ -17,6 +17,10 @@ Select `yingyongbao` for 290 Tencent packages, including 151 new single-ABI APKs
 
 The driver can follow a category with a second feature click. It checks up to three media session snapshots after a play action. `playback` requires the target package and playing state within one session. It cannot verify rendered frames or audible output. Results are unique per mode, package and Android API. `bridge_errors` lists bridge diagnostics with ELF offsets where available.
 
+保留数据复测可为应用宝驱动设置 `AOTC_QQ_RESTARTS=1` 或 `2`。每次强停后直接重启，保留应用数据和对象缓存。首次启动记录不变。复测单独保存在 `evidence/restart-1/` 和 `evidence/restart-2/`，最后一次结束后卸载。此时 `restart_ms` 是保留数据重启的等待时间，不能代替首次启动结果。
+
+Set `AOTC_QQ_RESTARTS` to 1 or 2 to restart each installed app after a force-stop. The driver keeps data and compiled objects, stores separate records under `evidence/restart-1/` and `evidence/restart-2/`, and uninstalls after the last attempt. Only the initial run has a `cold_ms` measurement.
+
 ## Android 11 · Inputs and actions
 
 - `apps.tsv` 固定包名、商店版本、文件和 SHA-256。单文件名来自 [F-Droid](https://f-droid.org/repo/)，腾讯链接来自应用宝的[番茄畅听](https://a.app.qq.com/o/simple.jsp?pkgname=com.xs.fm)和[哔哩哔哩](https://a.app.qq.com/o/simple.jsp?pkgname=tv.danmaku.bili)页面。下载失败或摘要不符记为缺失。仓库不提供 APK。
