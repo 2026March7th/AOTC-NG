@@ -55,7 +55,7 @@ def prepare(sh, package):
         return {"status": "staging-failed"}
     start = time.monotonic()
     tmp = "/data/local/tmp"
-    output = sh(owner + f"timeout 225 {tmp}/aotc-prepare {tmp}/libaotc.so {stage} {files}", seconds=240)
+    output = sh(owner + f"env AOTC_LAYOUT=record timeout 225 {tmp}/aotc-prepare {tmp}/libaotc.so {stage} {files}", seconds=240)
     result = {"ms": round((time.monotonic() - start) * 1000)}
     counts = re.search(r"(?m)^builds=(\d+) hits=(\d+) misses=0 guest=0\Z", output.strip())
     if not counts or output.startswith("ADB failed") or not any(map(int, counts.groups())):

@@ -6,6 +6,7 @@ import re
 import subprocess
 import time
 
+from PIL import Image
 from drive import foreground, profiles, sh, shot
 
 PKG = "org.koreader.launcher"
@@ -70,6 +71,14 @@ def navigate():
 
     time.sleep(57)
     shot(OUT / "startup.png")
+    # A system-owned, first-run immersive-mode tutorial covers the document.
+    # Match the full "Viewing full screen" panel, including its Got it button.
+    with Image.open(OUT / "startup.png") as startup:
+        panel = hashlib.sha256(startup.crop((15, 50, 1050, 582)).tobytes()).hexdigest()
+    if (panel == "faa6ca30fd5cafe3832976ff0cc4fb66f82fd2a01ec0fd564ddea2d6b1b665a2"
+            and foreground(PKG) and checked("pidof " + PKG) == pid):
+        checked("input tap 925 501")
+        time.sleep(2)
     try:
         pages = {}
         for label, x, y in (("first", 535, 900), ("second", 946, 905), ("third", 946, 905),
