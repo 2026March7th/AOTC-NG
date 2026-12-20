@@ -10,6 +10,36 @@
 #include "android/bridge/profile_format.h"
 static Profile* profile;
 static _Atomic GuestFn* targets;
+static char trace_marker[640];
+static _Atomic uint64_t trace_base;
+static _Atomic unsigned trace_events;
+
+/* A second explicit opt-in selects one soname for startup tracing. Do not
+   print app strings, arguments, absolute addresses or return values. */
+static void profile_select(const CodeRange* range) {
+#ifdef __ANDROID__
+    if (!trace_marker[0] || !range->library[0] || strchr(range->library, '/') ||
+        atomic_load_explicit(&trace_base, memory_order_relaxed)) return;
+    char path[768];
+    int n = snprintf(path, sizeof path, "%s/trace-%s", trace_marker, range->library);
+    struct stat st;
+    if (n > 0 && (size_t)n < sizeof path && !lstat(path, &st) && S_ISDIR(st.st_mode))
+        atomic_store_explicit(&trace_base, range->base, memory_order_release);
+#endif
+}
+
+static void profile_event(uint64_t caller, const char* event, uint64_t value) {
+    uint64_t base = atomic_load_explicit(&trace_base, memory_order_acquire);
+    if (!base || caller < base || atomic_load_explicit(&trace_events, memory_order_relaxed) >= 512) return;
+    for (Module* m = atomic_load_explicit(&b.modules, memory_order_acquire); m; m = m->next) {
+        if (m->base != base || caller < m->lo || caller >= m->hi) continue;
+        if (atomic_fetch_add_explicit(&trace_events, 1, memory_order_relaxed) < 512)
+            aotc_logf(4, "aotc-diag", "ABI", "%s+0x%llx %s %s", m->library,
+                      (unsigned long long)(caller - base), event,
+                      !value ? "zero" : value == UINT64_MAX ? "minus-one" : "nonzero");
+        return;
+    }
+}
 
 static void profile_open(const char* cache) {
 #ifdef __ANDROID__
@@ -23,6 +53,7 @@ static void profile_open(const char* cache) {
         struct stat st;
         int n = snprintf(path, sizeof path, "%s/../.aotc-profile", cache);
         if (n < 0 || (size_t)n >= sizeof path || lstat(path, &st) || !S_ISDIR(st.st_mode)) return;
+        memcpy(trace_marker, path, (size_t)n + 1);
     } else if (strcmp(opt, "1")) return;
     int n = snprintf(path, sizeof path, "%s/aotc-profile-%d.bin", cache, getpid());
     if (n < 0 || (size_t)n >= sizeof path) return;

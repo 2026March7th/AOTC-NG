@@ -251,7 +251,7 @@ INC=(
 )
 # VK_NO_PROTOTYPES: 官方 Android bridge 用 volk 动态加载宿主 Vulkan，
 # 不静态链接 libvulkan.so（设备 GPU 驱动在运行时提供）。
-COMMON=(-std=gnu2x -O2 -fPIC -ffunction-sections -fdata-sections -w -D_GNU_SOURCE -Dfar=aotc_far_unused -DJNI_VERSION_21=JNI_VERSION_1_6
+COMMON=(-std=gnu2x -O2 -fPIC -ffunction-sections -fdata-sections -D_GNU_SOURCE -Dfar=aotc_far_unused -DJNI_VERSION_21=JNI_VERSION_1_6
         -DVK_NO_PROTOTYPES -D__ANDROID_API__=26 -ftls-model=global-dynamic "${INC[@]}" -include "$PRELUDE")
 OK=0; FAIL=0
 comp(){ local src=$1 tag=$2
@@ -329,7 +329,7 @@ else echo "FAIL emit: $(head -1 "$FULL/glslc_emit.o.err")"; FAIL=$((FAIL+1)); fi
 # The shared backend also refers to ARM/Thumb decoders. Only include
 # decoder tables and profile rules, never the ARM dynamic executor.
 for name in a32 thumb vector_decode profile; do
-  "$CC24" -std=gnu2x -O2 -fPIC -ffunction-sections -w -D_GNU_SOURCE -Dfar=aotc_far_unused -D I=I \
+  "$CC24" -std=gnu2x -O2 -fPIC -ffunction-sections -D_GNU_SOURCE -Dfar=aotc_far_unused -D I=I \
     -D__ANDROID_API__=26 -ftls-model=global-dynamic "${INC[@]}" -c "src/common/cpu/arm/$name.c" \
     -o "$FULL/decoder_$name.o" || die "ARM decoder $name"
 done
@@ -360,6 +360,8 @@ done
 "$CC24" "${COMMON[@]}" -c "$OFF/glibc_compat.c" -o "$OUT/glibc_compat.o" 2>"$OUT/glibc_compat.o.err" \
   && echo "OK glibc_compat" || { echo "FAIL glibc_compat"; cat "$OUT/glibc_compat.o.err"; FAIL=$((FAIL+1)); }
 echo "编译统计: OK=$OK FAIL=$FAIL（含 9 个图形 HLE，全部编入 libaotc.so）"
+# Keep successful compilation warnings visible as well as fatal errors.
+grep -h 'warning:' "$FULL"/*.o.err "$OUT"/*.o.err || true
 [ "$FAIL" -eq 0 ] || die "有 $FAIL 个源文件编译失败，终止链接"
 
 # 官方 common.c/zip.c/gpu_driver.c/vita inflate.c 调用 libdeflate 的 3 个函数

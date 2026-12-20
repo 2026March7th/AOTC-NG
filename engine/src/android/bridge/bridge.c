@@ -422,6 +422,11 @@ static void svc(CPU* c, u32 imm) {
     int parked = signals_park(c);
     c->x[0] = (u64)hle_kernel_syscall((long)c->x[8], args, c, NULL);
     signals_unpark(parked);
+    if (profile && atomic_load_explicit(&trace_base, memory_order_relaxed)) {
+        char name[40];
+        snprintf(name, sizeof name, "syscall-%lld", (long long)c->x[8]);
+        profile_event(c->pc, name, c->x[0]);
+    }
     signals_check(c);
 }
 
@@ -446,6 +451,7 @@ static void call_export(CPU* c, u64 entry) {
     } else
         e->handler(c, e->data);
     hle_errno_end();
+    if (profile) profile_event(c->x[30], e->name, c->x[0]);
     signals_in_export(0);
     c->pc = c->x[30];
     /* a signal the call raised or unblocked, or one that came during it, before the caller goes on */
@@ -634,6 +640,7 @@ void bridge_add_code(uint64_t address, size_t size, bool immutable_text, uint64_
     pthread_mutex_lock(&b.lock);
     CodeRange range = {.address = address, .size = size, .immutable_text = immutable_text, .base = base};
     if (profile && library) snprintf(range.library, sizeof range.library, "%s", library);
+    if (profile) profile_select(&range);
     append_range(range);
     pthread_mutex_unlock(&b.lock);
 }
@@ -777,6 +784,7 @@ static void run_guest(CPU* c, uint64_t at, bool handler) {
     }
     atomic_fetch_add_explicit(&b.guest_runs, 1, memory_order_relaxed);
     Thread* t = c->thread;
+    if (profile) profile_event(at, "enter", 0);
     Dispatch* outer = t->dispatch;
     Dispatch frame = {(uintptr_t)&frame, 0};
     t->dispatch = &frame;

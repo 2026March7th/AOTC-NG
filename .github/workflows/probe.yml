@@ -40,6 +40,7 @@ jobs:
             done
             exit 1
           fi
+          grep 'warning:' scripts/build.log || true
           tail -36 scripts/build.log
           bash scripts/package.sh
           cd out

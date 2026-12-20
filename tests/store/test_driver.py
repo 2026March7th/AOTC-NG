@@ -27,6 +27,10 @@ class DriverTest(unittest.TestCase):
         for wrong in ("RenderThread", "org.other", "pid 27"):
             self.assertNotIn(wrong, stack)
         self.assertFalse(drive.anr_main_threads("TIMEOUT", "org.sample", {"17"}))
+        workers = drive.anr_main_threads(all_traces, "org.sample", {"17"}, workers=True)
+        self.assertIn("RenderThread", workers)
+        for wrong in ("Player.load", "org.other", "pid 27"):
+            self.assertNotIn(wrong, workers)
 
     def test_tombstone_parent_never_belongs_to_app(self):
         log = ("F DEBUG: pid: 5538, ppid: 2395, tid: 5538, name: app  >>> org.sample <<<\n"

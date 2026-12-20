@@ -228,7 +228,10 @@ def exercise(row, folder, restart=False):
             raise ValueError("invalid package")
         # Create just an empty marker, never a cache owned by the shell.
         marker = f"/data/user/0/{pkg}/code_cache/.aotc-profile"
-        err = sh(f"mkdir {marker}")
+        library = os.getenv("AOTC_TRACE_LIBRARY", "")
+        if library and not re.fullmatch(r"lib[A-Za-z0-9_.+-]{1,88}\.so", library):
+            raise ValueError("invalid trace library")
+        err = sh(f"mkdir -p {marker}" + (f"/trace-{library}" if library else ""))
         if err:
             row["profile_error"] = err[:180]
     component = sh("cmd package resolve-activity --brief -a android.intent.action.MAIN "
@@ -478,7 +481,7 @@ def process_ids(log, name, launched):
     return pids
 
 
-def anr_main_threads(dump, pkg, pids):
+def anr_main_threads(dump, pkg, pids, workers=False):
     """Keep the app's main stack from this launch, never a previous AVD app."""
     stacks = []
     for process in re.split(r"(?m)(?=^----- pid \d+ at )", dump):
@@ -488,9 +491,10 @@ def anr_main_threads(dump, pkg, pids):
         cmd = re.search(r"(?m)^Cmd line: ([^\n]+)", process)
         if not cmd or cmd[1].strip().partition(":")[0] != pkg:
             continue
-        stack = re.search(r'(?ms)^"main" [^\n]*\n.*?(?=\n\n|^"|^-----|\Z)', process)
-        if stack:
-            stacks.append("\n".join((process.splitlines()[0], cmd[0], stack[0].rstrip())))
+        process = re.split(r"(?m)^----- end ", process, maxsplit=1)[0]
+        for stack in re.finditer(r'(?ms)^"([^"\n]+)" [^\n]*\n.*?(?=\n\n|^"|^-----|\Z)', process):
+            if (stack[1] != "main") == workers:
+                stacks.append("\n".join((process.splitlines()[0], cmd[0], stack[0].rstrip())))
     return "\n\n".join(stacks)
 
 
@@ -534,7 +538,11 @@ def run(pkg, version, paired, attempt=0, repeats=0):
             row["status"] = "missing-log"
         elif row["anr"]:
             row["status"] = "anr"
-            trace = anr_main_threads(sh("dumpsys activity lastanr-traces", seconds=12), pkg, pids)
+            dump = sh("dumpsys activity lastanr-traces", seconds=12)
+            trace = anr_main_threads(dump, pkg, pids)
+            workers = anr_main_threads(dump, pkg, pids, workers=True)
+            if workers:
+                (folder / "anr-workers.txt").write_text(workers + "\n", encoding="utf-8")
             row["anr_main_stack"] = bool(trace)
             if trace:
                 (folder / "anr-main.txt").write_text(trace + "\n", encoding="utf-8")
