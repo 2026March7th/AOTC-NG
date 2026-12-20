@@ -1340,9 +1340,6 @@ static void mapping_changed(CPU* c, uint64_t address, uint64_t size) {
     if (address < c->code_lo || address >= c->code_hi || size > c->code_hi - address) return;
     bridge_invalidate(address, (size + 4095) & ~(uint64_t)4095);
 }
-#ifdef __ANDROID__
-#include "android/bridge/staged_elf.inc"
-#endif
 static void g_mmap(CPU* c, void* data) {
     (void)data;
     int prot = (int)X(2), flags = (int)X(3);
@@ -1350,23 +1347,11 @@ static void g_mmap(CPU* c, void* data) {
     /* Dynamic executable mappings have no static descriptor. Fail the
        request, so a VM can select its non-JIT implementation. */
     if (prot & L_PROT_EXEC) {
-#ifdef __ANDROID__
-        if (prot == (PROT_READ | PROT_WRITE | PROT_EXEC) && bridge_staging_enabled()) {
-            void* stage = stage_image(X(1), flags, (int)X(4), X(5));
-            if (stage) {
-                X(0) = (uintptr_t)stage;
-                return;
-            }
-        }
-#endif
         fail_errno(c, GNU_EACCES);
         return;
     }
     /* mmap does not extend files. In particular MAP_PRIVATE must leave the
        backing file intact. Callers needing more space must allocate it first. */
-#ifdef __ANDROID__
-    if ((flags & L_MAP_FIXED) && bridge_staging_enabled()) stage_forget(X(0), X(1));
-#endif
     void* r = host_mmap(hint, X(1), prot, flags, (int)X(4), X(5));
     if (r != map_failed()) mapping_changed(c, (uintptr_t)r, X(1));
 #ifndef __linux__
@@ -1384,18 +1369,9 @@ static void g_mprotect(CPU* c, void* data) {
     (void)data;
     int prot = (int)X(2);
     if ((prot & L_PROT_EXEC) && ((prot & 2) || !bridge_covers_code(X(0), X(1)))) {
-#ifdef __ANDROID__
-        if (prot == (PROT_READ | PROT_EXEC) && bridge_staging_enabled() && stage_seal(X(0), X(1))) {
-            X(0) = 0;
-            return;
-        }
-#endif
         fail_errno(c, GNU_EACCES);
         return;
     }
-#ifdef __ANDROID__
-    if (!(prot & PROT_READ) && bridge_staging_enabled()) stage_forget(X(0), X(1));
-#endif
     int access = (prot & 1 || prot & L_PROT_EXEC ? HOST_READ : 0) | (prot & 2 ? HOST_READ | HOST_WRITE : 0);
     if (!plat_mem_protect(PTR(0), X(1), (unsigned)access)) {
         if ((prot & 2) || !(prot & L_PROT_EXEC)) mapping_changed(c, X(0), X(1));
@@ -1409,9 +1385,6 @@ static void g_mprotect(CPU* c, void* data) {
 }
 static void g_munmap(CPU* c, void* data) {
     (void)data;
-#ifdef __ANDROID__
-    if (bridge_staging_enabled()) stage_forget(X(0), X(1));
-#endif
     uint64_t address = X(0);
 #ifdef _WIN32
     if (win_munmap(PTR(0), X(1))) fail_errno(c, GNU_EINVAL);

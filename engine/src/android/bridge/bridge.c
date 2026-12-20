@@ -86,7 +86,7 @@ static struct {
     uint64_t next;         /* the first free address for a library */
     _Atomic GuestFn* table;
     struct snx_recompiler* recompiler;
-    bool prepare, load_only, hybrid, trace_imports, stage_elf;
+    bool prepare, load_only, hybrid, trace_imports;
     _Atomic uint64_t fallbacks;
     _Atomic uint64_t misses;
     _Atomic uint64_t guest_runs;
@@ -360,8 +360,6 @@ static void miss(CPU* c, u64 pc) {
         return;
     }
 #ifdef __ANDROID__
-    if (b.stage_elf && profile && pc >= b.lo && pc < b.exports_base)
-        bridge_stage_diagnose(pc);
     /* An instruction fetch outside the guest code window faults on ARM.
        Let an installed guest handler inspect the original PC and si_addr.
        A missing translation inside the window remains a bridge error. */
@@ -395,10 +393,6 @@ static void miss(CPU* c, u64 pc) {
         Dl_info info;
         if (dladdr((void*)(uintptr_t)pc, &info) && info.dli_fname) {
             const char* slash = strrchr(info.dli_fname, '/');
-            if (profile && info.dli_sname &&
-                !strcmp(info.dli_sname, "_ZNK3art6Thread13DumpJavaStackERNSt3__113basic_ostreamIcNS1_11char_traitsIcEEEEbb"))
-                aotc_logf(4, "aotc-diag", "ART", "stack self=%d suspended=%d locks=%d",
-                          bridge_jni_is_current(c->x[0]), (int)(c->x[2] & 1), (int)(c->x[3] & 1));
             bdiag("NO_CODE outside guest text: %s+0x%llx (%s) LR=0x%llx",
                   slash ? slash + 1 : info.dli_fname,
                   (unsigned long long)(pc - (uintptr_t)info.dli_fbase),
@@ -619,16 +613,6 @@ bool bridge_init(const char* cache, char* error, size_t error_size) {
     if (cache && snx_recompiler_set_cache(b.recompiler, cache))
         fprintf(stderr, "scarletnx-android: %s; compiling without a cache\n", snx_recompiler_error(b.recompiler));
     profile_open(cache);
-#ifdef __ANDROID__
-    if (!b.prepare && !b.load_only && cache) {
-        struct stat st;
-        char marker[640];
-        int n = snprintf(marker, sizeof marker, "%s/../.aotc-stage-elf", cache);
-        const char* stage = getenv("AOTC_STAGE_ELF");
-        b.stage_elf = stage ? !strcmp(stage, "1") :
-                      n > 0 && (size_t)n < sizeof marker && !lstat(marker, &st) && S_ISDIR(st.st_mode);
-    }
-#endif
     snx_runtime_defaults(&b.rt);
     b.rt.svc = svc;
     b.rt.undef = undef;
@@ -645,8 +629,6 @@ bool bridge_init(const char* cache, char* error, size_t error_size) {
     signals_init();
     return true;
 }
-
-bool bridge_staging_enabled(void) { return b.stage_elf; }
 
 uint64_t bridge_window_reserve(size_t size, size_t align) {
     if (!size || !align || (align & (align - 1)) || align > WINDOW_SIZE) return 0;

@@ -25,8 +25,6 @@ void bridge_add_code(uint64_t address, size_t size, bool immutable_text, uint64_
 /* Sort and deduplicate the caller's scratch array in place. */
 bool bridge_precompile(uint64_t address, size_t prefix, uint64_t* roots, size_t count, char* error, size_t capacity);
 bool bridge_preparing(void);
-bool bridge_staging_enabled(void);
-void bridge_stage_diagnose(uint64_t pc);
 /* Retire static translations affected by a mapping change. */
 void bridge_invalidate(uint64_t address, size_t size);
 

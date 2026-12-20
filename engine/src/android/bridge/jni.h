@@ -13,7 +13,6 @@ void bridge_jni_set_shorty(BridgeMethodShorty shorty);
 bool bridge_jni_bootstrap(JavaVM* vm);
 uint64_t bridge_jni_guest_vm(void);
 uint64_t bridge_jni_created_vms(void);
-bool bridge_jni_is_current(uint64_t thread);
 uint64_t bridge_jni_current_thread(const void* image, void* address);
 uint64_t bridge_jni_symbol_by_jni_name(const char* jni_name);
 JNIEnv* bridge_jni_host(uint64_t guest_env);

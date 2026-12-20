@@ -99,43 +99,6 @@ python3 "$here/pad_dynstr.py" "$arm/libsibling.so"
 #include <stdarg.h>
 #include <unistd.h>
 
-#include <elf.h>
-#include <errno.h>
-#include <sys/mman.h>
-#include <string.h>
-
-/* Synthetic ET_DYN with one read-only text page and no dependencies.
-   Raw pages and writable text must never become guest entry points. */
-static jint staged_elf(JNIEnv* env, jclass cls) {
-    const int rx = PROT_READ | PROT_EXEC;
-    unsigned char* image = mmap(NULL, 8192, rx | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    if (image == MAP_FAILED) return -1;
-    unsigned char* code = image + 4096;
-    if (mprotect(code, 4096, rx) != -1 || errno != EACCES) return -2;
-    Elf64_Ehdr* eh = (Elf64_Ehdr*)image;
-    memcpy(eh->e_ident, ELFMAG, SELFMAG);
-    eh->e_ident[EI_CLASS] = ELFCLASS64;
-    eh->e_ident[EI_DATA] = ELFDATA2LSB;
-    eh->e_ident[EI_VERSION] = EV_CURRENT;
-    eh->e_type = ET_DYN;
-    eh->e_machine = EM_AARCH64;
-    eh->e_version = EV_CURRENT;
-    eh->e_ehsize = sizeof *eh;
-    eh->e_phoff = sizeof *eh;
-    eh->e_phnum = 1;
-    eh->e_phentsize = sizeof(Elf64_Phdr);
-    Elf64_Phdr* ph = (Elf64_Phdr*)(image + sizeof *eh);
-    *ph = (Elf64_Phdr){.p_type = PT_LOAD, .p_flags = PF_R | PF_W | PF_X,
-                      .p_offset = 4096, .p_vaddr = 4096, .p_memsz = 4096, .p_filesz = 8, .p_align = 4096};
-    const uint32_t answer[] = {0x52800540, 0xd65f03c0}; /* mov w0, #42; ret */
-    memcpy(code, answer, sizeof answer);
-    if (mprotect(code, 4096, rx) != -1 || errno != EACCES) return -3;
-    ph->p_flags = PF_R | PF_X;
-    if (mprotect(code, 4096, rx)) return -4;
-    int value = ((int (*)(void))code)();
-    return munmap(image, 8192) ? -5 : value;
-}
-
 static int scan_next(FILE* stream, const char* format, ...) {
     va_list args;
     va_start(args, format);
@@ -221,7 +184,6 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
     JNIEnv* env = NULL;
     if ((*vm)->GetEnv(vm, (void**)&env, JNI_VERSION_1_6) != JNI_OK || !env) return JNI_ERR;
     JNINativeMethod methods[] = {
-        {"stagedElf", "()I", (void*)staged_elf},
         {"reflect", "(Ljava/lang/reflect/Method;Ljava/lang/String;[I)I", (void*)reflect},
         {"inspect", "(Landroid/graphics/Bitmap;)I", (void*)inspect},
         {"overloaded", "(I)I", (void*)plus_one},
