@@ -30,9 +30,23 @@ static void indirect_entries(SnxCodegen* cg, SnxU64 pc, SnxU32 word, AddressSet*
     if (!is_br(word)) return;
     link_relative_target(cg, pc, word, extra);
     JumpTable table;
-    if (!jump_table_shape(cg, pc, word, &table) || table.width > 2 ||
-        table.scale != 2 || table_bound(cg, table.load, table.index_reg)) return;
-    for (unsigned i = 0; i < 64; ++i) {
+    if (!jump_table_shape(cg, pc, word, &table) || table.width > 2 || table.scale != 2) return;
+    /* A scheduler can copy the index before its comparison, then compare
+       the original register. Look for a bound on each source register.
+       Use this solely for labels, never for eliminating the range check. */
+    unsigned reg = table.index_reg;
+    unsigned count = table_bound(cg, table.load, reg);
+    for (unsigned i = 1; !count && i <= 16; ++i) {
+        SnxU32 prev;
+        if (!snx_codegen_word(cg, table.load - 4 * i, &prev)) break;
+        if (!writes_reg(prev, reg)) continue;
+        if ((prev & 0x7fe0ffe0u) != 0x2a0003e0u) break;
+        reg = (prev >> 16) & 31;
+        count = table_bound(cg, table.load, reg);
+    }
+    if (!count) count = 64;
+    if (count > SNX_JUMP_TABLE_MAX) count = SNX_JUMP_TABLE_MAX;
+    for (unsigned i = 0; i < count; ++i) {
         SnxU64 target;
         if (!entry_target(cg, &table, i, &target)) break;
         if (!(target & 3) && snx_codegen_module(cg, target)) set_add(extra, target);

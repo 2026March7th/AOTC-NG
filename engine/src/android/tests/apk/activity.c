@@ -121,14 +121,20 @@ __asm__(".text\n"
         ".p2align 2\n"
         ".pushsection .rodata\n"
         ".p2align 1\n"
-        ".Lcases: .hword 0, 2, 0, 3\n"
+        ".Lcases: .hword 0, 2\n"
+        ".fill 94, 2, 0\n"
+        ".hword 3\n"
         ".popsection\n"
         ".hidden table_switch\n"
         "table_switch:\n"
+        "mov w12, w0\n"
+        "cmp w0, #96\n"
+        "b.hi 2f\n"
+        "mov w13, w12\n"
         "adrp x9, .Lcases\n"
         "add x9, x9, :lo12:.Lcases\n"
         "adr x10, 1f\n"
-        "ldrh w11, [x9, x0, lsl #1]\n"
+        "ldrh w11, [x9, x13, lsl #1]\n"
         "add x10, x10, x11, lsl #2\n"
         "mov w0, #41\n"
         "br x10\n"
@@ -136,6 +142,8 @@ __asm__(".text\n"
         "ret\n"
         "mov w0, #42\n"
         "add w0, w0, #1\n"
+        "ret\n"
+        "2: mov w0, #0\n"
         "ret\n"
         ".hidden link_offset\n"
         "link_offset:\n"
@@ -192,7 +200,7 @@ extern int checked_limit(char*, size_t, int, size_t, const char*, ...) __asm__("
 
 static int check_io(ANativeActivity* activity) {
     if (!check_fetch_fault()) return 0;
-    if (table_switch(0) != 40 || table_switch(1) != 43 || table_switch(3) != 42) return 0;
+    if (table_switch(0) != 40 || table_switch(1) != 43 || table_switch(96) != 42 || table_switch(97) != 0) return 0;
     if (link_offset() != 42) return 0;
     if (hidden_switch(0) != 39 || hidden_switch(1) != 40 || hidden_switch(3) != 42) return 0;
     if (!check_timer_syscalls()) return 0;
