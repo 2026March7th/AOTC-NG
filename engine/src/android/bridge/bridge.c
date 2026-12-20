@@ -313,8 +313,8 @@ static void miss(CPU* c, u64 pc) {
         c->pc = pc;
         size_t page = (size_t)getpagesize();
         unsigned char resident;
-        int unmapped = mincore((void*)(uintptr_t)(pc & ~(uint64_t)(page - 1)), page, &resident) < 0 &&
-                       errno == ENOMEM;
+        void* page_base = (void*)(uintptr_t)(pc & ~(uint64_t)(page - 1));
+        bool unmapped = !page_base || (mincore(page_base, page, &resident) < 0 && errno == ENOMEM);
         errno = saved;
         if (pc & 3) {
             if (signals_fault(c, SIGBUS, BUS_ADRALN, pc)) return;
