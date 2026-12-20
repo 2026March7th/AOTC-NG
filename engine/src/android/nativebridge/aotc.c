@@ -47,35 +47,8 @@ static void seterr(const char* fmt, ...) {
     va_end(ap);
 }
 
-/* Diagnostics to logcat, tag "aotc-diag".  A file sink was removed: under an
- * app's SELinux context /data/local/tmp is not writable, so it silently died
- * after the constructor line while logcat works from every process.
- * __android_log_write is resolved lazily via dlsym (no NDK link-time liblog
- * dependency); on failure we KEEP the sentinel so a later call retries -- the
- * constructor runs before liblog may be mapped, later calls succeed. */
-typedef int (*aotc_logwrite_fn)(int, const char*, const char*);
-static aotc_logwrite_fn aotc_logwrite(void) {
-    static aotc_logwrite_fn lw = (aotc_logwrite_fn)-1;
-    if (lw == (aotc_logwrite_fn)-1) {
-        void* s = dlsym(RTLD_DEFAULT, "__android_log_write");
-        if (s) lw = (aotc_logwrite_fn)s; /* else keep -1: retry on the next call */
-    }
-    return lw == (aotc_logwrite_fn)-1 ? NULL : lw;
-}
-static void idiag(const char* tag, const char* fmt, ...) {
-    char buf[640];
-    int n = snprintf(buf, sizeof buf, "[%s] ", tag);
-    if (n < 0) n = 0;
-    va_list ap; va_start(ap, fmt);
-    int m = vsnprintf(buf + n, sizeof buf - (size_t)n, fmt, ap);
-    va_end(ap);
-    if (m > 0) n += m;
-    if (n <= 0) return;
-    if (n >= (int)sizeof buf) n = (int)sizeof buf - 1;
-
-    aotc_logwrite_fn lw = aotc_logwrite();
-    if (lw) (void)lw(4 /* ANDROID_LOG_INFO */, "aotc-diag", buf);
-}
+#include "android/bridge/log.h"
+#define idiag(...) aotc_logf(4, "aotc-diag", __VA_ARGS__)
 /* Fires on dlopen() itself -- the definitive proof the bridge .so was loaded. */
 __attribute__((constructor)) static void aotc_ctor(void) {
     idiag("SO", "LOADED (dlopen reached constructor)");

@@ -109,27 +109,8 @@ typedef struct {
 } Thread;
 static _Thread_local Thread* t_thread;
 
-/* AOTC-NG: fatal diagnostics from the recompiler core must reach logcat; Android
- * app processes redirect stderr to /dev/null, which previously hid the exact
- * reason for these aborts.  Resolve __android_log_write lazily via dlsym so no
- * new DT_NEEDED is introduced. */
-#include <dlfcn.h>
-static void bdiag(const char* fmt, ...) {
-    char buf[512];
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(buf, sizeof buf, fmt, ap);
-    va_end(ap);
-    fprintf(stderr, "scarletnx-android: %s\n", buf);
-    typedef int (*lw_fn)(int, const char*, const char*);
-    static lw_fn lw = (lw_fn)-1;
-    if (lw == (lw_fn)-1) {
-        void* s = dlsym(RTLD_DEFAULT, "__android_log_write");
-        if (s) lw = (lw_fn)s;
-    }
-    if (lw != (lw_fn)-1 && lw) lw(6 /* ERROR */, "aotc-fatal", buf);
-}
-
+#include "android/bridge/log.h"
+#define bdiag(...) aotc_logf(6, "aotc-fatal", NULL, __VA_ARGS__)
 /* ---- the JIT ---- */
 
 static int compiled(void* context, uint64_t address) {

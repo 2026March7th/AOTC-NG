@@ -48,7 +48,7 @@
 #ifdef __ANDROID__
 #include <sys/system_properties.h>
 #endif
-#include <dlfcn.h> /* AOTC-NG: dlsym __android_log_write for on-device fatal diagnostics */
+#include "android/bridge/log.h"
 
 /* ---- the generic adapters ---- */
 
@@ -289,14 +289,7 @@ static void aotc_fatal(const char* kind, uint64_t guest_lr, const char* fmt, ...
         snprintf(where, sizeof where, " at guest 0x%llx (unresolved)", (unsigned long long)guest_lr);
     char buf[1400];
     snprintf(buf, sizeof buf, "%s%s: %s", kind, where, detail);
-    fprintf(stderr, "scarletnx-android: %s\n", buf);
-    typedef int (*logwrite_fn)(int, const char*, const char*);
-    static logwrite_fn lw = (logwrite_fn)-1;
-    if (lw == (logwrite_fn)-1) {
-        void* s = dlsym(RTLD_DEFAULT, "__android_log_write");
-        if (s) lw = (logwrite_fn)s; /* else keep -1 so a later fatal retries */
-    }
-    if (lw != (logwrite_fn)-1 && lw) lw(6 /* ANDROID_LOG_ERROR */, "aotc-fatal", buf);
+    aotc_log_line(6, "aotc-fatal", buf);
 }
 
 static uint64_t stack_chk_guard;
@@ -310,7 +303,7 @@ static void stack_chk_fail(CPU* c, void* data) {
  * a real canary failure from a guest-triggered abort. */
 static void guest_abort(CPU* c, void* data) {
     (void)data;
-    aotc_fatal("GUEST_ABORT", X(30), "guest called abort() explicitly (was mislabeled as stack corruption)");
+    aotc_fatal("GUEST_ABORT", X(30), "guest called abort()");
     abort();
 }
 static void assert2(CPU* c, void* data) {
@@ -1100,12 +1093,8 @@ static void get_device_api_level(CPU* c, void* data) {
 }
 
 /* ---- liblog ---- */
-static const char* priority(uint64_t p) {
-    static const char* const letters[] = {"?", "?", "V", "D", "I", "W", "E", "F", "S"};
-    return p < 9 ? letters[p] : "?";
-}
 static void log_line(uint64_t prio, const char* tag, const char* text) {
-    fprintf(stderr, "%s/%s: %s\n", priority(prio), tag ? tag : "", text ? text : "");
+    aotc_log_line((int)prio, tag ? tag : "", text ? text : "");
 }
 static void android_log_write(CPU* c, void* data) {
     (void)data;

@@ -27,34 +27,8 @@
 #include <string.h>
 #include <stdatomic.h>
 #include <stdarg.h>
-#include <dlfcn.h> /* AOTC-NG: dlsym __android_log_write for bridge JNI diagnostics */
-
-/* AOTC-NG: bridge-side diagnostics must reach logcat -- the guest's JNI
- * registration is a common silent-failure point (RegisterNatives returns OK
- * even when class-name resolution failed, leaving the app's native methods
- * unregistered and its constructors to receive null).  Resolve the logger
- * lazily via dlsym so no new DT_NEEDED is added; the sentinel is kept on
- * failure so a later call retries (liblog may not be mapped at constructor
- * time). */
-static void jni_diag(const char* tag, const char* fmt, ...) {
-    char buf[512];
-    int n = snprintf(buf, sizeof buf, "[%s] ", tag);
-    if (n < 0) n = 0;
-    va_list ap; va_start(ap, fmt);
-    int m = vsnprintf(buf + n, sizeof buf - (size_t)n, fmt, ap);
-    va_end(ap);
-    if (m > 0) n += m;
-    if (n <= 0) return;
-    if (n >= (int)sizeof buf) n = (int)sizeof buf - 1;
-    fprintf(stderr, "scarletnx-android: %s\n", buf);
-    typedef int (*logwrite_fn)(int, const char*, const char*);
-    static logwrite_fn lw = (logwrite_fn)-1;
-    if (lw == (logwrite_fn)-1) {
-        void* s = dlsym(RTLD_DEFAULT, "__android_log_write");
-        if (s) lw = (logwrite_fn)s;
-    }
-    if (lw != (logwrite_fn)-1 && lw) lw(4 /* INFO */, "aotc-jni", buf);
-}
+#include "android/bridge/log.h"
+#define jni_diag(...) aotc_logf(4, "aotc-jni", __VA_ARGS__)
 
 /* the JNINativeInterface's functions, by index (jni.h, JNI 1.6 and Android's), the kind of each one's result
    (hle_call's), and whether it takes variable arguments (... or a va_list) */
