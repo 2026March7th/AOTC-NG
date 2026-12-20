@@ -46,6 +46,7 @@ The probe starts four processes. An empty cache must fail in `load-only` mode. `
 With `aotc-prepare` beside the input bridge, the script also runs the CLI four times in a separate temporary cache. It truncates one object before the third run. Expect 4, 0, 1 and 0 builds, with 0, 4, 3 and 4 hits respectively. Every run must report `misses=0 guest=0`.
 
 - Loading and calls cover APK validation, sibling constructors, Android RELR relocations, overloaded JNI methods, v8 trampoline reuse, nine CriticalNative integer arguments, 25 mixed arguments, bitmap pixel access and NativeActivity callbacks.
+- `libanswer.so` calls a dependency that calls back into its parent. An independently loaded library exports the same function name. Checks cover local relocations, explicit handles, `RTLD_DEFAULT` and promotion to `RTLD_GLOBAL`. Switch probes exercise halfword indices and signed 32-bit displacements.
 - Runtime checks exercise property callbacks, the device API level, raw ARM64 system calls, thread cleanup, wide strings, formatting, file errors, timerfd, eventfd, ppoll and the looper.
 - The static test calls 256 hidden functions through relocated pointers without unwind table hints. The dynamic test checks that an anonymous executable mapping is rejected with `EACCES`.
 - Event loop checks cover `epoll_create1`, `epoll_ctl`, `epoll_pwait`, 64-bit payloads, temporary signal mask restoration and an invalid mask size. Property tests compare the legacy and callback APIs.

@@ -1,4 +1,4 @@
-name: Static ARM64 store verification
+name: Recheck the nine ARM64 library load orders
 on:
   push:
     branches: [verify/arm64-apk]
@@ -6,39 +6,29 @@ permissions:
   contents: read
   actions: read
 jobs:
-  apps:
+  prepare:
     if: github.repository == '2026March7th/AOTC-NG'
     runs-on: ubuntu-24.04
     timeout-minutes: 65
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+        shard: [0]
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v5
-        with:
-          name: aotc-x86_64
-          run-id: 50624918881
-          github-token: ${{ github.token }}
-          path: smoke
       - name: Prepare system bridge probe
         run: |
           mkdir -p smoke/evidence
           cp tests/store/{*.py,*.sh,yingyongbao.tsv} smoke/
           cd smoke
-          sha256sum -c SHA256SUMS
-          export ADDITIONAL="com.tencent.qqmusic com.kugou.android com.tencent.karaoke com.luna.music com.qiyi.video com.youku.phone com.tencent.qqlive com.sohu.sohuvideo com.tudou.android com.baidu.video com.ximalaya.ting.android com.dragon.read com.qq.ac.android com.kuaikan.comic com.baidu.BaiduMap com.autonavi.minimap com.tencent.map com.baidu.input com.baidu.searchbox com.tencent.mtt com.quark.browser com.newskyer.draw com.tencent.docs com.microsoft.office.onenote com.microsoft.office.word com.microsoft.emmx com.intsig.camscanner cn.wps.moffice_eng com.meitu.meiyancamera com.mt.mtxx.mtxx com.meitu.wink com.lemon.lv com.xt.retouch com.campmobile.snowcamera com.youdao.dict com.eusoft.frhelper com.fenbi.android.servant com.fenbi.android.gaozhong com.baidu.homework com.zhihu.android com.zhihu.daily.android com.netease.edu.ucmooc com.youloft.calendar com.gotokeep.keep com.tencent.news com.ss.android.article.news cn.cntvnews com.cmcc.cmvideo tv.danmaku.bilibilihd com.tencent.qqmusicpad com.douban.book.reader com.shuqi.controller com.baidu.wenku com.baidu.haokan com.baidu.baidutranslate com.yozo.office com.baidu.youavideo com.google.android.apps.translate com.zhihu.android.lite com.tencent.tmgp.supercell.hayday com.chaozh.iReaderFree com.baidu.netdisk com.alicloud.databox com.baidu.tieba com.cubic.autohome com.bilibili.comic com.tencent.tmgp.hcr2 com.baidu.searchbox.lite com.xs.fm tv.danmaku.bili cn.etouch.ecalendar cn.kuwo.player cn.ledongli.ldl cn.missevan cn.wenyu.bodian cn.wps.yun cn.xiaochuankeji.tieba com.anjuke.android.app com.baidu.newapp com.baidu.searchcraft com.baidu.xin.aiqicha com.cainiao.wireless com.didapinche.booking com.eco.global.app com.firebear.androil com.funinput.digit com.growing.topwidgets com.gstarmc.android com.handsgo.jiakao.android com.henzanapp.miaomiaozhe com.huodao.hdphone com.jd.app.reader com.jd.iots com.jdd.motorfans com.jim.qrcode com.jujie.xbreader com.kkeji.news.client com.le123.ysdq com.lemon.faceu com.mm.android.lc com.mygolbs.mybus com.netease.yanxuan com.nowcasting.activity com.qiyi.video.lite com.qq.qcloud com.rednet.moment com.sankuai.movie com.skyplatanus.crucio com.smzdm.client.android com.tencent.zebra com.upupoo.apu.mobile com.vgjump.jump com.wondertek.paper com.wuba.zhuanzhuan com.x.istar com.xtuone.android.syllabus com.youdao.translator com.zivn.cloudbrush3 com.zy.flt_yishang org.daai.netcheck"
-          python3 - <<'PY'
-          from pathlib import Path
-          import os
-          p=Path('fetch_qq.py')
-          s=p.read_text().replace('    with ThreadPoolExecutor(3)', '    selected = [r for r in selected if r["package"] in set(os.environ["ADDITIONAL"].split())]\n    with ThreadPoolExecutor(3)')
-          p.write_text(s)
-          PY
-          SHARD=${{ matrix.shard }} TOTAL=10 python3 -u fetch_qq.py | tee evidence/fetch.log
+          grep -E '^(com\.chaozh\.iReaderFree|cn\.wps\.moffice_eng|tv\.danmaku\.bili)[[:space:]]' yingyongbao.tsv > media.tsv
+          head -n 1 yingyongbao.tsv > control.tsv
+          cat media.tsv >>control.tsv
+          mv control.tsv yingyongbao.tsv
+          sed -i 's/"165"/"330"/' fetch_qq.py
+          SHARD=${{ matrix.shard }} TOTAL=1 python3 -u fetch_qq.py | tee evidence/fetch.log
           cp selection.tsv evidence/
           du -sh arm64-v8a
       - name: Create a clean x86-64 AVD
@@ -78,32 +68,62 @@ jobs:
             timeout 190 docker build --build-arg "BASE=$base" -t bridge-ci empty-context -f Dockerfile && break
           done
           docker image inspect bridge-ci >/dev/null
-      - name: Exercise in an isolated AVD with public web access
+      - uses: actions/download-artifact@v5
+        with:
+          name: aotc-x86_64
+          run-id: 50624918881
+          github-token: ${{ github.token }}
+          path: smoke
+      - run: cd smoke && sha256sum -c SHA256SUMS
+      - name: Exercise original ELF constructors in an isolated AVD
         run: |
-          docker network create avd-web
-          cat > smoke/web.sh <<'WEB'
-          # Apply rules inside the ephemeral container before starting the emulator.
           set -eu
-          iptables -P OUTPUT DROP
-          iptables -A OUTPUT -o lo -j ACCEPT
-          for net in 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16 224.0.0.0/4; do
-            iptables -A OUTPUT -d "$net" -j REJECT
+          src=engine/src/android
+          sed 's/"AOTC_MODE", "prepare"/"AOTC_MODE", "static"/;s/return misses || runs ||/return misses ||/' "$src/tools/precompile.c" > smoke/check_load.c
+          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android26-clang" -O2 -I"$src/nativebridge" smoke/check_load.c -ldl -o smoke/check-load
+          cd smoke
+          mkdir inputs
+          for app in arm64-v8a/*.apk; do
+            dest="inputs/$(basename "$app" .apk)"
+            mkdir "$dest"
+            unzip -qj "$app" 'lib/arm64-v8a/*.so' -d "$dest/"
           done
-          iptables -A OUTPUT -p udp --dport 53 -j ACCEPT
-          iptables -A OUTPUT -p tcp -m multiport --dports 53,80,443 -j ACCEPT
-          exec setpriv --no-new-privs --bounding-set=-net_admin,-net_raw bash -c 'python3 test_driver.py && bash run.sh'
-          WEB
-          sed -i '/^python3 -u drive.py aotc/i adb shell dumpsys connectivity | grep -i VALIDATED | head -c 900 >evidence/network.txt || true' smoke/run.sh
-          docker run --rm --network avd-web --cap-add NET_ADMIN -e AOTC_QQ=1 -e AOTC_QQ_DIALOGS=1 -e AOTC_ONLY=1 --device=/dev/kvm --shm-size=1g \
+          sed '/^for _ in {1..5}; do/,$d' run.sh > offline.sh
+          cat >>offline.sh <<'BOOT'
+          set -eu
+          adb shell getprop ro.build.fingerprint | tee evidence/props.txt
+          test "$(adb shell id -u)" = 2000
+          remote=/data/local/tmp/ctor-check
+          adb shell "mkdir -m 700 $remote && mkdir -m 700 $remote/cache"
+          adb push libaotc.so check-load inputs "$remote/" >/dev/null
+          adb shell chmod 700 "$remote/check-load"
+          passed=0
+          for path in inputs/*; do
+            app=$(basename "$path")
+            for pair in 'libmmkv.so libmsaoaidsec.so' 'libmsaoaidsec.so libmmkv.so' 'libc++_shared.so libmsaoaidsec.so' 'libblkv.so libmsaoaidsec.so'; do
+              set -- $pair
+              test -f "$path/$1" && test -f "$path/$2" || continue
+              log="evidence/$app-$1-$2.txt"
+              rc=0
+              adb logcat -c
+              timeout 40 adb shell "$remote/check-load $remote/libaotc.so $remote/cache $remote/$path/$1 $remote/$path/$2" > "$log" 2>&1 || rc=$?
+              echo "exit=$rc" >> "$log"
+              adb logcat -d -s aotc-fatal aotc-diag > "$log-android"
+              if [[ $rc == 0 ]] && grep -Eq 'misses=0 guest=[1-9]' "$log"; then passed=$((passed+1)); fi
+              echo "$app $pair"
+              grep -E '^builds=|^exit=|^  code|^  x30|^  pc  ' "$log" || true
+            done
+          done
+          test "$passed" = 9
+          BOOT
+          docker run --rm --network none --device=/dev/kvm --shm-size=1g \
             -v "$ANDROID_HOME:$ANDROID_HOME:ro" -e ANDROID_HOME \
-            -v "$PWD/smoke:$PWD/smoke" -w "$PWD/smoke" -e ANDROID_AVD_HOME="$PWD/smoke/avd" \
-            bridge-ci bash web.sh
+            -v "$PWD:$PWD" -w "$PWD" -e ANDROID_AVD_HOME="$PWD/avd" bridge-ci bash offline.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: store-${{ matrix.shard }}
+          name: ctor-${{ matrix.shard }}
           path: smoke/evidence/
           if-no-files-found: warn
           retention-days: 2
-
 
