@@ -180,6 +180,12 @@ def reader_control(frame, labels):
     if ({"音乐", "听书", "首页", "推荐"}.issubset(labels)
             and match((588, 909, 666, 981), 180, "d390f66f8aab46a60c984f60", "ed3fa4131dc9e37df94109b8")):
         return "feature", "播放", 625, 945
+    # The alternative layout has no floating player. Match the selected
+    # music tab and the known title before tapping a track, never its banner.
+    if ({"音乐", "经典老歌", "热门演唱", "不见楼兰不见你"}.issubset(labels)
+            and match((211, 140, 305, 207), 128, "3be6766702db84334ce45eaa")
+            and match((134, 304, 385, 349), 128, "8195b0a2ab1c8bc4e6345765", "b23435245a6533bfdecf9b6d")):
+        return "feature", "播放", 226, 326
     return None
 
 
