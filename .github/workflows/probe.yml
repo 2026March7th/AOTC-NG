@@ -1,153 +1,36 @@
-name: Rebuild and test Android ARM64 bridge
+name: Separate JNI callbacks from ARM64 library constructors
 on:
   push:
     branches: [verify/arm64-apk]
 permissions:
   contents: read
+  actions: read
 jobs:
-  android:
-    if: github.repository == '2026March7th/AOTC-NG'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 36
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - name: Prepare pinned sources and check scripts
-        run: |
-          set -euxo pipefail
-          python3 scripts/verify_logic.py
-          bash tests/device-fixture.sh
-          git init -q ScarletNX
-          git -C ScarletNX fetch -q --depth=1 https://github.com/scarletnx/ScarletNX.git 0f247545850ba123ba0e30045d08fa2c74bbc99e
-          git -C ScarletNX checkout -q FETCH_HEAD
-          for f in scripts/*.sh engine/src/android/tests/apk/*.sh; do bash -n "$f"; done
-          echo "AOTC_WORK=$PWD" >> "$GITHUB_ENV"
-          echo "NDK=$ANDROID_HOME/ndk/26.3.11579264" >> "$GITHUB_ENV"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;26.3.11579264' >sdk.log 2>&1 || { tail -c 900 sdk.log; exit 1; }
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ScarletNX/build/tools
-            ScarletNX/.cache/cpm
-          key: snx-0f24754585-static-backend-v2
-      - name: Build graphics inputs and all engine objects
-        run: |
-          set -eu
-          clang --version
-          cmake --version
-          bash scripts/prepare_gfx.sh
-          if ! bash scripts/build.sh; then
-            tail -90 scripts/build.log
-            for err in official/nb/full_objs/*.o.err official/nb/out/*.o.err; do
-              if [ -s "$err" ]; then echo "$err"; head -10 "$err"; fi
-            done
-            exit 1
-          fi
-          tail -36 scripts/build.log
-          nm --defined-only out/libaotc.so | grep -E ' (snx_recompile_ranges|snx_codegen_analyze|snx_jit_.*|aotc_translation_stats)$'
-          git -C ScarletNX rev-parse HEAD
-          bash scripts/package.sh
-          cd out
-          sha256sum libaotc.so aotc-prepare | tee SHA256SUMS
-          readelf -d libaotc.so | grep NEEDED
-          nm -D --defined-only libaotc.so | grep -E ' (NativeBridgeItf|aotc_translation_stats)$'
-      - uses: actions/upload-artifact@v4
-        with:
-          name: aotc-x86_64
-          path: |
-            out/libaotc.so
-            out/aotc-prepare
-            out/SHA256SUMS
-          if-no-files-found: error
-      - name: Exercise APK, JNI and NativeActivity on Android x86_64
-        run: |
-          set -eu
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
-          image='system-images;android-30;google_apis;x86_64'
-          sdkmanager --install "platforms;android-34" "build-tools;34.0.0" "emulator" "$image" >sdk.log 2>&1 || { tail -c 1200 sdk.log; exit 1; }
-          sudo setfacl -m "u:$USER:rw" /dev/kvm
-          export ANDROID_USER_HOME="$HOME/.android"
-          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
-          mkdir -p "$ANDROID_AVD_HOME"
-          echo no | avdmanager create avd -f -n aotc -k "$image" -d pixel_2 -p "$ANDROID_AVD_HOME/aotc.avd"
-          if ! test -s "$ANDROID_AVD_HOME/aotc.ini"; then
-            printf 'avd.ini.encoding=UTF-8\npath=%s/aotc.avd\ntarget=android-30\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/aotc.ini"
-          fi
-          ls -l "$ANDROID_AVD_HOME/"
-          emulator -list-avds
-          adb start-server
-          nohup emulator -avd aotc -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -cores 2 -memory 3072 >emulator.log 2>&1 </dev/null &
-          pid=$!
-          for i in {1..90}; do
-            kill -0 "$pid" || { tail -40 emulator.log; exit 1; }
-            if timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
-            sleep 2
-          done
-          tail -8 emulator.log
-          adb shell getprop ro.product.cpu.abilist
-          set -exo pipefail
-          timeout 10 adb logcat -c
-          trap 'timeout 8 adb logcat -d -s AndroidRuntime:E DEBUG:E AotcProbe:I aotc-diag:I aotc-fatal:I | tail -50' ERR
-          timeout 180 bash engine/src/android/tests/apk/run.sh out/libaotc.so
-      - name: Analyze all maintained C translation units
-        if: always() && hashFiles('out/libaotc.so') != ''
-        run: |
-          bash scripts/analyze.sh
-      - uses: actions/upload-artifact@v4
-        if: always() && hashFiles('out/prebuilt.zip') != ''
-        with:
-          name: full-prebuilt
-          path: out/prebuilt.zip
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: audit
-          path: audit/**/*.txt
-          retention-days: 4
-  probe:
-    needs: android
+  prepare:
     if: github.repository == '2026March7th/AOTC-NG'
     runs-on: ubuntu-24.04
     timeout-minutes: 65
     strategy:
       fail-fast: false
       matrix:
-        shard: [36, 37]
+        shard: [0]
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v5
-        with:
-          name: aotc-x86_64
-          path: smoke
-      - name: Compile the probe with the verified bridge
+      - name: Prepare system bridge probe
         run: |
           mkdir -p smoke/evidence
-          (cd smoke && sha256sum -c SHA256SUMS)
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-34" "build-tools;34.0.0" >bt.log 2>&1
-          src=engine/src/android/tests/apk
-          sed '/^# Package services/,$d' "$src/run.sh" > "$src/compile.sh"
-          echo 'cp probe.apk "$here/probe.apk"' >>"$src/compile.sh"
-          bash "$src/compile.sh" smoke/libaotc.so
-          cp "$src/probe.apk" smoke/
-          sed '/^for _ in {1..5}; do/,$d' tests/store/run.sh > smoke/start.sh
-          cat >>smoke/start.sh <<'BOOT'
-          adb shell getprop ro.build.fingerprint | tee evidence/props.txt
-          adb shell input keyevent 82
-          adb shell wm size 720x1280
-          adb shell wm density 280
-          adb shell settings put global window_animation_scale 0
-          adb shell settings put global transition_animation_scale 0
-          adb shell settings put global animator_duration_scale 0
-          host=lib/x86_64
-          mkdir -p "$host"
-          cp libaotc.so "$host/"
-          tmp="$(mktemp -d)"
-          BOOT
-          sed -n '/^# Package services/,$p' "$src/run.sh" >> smoke/start.sh
+          cp tests/store/{*.py,*.sh,yingyongbao.tsv} smoke/
+          cd smoke
+          grep -E '^(com\.chaozh\.iReaderFree|cn\.wps\.moffice_eng|tv\.danmaku\.bili)[[:space:]]' yingyongbao.tsv > media.tsv
+          head -n 1 yingyongbao.tsv > control.tsv
+          cat media.tsv >>control.tsv
+          mv control.tsv yingyongbao.tsv
+          sed -i 's/"165"/"330"/' fetch_qq.py
+          SHARD=${{ matrix.shard }} TOTAL=1 python3 -u fetch_qq.py | tee evidence/fetch.log
+          cp selection.tsv evidence/
+          du -sh arm64-v8a
       - name: Create a clean x86-64 AVD
         run: |
           set -eu
@@ -155,8 +38,7 @@ jobs:
           sdkmanager --list --channel=3 > packages.txt 2>sdkerr.log
           awk '$1 ~ /system-images;android-(3[67]|Cinn).*;x86_64$/ {print $1}' packages.txt | tee smoke/evidence/available.txt
           api=${{ matrix.shard }}
-          if [ "$api" = 36 ]; then image='system-images;android-36.1;google_apis;x86_64'; else image='system-images;android-37.0;google_apis;x86_64'; fi
-          if [ "$api" = 26 ]; then image='system-images;android-26;google_apis;x86_64'; fi
+          if [ "$((api%2))" = 0 ]; then image='system-images;android-36.1;google_apis;x86_64'; else image='system-images;android-37.0;google_apis;x86_64'; fi
           echo "Image: $image"
           test -n "$image"
           target=$(echo "$image" | cut -d';' -f2)
@@ -175,26 +57,105 @@ jobs:
           printf 'avd.ini.encoding=UTF-8\npath=%s/aotc.avd\ntarget=%s\n' "$ANDROID_AVD_HOME" "$target" > "$ANDROID_AVD_HOME/aotc.ini"
           sed -i '/^disk.dataPartition.size/d' "$ANDROID_AVD_HOME/aotc.avd/config.ini"
           echo 'disk.dataPartition.size=6144M' >> "$ANDROID_AVD_HOME/aotc.avd/config.ini"
+          df -h .
           cat >Dockerfile <<'DOCKER'
           ARG BASE
           FROM ${BASE}
-          RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 python3-pil libpulse0 libnss3 libgl1 libx11-6 libxcb1 libxcomposite1 libxkbcommon0 libxdamage1 libxfixes3 libxrandr2 libasound2t64 libdbus-1-3 libfontconfig1 libxext6 libxrender1 libxshmfence1 libxkbcommon-x11-0 libx11-xcb1 libxtst6 libxi6 libsm6 libusb-1.0-0 libvulkan1
+          RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends iptables util-linux python3 python3-pil libpulse0 libnss3 libgl1 libx11-6 libxcb1 libxcomposite1 libxkbcommon0 libxdamage1 libxfixes3 libxrandr2 libasound2t64 libdbus-1-3 libfontconfig1 libxext6 libxrender1 libxshmfence1 libxkbcommon-x11-0 libx11-xcb1 libxtst6 libxi6 libsm6 libusb-1.0-0 libvulkan1
           DOCKER
           mkdir -p empty-context
           for base in ubuntu:24.04 mirror.gcr.io/library/ubuntu:24.04 public.ecr.aws/ubuntu/ubuntu:24.04; do
             timeout 190 docker build --build-arg "BASE=$base" -t bridge-ci empty-context -f Dockerfile && break
           done
           docker image inspect bridge-ci >/dev/null
-      - name: Compare the stock bridge and AOTC without external networking
+      - uses: actions/download-artifact@v5
+        with:
+          name: aotc-x86_64
+          run-id: 50628290973
+          github-token: ${{ github.token }}
+          path: smoke
+      - run: cd smoke && sha256sum -c SHA256SUMS
+      - name: Exercise original ELF constructors in an isolated AVD
         run: |
+          set -eu
+          src=engine/src/android
+          cat > smoke/check_load.c <<'C'
+          #include <jni.h>
+          #include "native_bridge.h"
+          #include <stdio.h>
+          #include <dlfcn.h>
+          #include <stdlib.h>
+          JNIEXPORT jint JNICALL Java_OnLoadProbe_test(JNIEnv* env, jclass cls, jstring dir, jstring file) {
+            JavaVM* vm=NULL;
+            if ((*env)->GetJavaVM(env, &vm)!=JNI_OK) return -1;
+            const char *cache=(*env)->GetStringUTFChars(env,dir,NULL);
+            const char *path=(*env)->GetStringUTFChars(env,file,NULL);
+            void* bridge = dlopen("/data/local/tmp/ctor-check/libaotc.so",RTLD_NOW|RTLD_LOCAL);
+            if(!bridge){fprintf(stderr,"dlopen: %s\n",dlerror());return -2;}
+            const NativeBridgeCallbacks* nb=dlsym(bridge,"NativeBridgeItf");
+            if(!nb||!nb->initialize(NULL,cache,"arm64"))return -3;
+            void* lib=nb->loadLibrary(path,RTLD_NOW);
+            if(!lib){fprintf(stderr,"load: %s\n",nb->getError());return -4;}
+            fprintf(stderr,"constructors complete\n");
+            typedef jint (*Entry)(JavaVM*, void*);
+            Entry fn=(Entry)nb->getTrampoline(lib,"JNI_OnLoad",NULL,0);
+            if (!fn) return -5;
+            fprintf(stderr,"entering JNI_OnLoad\n");
+            jint r=fn(vm,NULL);
+            fprintf(stderr,"JNI_OnLoad returned %d\n",r);
+            if((*env)->ExceptionCheck(env)) (*env)->ExceptionDescribe(env);
+            return r;
+          }
+          C
+          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android26-clang" -shared -fPIC -O2 -I"$src/nativebridge" smoke/check_load.c -ldl -o smoke/libtest.so
+          cd smoke
+          cat >OnLoadProbe.java <<'JAVA'
+          public class OnLoadProbe {
+            static native int test(String dir,String file);
+            public static void main(String[] args) {
+                System.load(args[0]);
+                System.out.println("result=" + test(args[1],args[2]));
+            }
+          }
+          JAVA
+          javac -source 8 -target 8 OnLoadProbe.java
+          d8=$(find "$ANDROID_HOME/build-tools" -name d8 | sort -V | tail -1)
+          "$d8" --min-api 26 --output probe.jar OnLoadProbe.class
+          mkdir inputs
+          for app in arm64-v8a/*.apk; do
+            dest="inputs/$(basename "$app" .apk)"
+            mkdir "$dest"
+            unzip -qj "$app" 'lib/arm64-v8a/*.so' -d "$dest/"
+          done
+          sed '/^for _ in {1..5}; do/,$d' run.sh > offline.sh
+          cat >>offline.sh <<'BOOT'
+          set -eu
+          adb shell getprop ro.build.fingerprint | tee evidence/props.txt
+          test "$(adb shell id -u)" = 2000
+          remote=/data/local/tmp/ctor-check
+          adb shell "mkdir -m 700 $remote && mkdir -m 700 $remote/cache"
+          adb push libaotc.so libtest.so probe.jar inputs "$remote/" >/dev/null
+          adb shell chmod 444 "$remote/probe.jar"
+          for path in inputs/*; do
+            app=$(basename "$path")
+            log="evidence/$app-onload.txt"
+            rc=0
+            adb logcat -c
+            timeout 36 adb shell "AOTC_TRACE_IMPORTS=1 CLASSPATH=$remote/probe.jar app_process /system/bin OnLoadProbe $remote/libtest.so $remote/cache $remote/$path/libmsaoaidsec.so" >"$log" 2>&1 || rc=$?
+            echo "exit=$rc" >>"$log"
+            adb logcat -d -s aotc-fatal aotc-diag aotc-jni AndroidRuntime > "$log-android"
+            echo "$app"
+            grep -E '^exit=|entering|^  code|^  x30|^  pc  |^result=|^load:|^dlopen:' "$log" || true
+          done
+          BOOT
           docker run --rm --network none --device=/dev/kvm --shm-size=1g \
             -v "$ANDROID_HOME:$ANDROID_HOME:ro" -e ANDROID_HOME \
-            -v "$PWD/smoke:$PWD/smoke" -w "$PWD/smoke" -e ANDROID_AVD_HOME="$PWD/smoke/avd" \
-            bridge-ci bash -c 'set -o pipefail; timeout 400 bash start.sh 2>&1 | tee evidence/probe.log'
+            -v "$PWD:$PWD" -w "$PWD" -e ANDROID_AVD_HOME="$PWD/avd" bridge-ci bash offline.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: api-${{ matrix.shard }}
+          name: ctor-${{ matrix.shard }}
           path: smoke/evidence/
           if-no-files-found: warn
-          retention-days: 4
+          retention-days: 2
+

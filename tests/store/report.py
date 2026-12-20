@@ -12,7 +12,7 @@ FIELDS = ("mode", "package", "version", "status", "abi", "loaded", "mapped", "co
           "action", "new_labels", "removed_labels", "back_sent", "back_delta", "restored", "assertion", "move",
           "api", "shard", "aot_ready", "privacy", "guest", "feature", "feature_changed", "background",
           "resumed", "playback", "controls", "crash", "anr", "backend_calls", "object_hits",
-          "dispatch_entries", "translation_ms", "missing_imports", "bridge_errors")
+          "dispatch_entries", "translation_ms", "missing_imports", "bridge_errors", "reported_jit_fills")
 STABLE = {"observed", "unchanged"}
 
 

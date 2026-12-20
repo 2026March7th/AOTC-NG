@@ -13,6 +13,12 @@ import report
 
 
 class DriverTest(unittest.TestCase):
+    def test_fallback_reports_are_cumulative_per_process(self):
+        log = "\n".join(f"01-02 12:34:00.000 {pid} 42 I aotc-diag: [JIT] fills={n} offset=0x40"
+                        for pid, n in ((1, 2), (1, 1), (1, 2), (2, 8)))
+        self.assertEqual(drive.reported_fills(log), 10)
+        self.assertEqual(drive.reported_fills(""), 0)
+
     def test_timing_relaunch_keeps_first_run(self):
         trial = "".join(f"{i} {100 + i} 90\n" for i in range(12))
         repeat = "0 100 1\n1 101 2\n"
