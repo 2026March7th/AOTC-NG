@@ -7,6 +7,7 @@
 #include <fcntl.h>
 #include <libgen.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
@@ -32,6 +33,18 @@ static int check_pipe(void) {
 
 static int check_io(ANativeActivity* activity) {
     if (!check_pipe()) return 0;
+    char path[1024];
+    int length = snprintf(path, sizeof path, "%s/io-XXXXXX", activity->internalDataPath);
+    if (length < 0 || (size_t)length >= sizeof path) return 0;
+    int file = mkstemp(path);
+    if (file < 0) return 0;
+    unlink(path);
+    int allocated = posix_fallocate64(file, 0, 4096) == 0 && lseek(file, 0, SEEK_END) == 4096;
+    void* page = mmap64(NULL, 8192, PROT_READ | PROT_WRITE, MAP_PRIVATE, file, 0);
+    int intact = page != MAP_FAILED && lseek(file, 0, SEEK_END) == 4096;
+    if (page != MAP_FAILED) munmap(page, 8192);
+    close(file);
+    if (!allocated || !intact) return 0;
     if (android_get_device_api_level() != activity->sdkVersion) return 0;
     int fd = open("/proc/self/aotc-missing-file", O_RDONLY);
     if (fd >= 0 || errno != ENOENT) return 0;

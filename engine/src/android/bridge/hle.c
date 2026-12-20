@@ -19,7 +19,7 @@ static const char* const system_libraries[] = {
     "libc.so",     "libm.so",       "libdl.so",      "liblog.so",       "libandroid.so",    "libz.so",
     "libEGL.so",   "libGLESv1_CM.so", "libGLESv2.so", "libGLESv3.so",    "libvulkan.so",     "libOpenSLES.so",
     "libaaudio.so", "libmediandk.so", "libjnigraphics.so", "libnativewindow.so", "libstdc++.so", "libc++.so",
-    "libsync.so",  "libbinder_ndk.so", "libcamera2ndk.so", "libOpenMAXAL.so", "libneuralnetworks.so",
+    "libsync.so",  "libbinder_ndk.so", "libcamera2ndk.so", "libOpenMAXAL.so", "libneuralnetworks.so", "libamidi.so",
 };
 
 bool hle_is_system_library(const char* name) {

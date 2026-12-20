@@ -46,7 +46,7 @@ static void load_graphics(void) {
 static void graphics_call(CPU* c, void* data) {
     const GraphicsEntry* e = data;
     if (e->count <= 6) hle_call(c, e->fn, 'I', NULL);
-    else hle_call_wide(c, e->fn, 'I', "IIIIIIIIIIII" + (12 - e->count));
+    else hle_call_wide(c, e->fn, 'I', &"IIIIIIIIIIII"[12 - e->count]);
 }
 
 static int graphics_compare(const void* key, const void* item) {

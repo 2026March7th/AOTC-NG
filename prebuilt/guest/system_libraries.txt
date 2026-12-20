@@ -8,6 +8,7 @@ libGLESv3.so
 libOpenMAXAL.so
 libOpenSLES.so
 libaaudio.so
+libamidi.so
 libandroid.so
 libbinder_ndk.so
 libc++.so

@@ -135,16 +135,23 @@ static Entry entries[] = {
     N(ANativeWindow_acquire), N(ANativeWindow_release), N(ANativeWindow_getWidth), N(ANativeWindow_getHeight),
     N(ANativeWindow_getFormat), N(ANativeWindow_setBuffersTransform), N(ANativeWindow_setBuffersDataSpace),
     N(AHardwareBuffer_allocate), N(AHardwareBuffer_acquire), N(AHardwareBuffer_release),
-    N(AHardwareBuffer_describe), N(AHardwareBuffer_lock), N(AHardwareBuffer_unlock), N(ANativeWindow_setBuffersGeometry), N(ANativeWindow_lock), N(ANativeWindow_unlockAndPost)
+    N(AHardwareBuffer_describe), N(AHardwareBuffer_lock), N(AHardwareBuffer_unlock),
+    N(ANativeWindow_setBuffersGeometry), N(ANativeWindow_lock), N(ANativeWindow_unlockAndPost),
+    {"AMidiDevice_fromJava", ENV}, N(AMidiDevice_release), N(AMidiDevice_getType),
+    N(AMidiDevice_getDefaultProtocol), N(AMidiDevice_getNumInputPorts), N(AMidiDevice_getNumOutputPorts),
+    N(AMidiInputPort_open), N(AMidiInputPort_close), N(AMidiInputPort_send),
+    N(AMidiInputPort_sendFlush), N(AMidiInputPort_sendWithTimestamp),
+    N(AMidiOutputPort_open), N(AMidiOutputPort_close), N(AMidiOutputPort_receive)
 };
 #undef N
 #undef F
 
 static void initialize_entries(void) {
     void* android = dlopen("libandroid.so", RTLD_NOW | RTLD_LOCAL);
-    if (!android) return;
+    void* midi = dlopen("libamidi.so", RTLD_NOW | RTLD_LOCAL);
     for (size_t i = 0; i < sizeof entries / sizeof *entries; ++i) {
-        entries[i].fn = dlsym(android, entries[i].name);
+        void* lib = !strncmp(entries[i].name, "AMidi", 5) ? midi : android;
+        if (lib) entries[i].fn = dlsym(lib, entries[i].name);
     }
 }
 

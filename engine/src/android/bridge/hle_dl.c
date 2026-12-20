@@ -25,7 +25,7 @@ static const char* const systems[] = {"libc.so", "libm.so", "libdl.so", "liblog.
                                       "libEGL.so", "libGLESv1_CM.so", "libGLESv2.so", "libGLESv3.so", "libvulkan.so",
                                       "libOpenSLES.so", "libaaudio.so", "libmediandk.so", "libnativewindow.so",
                                       "libjnigraphics.so", "libsync.so", "libstdc++.so", "ld-android.so",
-                                      "libdl_android.so", "libicuuc.so", "libicui18n.so"};
+                                      "libdl_android.so", "libamidi.so", "libicuuc.so", "libicui18n.so"};
 enum { SYSTEM_COUNT = sizeof systems / sizeof *systems, ICU_FIRST = SYSTEM_COUNT - 2 };
 static unsigned char system_handles[SYSTEM_COUNT];
 

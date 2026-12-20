@@ -2539,6 +2539,12 @@ const HleSymbol hle_posix[] = {
 #ifdef __ANDROID__
     /* CLOCK_*, TFD_* and struct itimerspec match between the LP64 ABIs. */
     P(timerfd_create), P(timerfd_settime), P(timerfd_gettime), P(mkdirat), P(renameat), P(fdopendir),
+    P(rewinddir), P(seekdir), P(telldir),
+    P(posix_openpt), P(grantpt), P(unlockpt), P(ptsname), P(ptsname_r),
+    /* Both ABIs use 64-bit off_t. A missing preallocation call must not
+       report success and leave a shared mapping beyond the end of its file. */
+    P(fallocate), PH(fallocate64, fallocate), PH(posix_fallocate64, posix_fallocate),
+    A(mmap64, g_mmap), A(openat64, g_openat),
 #endif
 #else
     ABSENT_ENTRY(eventfd),

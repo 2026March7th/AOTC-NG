@@ -61,7 +61,7 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
         activity_lib, "ANativeActivity_onCreate", NULL, 0);
     CHECK(create);
     ANativeActivityCallbacks callbacks = {0};
-    ANativeActivity activity = {.callbacks = &callbacks, .vm = vm, .env = env,
+    ANativeActivity activity = {.callbacks = &callbacks, .vm = vm, .env = env, .internalDataPath = dir,
                                 .sdkVersion = android_get_device_api_level()};
     int state = 0;
     create(&activity, &state, sizeof state);
