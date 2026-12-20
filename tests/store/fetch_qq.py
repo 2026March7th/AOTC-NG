@@ -68,10 +68,28 @@ def shard_apps(apps, shard, total, isolate):
     return [app for app in apps[shard::total] if app["package"] != isolate]
 
 
+def manifest(daily, packages="", baseline_api=""):
+    path = Path(__file__).with_name("daily120.tsv" if daily else "yingyongbao.tsv")
+    with path.open(encoding="utf-8") as file:
+        apps = list(csv.DictReader(file, delimiter="\t"))
+    names = {app["package"] for app in apps}
+    if len(names) != len(apps) or (daily and len(names) != 120):
+        raise ValueError("incomplete or duplicate manifest")
+    if packages:
+        wanted = set(packages.split())
+        if not wanted or not wanted <= names:
+            raise ValueError("unknown package selection")
+        apps = [app for app in apps if app["package"] in wanted]
+    if baseline_api:
+        if not daily or baseline_api not in {"36", "37"}:
+            raise ValueError("invalid baseline assignment")
+        apps = [app for app in apps if app["baseline_api"] == baseline_api]
+    return apps
+
+
 if __name__ == "__main__":
     shard, total = int(os.getenv("SHARD", "0")), int(os.getenv("TOTAL", "1"))
-    with open("yingyongbao.tsv", encoding="utf-8") as file:
-        apps = list(csv.DictReader(file, delimiter="\t"))
+    apps = manifest(os.getenv("AOTC_DAILY") == "1", os.getenv("AOTC_PACKAGES"), os.getenv("BASELINE_API"))
     selected = shard_apps(apps, shard, total, os.getenv("ISOLATE"))
     with ThreadPoolExecutor(3) as pool:
         list(pool.map(fetch, selected))
