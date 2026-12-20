@@ -1,9 +1,13 @@
 """Offline checks for the store driver. No emulator or account needed."""
+import hashlib
+import io
 import json
 from pathlib import Path
+from subprocess import CompletedProcess
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+import zipfile
 
 from PIL import Image
 import drive
@@ -13,6 +17,37 @@ import report
 
 
 class DriverTest(unittest.TestCase):
+    def test_download_resume_and_cache(self):
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w") as apk:
+            apk.writestr("lib/arm64-v8a/libsample.so", b"test")
+        payload = data.getvalue()
+        app = dict(package="org.test", url="https://imtt.dd.qq.com/test.apk",
+                   abis="arm64-v8a", sha256=hashlib.sha256(payload).hexdigest())
+        with TemporaryDirectory() as tmp, patch("builtins.print"):
+            folder = Path(tmp)
+            target = folder / "org.test.apk"
+            target.write_bytes(b"stale")
+
+            def transfer(args):
+                self.assertFalse(target.exists())
+                path = Path(args[args.index("-o") + 1])
+                if "--continue-at" not in args:
+                    path.write_bytes(payload[:12])
+                    return CompletedProcess(args, 28)
+                self.assertEqual(args[args.index("--continue-at") + 1], "-")
+                path.write_bytes(path.read_bytes() + payload[12:])
+                return CompletedProcess(args, 0)
+
+            with patch.object(fetch_qq.subprocess, "run", side_effect=transfer) as run:
+                fetch_qq.fetch(app, folder)
+                self.assertEqual(target.read_bytes(), payload)
+                fetch_qq.fetch(app, folder)
+                self.assertEqual(run.call_count, 2)
+                fetch_qq.fetch(dict(app, sha256="f" * 64), folder)
+                self.assertFalse(target.exists())
+                self.assertEqual(run.call_count, 4)
+
     def test_fallback_reports_are_cumulative_per_process(self):
         log = "\n".join(f"01-02 12:34:00.000 {pid} 42 I aotc-diag: [JIT] fills={n} offset=0x40"
                         for pid, n in ((1, 2), (1, 1), (1, 2), (2, 8)))

@@ -6,33 +6,53 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 import zipfile
 
 
-def fetch(app):
+def download(url, path):
+    # Resume at most once on an interrupted transfer. Only a verified full
+    # archive is ever moved into the directory enumerated by the driver.
+    args = ["curl", "-fsS", "--proto", "=https", "--connect-timeout", "12",
+            "--max-time", "210", "--max-filesize", "980000000", "-o", str(path)]
+    result = subprocess.run([*args, url])
+    if result.returncode in (6, 7, 18, 28, 52, 55, 56, 92):
+        resume = ["--continue-at", "-"] if path.exists() and path.stat().st_size else []
+        result = subprocess.run([*args, *resume, url])
+    return result.returncode == 0
+
+
+def verified(path, app):
+    with path.open("rb") as apk:
+        if hashlib.file_digest(apk, "sha256").hexdigest() != app["sha256"]:
+            return False
+    try:
+        with zipfile.ZipFile(path) as apk:
+            abis = sorted({n.split("/")[1] for n in apk.namelist()
+                           if n.startswith("lib/") and n.endswith(".so")})
+    except zipfile.BadZipFile:
+        return False
+    return ("arm64-v8a" in abis and ",".join(abis) == app["abis"]
+            and not any(a.startswith("x86") for a in abis))
+
+
+def fetch(app, folder=Path("arm64-v8a")):
     package, url = app["package"], app["url"]
     if not re.fullmatch(r"[a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)+", package):
         raise ValueError(package)
     if not re.fullmatch(r"https://imtt\.dd\.qq\.com/[\w./?%+=&-]+", url):
         raise ValueError(url)
-    target = Path("arm64-v8a") / (package + ".apk")
+    target = folder / (package + ".apk")
     target.parent.mkdir(exist_ok=True)
-    result = subprocess.run(["curl", "-fsS", "--proto", "=https", "--connect-timeout", "12",
-                             "--max-time", "165", "--retry", "1", "--retry-max-time", "120",
-                             "--max-filesize", "980000000", "-o", str(target), url])
-    if not result.returncode:
-        with target.open("rb") as apk:
-            digest = hashlib.file_digest(apk, "sha256").hexdigest()
-        if digest == app["sha256"]:
-            with zipfile.ZipFile(target) as apk:
-                abis = sorted({n.split("/")[1] for n in apk.namelist()
-                               if n.startswith("lib/") and n.endswith(".so")})
-            if "arm64-v8a" in abis and ",".join(abis) == app["abis"] and not any(
-                    a.startswith("x86") for a in abis):
-                print(package, abis, digest, flush=True)
+    if target.is_symlink() or not target.is_file() or not verified(target, app):
+        target.unlink(missing_ok=True)
+        with tempfile.TemporaryDirectory(dir=folder) as tmp:
+            path = Path(tmp) / "payload"
+            if not download(url, path) or not verified(path, app):
+                print(package, "unavailable or mismatched", flush=True)
                 return
-    target.unlink(missing_ok=True)
-    print(package, "unavailable or mismatched", flush=True)
+            path.replace(target)
+    print(package, app["abis"], app["sha256"], flush=True)
 
 
 def shard_apps(apps, shard, total, isolate):
