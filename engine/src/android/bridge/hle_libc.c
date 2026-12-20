@@ -726,7 +726,6 @@ static void g_syslog(CPU* c, void* data) {
 }
 
 /* the scanf family: every argument after the format is a pointer, so the host's takes them as they are */
-typedef int (*Scan)(const char*, const char*, ...);
 enum { SCAN_MOST = 24 };
 /* the pointers a scanf format stores through: one for each conversion but %% and the suppressed (%*d), %n's too, or
    the highest of their positions (%2$d). Only those are read: the guest's stack can end right after the last one */
@@ -797,58 +796,65 @@ static int scan_unpositioned(const char* f, char* out, unsigned order[SCAN_MOST]
     *out = 0;
     return n;
 }
-static int scan_pointers(const char* in, const char* format, GuestArgs* a) {
+/* Do not read a whole line for fscanf. Bionic must keep the stream position,
+   unread suffix, multibyte state and EOF/error indicators between calls. */
+static int scan_pointers(FILE* stream, const char* text, const char* format, GuestArgs* a) {
     unsigned count = scan_count(format);
     if (count > SCAN_MOST) {
-        fprintf(stderr,
-                "scarletnx-android: a scanf format stores through %u pointers, the bridge passes %d at most: "
-                "it returns -1 (EOF) for \"%s\"\n",
-                count, SCAN_MOST, format);
+        errno = EOVERFLOW;
         return EOF;
     }
-    uint64_t p[SCAN_MOST] = {0};
-    for (unsigned i = 0; i < count; ++i) p[i] = args_int(a);
+    void* p[SCAN_MOST] = {0};
+    for (unsigned i = 0; i < count; ++i) p[i] = (void*)(uintptr_t)args_int(a);
+    char* plain = NULL;
     if (strchr(format, '$')) {
-        char* plain = malloc(strlen(format) + 1);
+        plain = malloc(strlen(format) + 1);
+        if (!plain) return EOF;
         unsigned order[SCAN_MOST];
-        int n = plain ? scan_unpositioned(format, plain, order) : -1;
+        int n = scan_unpositioned(format, plain, order);
         if (n < 0) {
             free(plain);
+            errno = EOVERFLOW;
             return EOF;
         }
-        uint64_t q[SCAN_MOST] = {0};
-        for (int i = 0; i < n; ++i) q[i] = order[i] < count ? p[order[i]] : 0;
-        int r = sscanf(in, plain, q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7], q[8], q[9], q[10], q[11], q[12],
-                       q[13], q[14], q[15], q[16], q[17], q[18], q[19], q[20], q[21], q[22], q[23]);
-        free(plain);
-        return r;
+        void* original[SCAN_MOST];
+        memcpy(original, p, sizeof original);
+        for (int i = 0; i < n; ++i) {
+            if (order[i] >= count) {
+                free(plain);
+                errno = EINVAL;
+                return EOF;
+            }
+            p[i] = original[order[i]];
+        }
+        format = plain;
     }
-    return sscanf(in, format, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13],
-                  p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23]);
-}
-static void g_sscanf(CPU* c, void* data) {
-    (void)data;
-    GuestArgs a;
-    args_from_registers(&a, c, 2, 0);
-    X(0) = (uint64_t)(int64_t)scan_pointers(STR(0), STR(1), &a);
-}
-static void g_vsscanf(CPU* c, void* data) {
-    (void)data;
-    GuestArgs a;
-    args_from_va_list(&a, X(2));
-    X(0) = (uint64_t)(int64_t)scan_pointers(STR(0), STR(1), &a);
-}
-static void g_fscanf(CPU* c, void* data) {
-    (void)data;
-    /* a line at a time: what the engine reads this way (proc files, configs) is line-oriented */
-    char line[4096];
-    if (!fgets(line, sizeof line, hle_file(X(0)))) {
-        X(0) = (uint64_t)(int64_t)EOF;
-        return;
+#define SCAN_ARGS p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], \
+                  p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23]
+    int result;
+    if (stream) result = fscanf(stream, format, SCAN_ARGS);
+    else if (text) result = sscanf(text, format, SCAN_ARGS);
+    else {
+        errno = EBADF;
+        result = EOF;
     }
+#undef SCAN_ARGS
+    free(plain);
+    return result;
+}
+
+static void g_scan(CPU* c, void* data) {
+    const char* name = data;
+    bool va = name[0] == 'v';
+    if (va) ++name;
+    bool from_file = name[0] == 'f';
+    bool from_text = name[0] == 's' && name[1] == 's';
+    unsigned fmt = from_file || from_text ? 1 : 0;
     GuestArgs a;
-    args_from_registers(&a, c, 2, 0);
-    X(0) = (uint64_t)(int64_t)scan_pointers(line, STR(1), &a);
+    if (va) args_from_va_list(&a, X(fmt + 1));
+    else args_from_registers(&a, c, fmt + 1, 0);
+    FILE* stream = from_file ? hle_file(X(0)) : from_text ? NULL : stdin;
+    X(0) = (uint64_t)(int64_t)scan_pointers(stream, from_text ? STR(0) : NULL, STR(fmt), &a);
 }
 
 /* ---- ctype: bionic's table of the BSD flags, indexed by the character plus one (EOF is -1) ---- */
@@ -1779,9 +1785,12 @@ const HleSymbol hle_libc[] = {
     {"vprintf", g_printf, (void*)2},
     {"vfprintf", g_printf, (void*)3},
     {"syslog", g_syslog, NULL},
-    {"sscanf", g_sscanf, NULL},
-    {"vsscanf", g_vsscanf, NULL},
-    {"fscanf", g_fscanf, NULL},
+    {"scanf", g_scan, (void*)"scanf"},
+    {"vscanf", g_scan, (void*)"vscanf"},
+    {"sscanf", g_scan, (void*)"sscanf"},
+    {"vsscanf", g_scan, (void*)"vsscanf"},
+    {"fscanf", g_scan, (void*)"fscanf"},
+    {"vfscanf", g_scan, (void*)"vfscanf"},
     /* ctype */
     {"_ctype_", NULL, &ctype_pointer},
     {"__ctype_get_mb_cur_max", ctype_get_mb_cur_max, NULL},
