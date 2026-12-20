@@ -223,6 +223,10 @@ def exercise(row, folder, restart=False):
         row["error"] = abi[:120]
         return "wrong-abi"
     row["abi"] = ABI
+    if MODE == "aotc" and os.getenv("AOTC_PREPARE") == "1" and not restart:
+        from prepare import prepare
+        row["prepare"] = prepare(sh, pkg)
+        print("preparation", pkg, row["prepare"]["status"], flush=True)
     if MODE == "aotc" and os.getenv("AOTC_PROFILE") == "1" and not restart:
         if not re.fullmatch(r"[a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)+", pkg):
             raise ValueError("invalid package")

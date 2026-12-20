@@ -95,6 +95,36 @@ python3 "$here/pad_dynstr.py" "$arm/libsibling.so"
 #include <dlfcn.h>
 #include <stdint.h>
 #include <android/bitmap.h>
+#include <stdio.h>
+#include <stdarg.h>
+#include <unistd.h>
+
+static int scan_next(FILE* stream, const char* format, ...) {
+    va_list args;
+    va_start(args, format);
+    int result = vfscanf(stream, format, args);
+    va_end(args);
+    return result;
+}
+
+static int scan_stream(void) {
+    int fds[2];
+    if (pipe(fds)) return 0;
+    const char text[] = "19 23\n7\n8!";
+    int written = write(fds[1], text, sizeof text - 1);
+    close(fds[1]);
+    FILE* f = fdopen(fds[0], "r");
+    if (!f) { close(fds[0]); return 0; }
+    int a, b, c, d;
+    char suffix;
+    int ok = written == sizeof text - 1 && fscanf(f, "%d", &a) == 1 &&
+             scan_next(f, "%d %d %d", &b, &c, &d) == 3 &&
+             fscanf(f, "%c", &suffix) == 1 && suffix == '!' &&
+             fscanf(f, "%d", &d) == EOF && feof(f) &&
+             a == 19 && b == 23 && c == 7 && d == 8;
+    fclose(f);
+    return ok;
+}
 static jint inspect(JNIEnv* env, jclass cls, jobject image) {
     AndroidBitmapInfo info;
     void* pixels = NULL;
@@ -147,7 +177,7 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
     jsize count = -1;
     if (!created || created(NULL, 0, &count) || count != 0 ||
         created(&found, 1, &count) || count != 1 || found != vm) return JNI_ERR;
-    if (scope_value() != 19 || from_parent() != 23) return JNI_ERR;
+    if (!scan_stream() || scope_value() != 19 || from_parent() != 23) return JNI_ERR;
     int state = 0;
     luaL_openlibs(&state);
     if (state != 2) return JNI_ERR;
