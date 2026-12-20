@@ -15,11 +15,11 @@ python3 tests/store/daily_matrix.py baseline 277bba41be4d217fb2579db95fdb9f4cd23
 - `profile` 默认关闭。驱动通过 `AOTC_PROFILE=1` 在测试应用私有目录放置开关，只读取 PID、格式版本与长度相符的记录。进程未留下记录时，执行证据为未知。完整匹配日志、ANR 线程栈和故障地址仅用于本地排查，公开表保留包名和相对偏移。
 - 如需定位原始指令，在干净的测试容器内设置 `AOTC_PROFILE=1 AOTC_TRACE_LIBRARY=libexample.so`。驱动创建 `code_cache/.aotc-profile/trace-libexample.so` 目录。仅在重新编译选定库时生成有上限的指令映射。缓存命中或映射缺失时，不用最近入口推测故障指令。
 - `fault_blocks` 记录最近的已登记入口。`fault_instructions` 仅记录宿主指令区间对应的 ARM64 来源。`jit_percent` 的分母仅含分派表计数，不含直连调用。`jit_fills` 为成功补编次数。编译、加载和锁等待时间按进程累计，不等同于冷启动延迟。
-- `prepare` 在新建的测试环境中按 [15 款应用的启动清单](startup.tsv)预编译指定的库。只发布准备成功且未执行来宾代码的私有目录，单列准备耗时和启动时缓存命中。其他应用保留 `no-recipe`。测试与性能对照要分别报告预编译、缓存和诊断开关。
+- `prepare` 在新建的测试环境中按 [16 款应用的启动清单](startup.tsv)预编译指定的库。只发布准备成功且未执行来宾代码的私有目录，单列准备耗时和启动时缓存命中。其他应用保留 `no-recipe`。测试与性能对照要分别报告预编译、缓存和诊断开关。
 - `recovered` 要求进入前台、进入后台、原进程恢复且未观测到崩溃和 ANR。`feature_changed` 仅代表点击后的页面变化。协议、弹窗和页面切换不能代替播放、保存或重开文档等核心功能断言。
 
-- 单选 `koreader` 运行固定版本的官方 ARM64 安装包。该用例不占应用宝的 120 个名额。在两个离线镜像上打开 240 行文本，核对第 1、2、3、2、1 页正文像素与菜单，检查切回前台后的内容、进程、AOT 记录和错误日志。更换镜像、语言、分辨率或字体后需人工复核模板。
-- `daily120` runs every pinned APK on both images. Networking is off by default. Only this corpus accepts `online` for public DNS and HTTP(S). `offline_dialogs` independently allows ordinary privacy prompts. `prepare` selects the 15 startup lists. Publish the precompile cost separately. `koreader` uses an independent, offline ARM64 fixture with known page and menu images, process identity and AOT checks.
+- 单选 `koreader` 运行固定版本的官方 ARM64 安装包。该用例不占应用宝的 120 个名额。在两个离线镜像上打开 240 行文本，核对第 1、2、3、2、1 页正文像素与菜单，切回前台后再翻一页，检查内容、进程、AOT 记录和错误日志。更换镜像、语言、分辨率或字体后需人工复核模板。
+- `daily120` runs every pinned APK on both images. Networking is off by default. Only this corpus accepts `online` for public DNS and HTTP(S). `offline_dialogs` independently allows ordinary privacy prompts. `prepare` selects the 16 startup lists. Publish the precompile cost separately. `koreader` uses an independent, offline ARM64 fixture with known page and menu images, process identity and AOT checks.
 
 [审查记录与故障证据](../../docs/review/README.md)
 
@@ -51,6 +51,19 @@ Set `AOTC_QQ_RESTARTS` to 1 or 2 to restart each installed app after a force-sto
 - `run.sh` checks the emulator and bridge, runs the x86-64 and stock ARM64 controls, then bind-mounts the candidate over the stock bridge in the disposable AVD. It verifies the bytes seen by PID 1 and restarts the framework. The test exercises the bridge without installing the optional guest directory or editing system properties.
 - `drive.py` installs one APK at a time, verifies `primaryCpuAbi` and launches its main activity. It prefers a package-specific control, then a named action or a known canvas location. Other screens receive a scroll. It records screenshots, foreground state, process survival, native loads and crash logs. Each app is removed before the next install. No accounts or online playback are tested.
 - `benchmark.sh` compiles one scalar image smoothing kernel for both ABIs. It runs separately from the store sample. Compare checksums for all 12 calls and take the median of calls 3–12. `timing-*.txt` records elapsed time. `cpu-*.txt` measures CPU time on the calling thread only. Compare results on the same runner. Failed or incomplete trials have no timing ratio. Use `python tests/store/report.py evidence --timings-only` for an archive without app sessions.
+
+## 四组性能对照 · Four-way measurements
+
+[运行配置](https://github.com/2026March7th/AOTC-NG/blob/51b8befac726177844de4cabc7e5a81c77d95cff/.github/workflows/probe.yml)使用同一台临时宿主上的四个干净模拟器，随机轮换模式。每项 12 个样本，前两个预热。各模式先取各项后十次的中位数，再对耗时比值求几何平均。调用线程 CPU 时间不包含新建线程的 CPU 时间。Houdini 只用于许可覆盖的临时对照，发布包不包含该翻译器。
+
+The [benchmark runner](https://github.com/2026March7th/AOTC-NG/blob/51b8befac726177844de4cabc7e5a81c77d95cff/.github/workflows/probe.yml) randomizes four clean AVD runs on a common host per image. Drop two warm-ups and take the median of the next ten samples, then the geometric mean of per-workload time ratios. Calling-thread CPU excludes child threads. Houdini is for separately licensed comparisons only.
+
+```sh
+# Check original mounts, crashes, results and timing streams.
+python3 tests/store/suite.py evidence "$BRIDGE_SHA256" workloads.tsv
+# Reproduce the arithmetic from the public table, without raw device logs.
+python3 tests/store/suite.py --replay docs/measurements/workloads-117188e.tsv
+```
 
 ## 汇总 · Report
 

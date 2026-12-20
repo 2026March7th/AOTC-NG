@@ -2,6 +2,8 @@
 
 [中文](README.md) · [Inventory](inventory.tsv) · [Review ledger](ledger.tsv) · [0xc cases](../measurements/fault-0xc.tsv)
 
+[First review, application regression and four-way benchmarks](round-1.en.md)
+
 The inventory covers every staged path except itself. The source denominator includes the engine, scripts, tests and workflows. Data, packaging, binaries and documentation have separate totals. Deleted files receive no credit. Upstream ScarletNX files fetched at build time need a separate review.
 
 Each ledger row identifies the exact Git blob and commit, inclusive line intervals, a finding, a fix if any and regression evidence. Overlapping intervals count once. An edit invalidates credit for the entire file until re-reviewed. The checker verifies the accounting. Review quality still depends on the reviewer.

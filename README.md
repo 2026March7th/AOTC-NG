@@ -6,7 +6,7 @@ AOTC-NG 是 Android x86-64 的实验性 NativeBridge。ScarletNX 按 ARM64 ELF �
 
 [翻译模式和限制](docs/HOW-TO-EDIT.md)　默认使用 `hybrid`。先加载或生成静态对象，遇到遗漏的间接跳转目标时，才在已翻译的只读 ELF 代码段内用 JIT 补编。可用 `AOTC_MODE=static` 关闭补编。匿名可执行页和自修改代码仍不受支持。
 
-**先看[兼容性和性能实测](docs/STATIC-AOT.md)**。首次启动可能需要编译代码。部分应用在初始化、图形渲染或后台线程中失败。选择了 ARM64、进入启动页、完成功能操作是三个独立的检查项。
+**[双系统 120 款应用和九项性能对照](docs/review/round-1.md)** · [历史测试](docs/STATIC-AOT.md)。首次启动可能需要编译代码。部分应用在初始化、图形渲染或后台线程中失败。选择了 ARM64、进入启动页、完成功能操作是三个独立的检查项。
 
 [逐行审查清单与故障定位](docs/review/README.md) · [固定样本与复测方法](tests/store/README.md)
 

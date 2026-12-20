@@ -2,6 +2,8 @@
 
 [English](README.en.md) · [全仓清单](inventory.tsv) · [审查记录](ledger.tsv) · [0xc 样本](../measurements/fault-0xc.tsv)
 
+[首轮审查、应用回归与四组性能对照](round-1.md)
+
 ## 如何核对
 
 清单按 Git 暂存区生成，列出除清单自身以外的每一个文件。覆盖率的分母是 `source` 类文件的总行数，包含引擎、脚本、测试和工作流。文档、数据、打包内容和二进制分别统计。删除的源码不计入已审行数。依赖构建时下载的 ScarletNX 源码还需单独审查。
