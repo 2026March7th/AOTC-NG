@@ -3,7 +3,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${NDK:?set NDK}"
-mkdir -p audit
 mkdir -p audit/units
 repo=$PWD
 export TC="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
@@ -17,8 +16,13 @@ cd "$SRC"
 source "$AUDIT/flags"
 name=${1#engine/src/android/}
 out="$AUDIT/units/${name//\//_}.txt"
+arch=x86_64
+if [[ "$name" == tests/apk/activity.c ]]; then
+    arch=aarch64
+    COMMON=(-std=gnu2x -O2 -fPIC -fno-builtin)
+fi
 set +e
-timeout 125 "$TC/bin/x86_64-linux-android26-clang" "${COMMON[@]}" -I"$REPO/engine/src" -I"$REPO/engine/src/android/nativebridge" --analyze -Xanalyzer -analyzer-output=text -Wno-error "$REPO/$1" > "$out" 2>&1
+timeout 125 "$TC/bin/${arch}-linux-android26-clang" "${COMMON[@]}" -I"$REPO/engine/src" -I"$REPO/engine/src/android/nativebridge" --analyze -Xanalyzer -analyzer-output=text -Wno-error "$REPO/$1" > "$out" 2>&1
 echo "STATUS=$?" >> "$out"
 EOS
 git ls-files 'engine/*.c' | xargs -n1 -P4 bash audit/scan

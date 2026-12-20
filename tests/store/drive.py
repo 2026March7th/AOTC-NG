@@ -8,15 +8,16 @@ import time
 import xml.etree.ElementTree as ET
 from PIL import Image, ImageChops
 
-MODE = sys.argv[1]
-ABI = "x86_64" if MODE == "native" else "arm64-v8a"
-OUT = Path("evidence") / MODE
-OUT.mkdir(parents=True, exist_ok=True)
 SAFE = re.compile(r"settings?|options|preference|about|how to|tutorial|skip|close|dismiss|"
                   r"not now|next|got it|start|start game|begin|get started|new game|easy|play|practice|search|"
                   r"menu|more options|library|playlist|help|privacy policy|隐私政策|设置|跳过|稍后|"
                   r"navigation drawer|open navigation drawer|open navigation menu|open menu|more|info|statistics|"
                   r"history|favorites|albums|artists|songs|tracks|folders|new puzzle|browse|recent|offline|timer|clock|"
+                  r"all|explore|discover|local|list|calendar|categories|bookmarks|sort|filters?|view|show more|"
+                  r"themes?|appearance|display|choose language|languages?|examples?|demo|details|next page|"
+                  r"navigation menu|open drawer|skip intro|skip tutorial|skip for now|use offline|offline mode|"
+                  r"gallery view|playlists|my books|new note|new project|new list|collections|new document|"
+                  r"help & feedback|what.s new|FAQ|stopwatch|pomodoro|map view|weekly|monthly|week|year|"
                   r"continue without an account|learn more|instructions|how to play|select level|levels|"
                   r"notes tech splash screen\. tap the screen to continue", re.I)
 
@@ -54,6 +55,7 @@ def changed_pixels(first, second):
 
 # Prefer a feature of the pinned package. Only non-destructive guest actions.
 ACTIONS = {
+    "com.avizitrx.sunrise.signal": "Tuesday, December 1, 2026",
     "com.aradia.audiobook": "Fantasy & Sci-Fi",
     "com.chrbayer.mathe_trainer": "All results",
     "com.fitforge.fitforge": "Exercises Tab 2 of 7",
@@ -100,7 +102,7 @@ def labels(pkg, folder, name):
         if node.get("package") != pkg or node.get("enabled") != "true":
             continue
         label = (node.get("text") or node.get("content-desc") or "").strip()
-        bounds = re.findall(r"\d+", node.get("bounds", ""))
+        bounds = re.findall(r"-?\d+", node.get("bounds", ""))
         if not label or len(label) > 65 or len(bounds) != 4:
             continue
         x, y, xx, yy = map(int, bounds)
@@ -226,7 +228,7 @@ def exercise(row, folder):
                               else ("Guest Mode Privacy Policy", 639, 902))
         if choice is None:
             return "prompt-unrecognized"
-    if not choice and before.size == (720, 1100):
+    if not choice and before.size == (720, 1100) and max(before.histogram()) < 0.97 * before.width * before.height:
         choice = CANVAS.get(pkg)
         if choice:
             row["canvas"] = True
@@ -269,9 +271,10 @@ def exercise(row, folder):
         new = {n[0] for n in labels(pkg, folder, "after.json")}
         old_path = folder / "labels.json"
         old = {n[0] for n in json.loads(old_path.read_text())} if old_path.exists() else set()
-        row["new_labels"] = len(new - old)
-        row["removed_labels"] = len(old - new)
-        if row["tap"][0] == "7+8=":
+        if old_path.exists() and (folder / "after.json").exists():
+            row["new_labels"] = len(new - old)
+            row["removed_labels"] = len(old - new)
+        if row["tap"][0] == "7+8=" and old and new:
             row["assertion"] = "15" in new - old
         if not foreground(pkg) or pid != sh("pidof " + pkg).split():
             return "left-app"
@@ -334,7 +337,12 @@ def run(pkg, version, paired):
     print(MODE, pkg, row["status"], row.get("cold_ms"), flush=True)
 
 
-for line in Path("selection.tsv").read_text().splitlines():
-    package, version, native = line.split("\t")
-    if MODE != "native" or native == "True":
-        run(package, version, native == "True")
+if __name__ == "__main__":
+    MODE = sys.argv[1]
+    ABI = "x86_64" if MODE == "native" else "arm64-v8a"
+    OUT = Path("evidence") / MODE
+    OUT.mkdir(parents=True, exist_ok=True)
+    for line in Path("selection.tsv").read_text().splitlines():
+        package, version, native = line.split("\t")
+        if MODE != "native" or native == "True":
+            run(package, version, native == "True")

@@ -1,0 +1,55 @@
+"""Offline checks for the store driver. No emulator or account needed."""
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from PIL import Image
+import drive
+import report
+
+
+class DriverTest(unittest.TestCase):
+    def test_control_selection(self):
+        xml = """<hierarchy>
+          <node package="org.other" enabled="true" text="Play" bounds="[0,0][30,60]"/>
+          <node package="org.test" enabled="false" text="Start" bounds="[0,0][40,60]"/>
+          <node package="org.test" enabled="true" text="Play" bounds="[-20,0][0,60]"/>
+          <node package="org.test" enabled="true" text="Agree" bounds="[2,4][68,84]"/>
+          <node package="org.test" enabled="true" content-desc="Settings" bounds="[2,4][30,60]"/>
+        </hierarchy>"""
+        with TemporaryDirectory() as root, patch.object(drive, "sh", return_value=xml):
+            self.assertEqual(drive.target("org.test", Path(root)), ("Settings", 16, 32))
+        with TemporaryDirectory() as root, patch.object(drive, "sh", return_value="TIMEOUT"):
+            self.assertIsNone(drive.target("org.test", Path(root)))
+            self.assertFalse((Path(root) / "labels.json").exists())
+
+    def test_frame_difference(self):
+        before = Image.new("L", (10, 10))
+        after = before.copy()
+        after.putpixel((5, 4), 11)
+        self.assertEqual(drive.changed_pixels(before, after), 0)
+        after.putpixel((5, 4), 12)
+        self.assertEqual(drive.changed_pixels(before, after), 0.01)
+
+    def test_evidence(self):
+        with TemporaryDirectory() as root:
+            path = Path(root) / "store-0" / "aotc" / "results.jsonl"
+            path.parent.mkdir(parents=True)
+            rows = [dict(mode="aotc", package="a", status="unavailable"),
+                    dict(mode="aotc", package="b", status="left-app", tapped=True,
+                         tap=["scroll", 1, 2, 3, 4]),
+                    dict(mode="aotc", package="c", status="observed", tapped=True,
+                         tap=["Settings", 10, 20])]
+            path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+            self.assertEqual([r["action"] for r in report.read_results(Path(root)).values()],
+                             ["none", "gesture", "click"])
+            with path.open("a") as out:
+                print(json.dumps(rows[2]), file=out)
+            with self.assertRaises(ValueError):
+                report.read_results(Path(root))
+
+
+if __name__ == "__main__":
+    unittest.main()

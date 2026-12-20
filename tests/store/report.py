@@ -9,7 +9,7 @@ from statistics import median
 
 FIELDS = ("mode", "package", "version", "status", "abi", "loaded", "mapped", "cold_ms", "display_ms",
           "opened", "target", "tapped", "same_process", "idle_delta", "tap_delta", "restart_ms",
-          "new_labels", "removed_labels", "back_sent", "back_delta", "restored", "assertion")
+          "action", "new_labels", "removed_labels", "back_sent", "back_delta", "restored", "assertion")
 STABLE = {"observed", "unchanged"}
 
 
@@ -44,7 +44,10 @@ def read_results(folder):
                 key = row["mode"], row["package"]
                 if key in records or row["mode"] != log.parent.name:
                     raise ValueError(f"duplicate or inconsistent result {key}")
-                row["target"] = row.get("tap", [""])[0]
+                tap = row.get("tap", [])
+                row["target"] = tap[0] if tap else "-"
+                row["action"] = ("none" if not row.get("tapped") else
+                                 "gesture" if len(tap) == 5 else "canvas" if row.get("canvas") else "click")
                 records[key] = row
     if not records:
         raise ValueError("no store-N/MODE/results.jsonl files found")
