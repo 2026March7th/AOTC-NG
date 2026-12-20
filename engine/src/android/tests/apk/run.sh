@@ -19,7 +19,7 @@ cd "$tmp"
 "$tc/x86_64-linux-android26-clang" -shared -fPIC -I"$here/../../nativebridge" \
     "$here/probe.c" -ldl -llog -o "$host/libprobe.so"
 cc=("$tc/aarch64-linux-android26-clang" -fPIC -shared -O2 "-Wl,-z,max-page-size=16384")
-"${cc[@]}" -fno-builtin "$here/activity.c" -landroid -o "$arm/libactivity.so"
+"${cc[@]}" -fno-builtin "$here/activity.c" -landroid -ldl -o "$arm/libactivity.so"
 # Hidden function pointers in RELR data must work without export names,
 # unwind tables, or a first-call compiler. Exceed the old 128-root limit.
 {
@@ -70,6 +70,9 @@ __attribute__((constructor)) static void init(void) {
     if (ok) bias = 6;
 }
 int twice(int n) { return 2 * n + bias; }
+int scope_value(void) { return 19; }
+extern int root_value(void);
+int from_parent(void) { return root_value(); }
 /* Stand-in for the two exported C functions of an embedded LuaJIT VM. */
 void luaL_openlibs(int* state) { *state = 1; }
 int luaJIT_setmode(int* state, int index, int mode) {
@@ -94,6 +97,9 @@ static jint inspect(JNIEnv* env, jclass cls, jobject image) {
     return AndroidBitmap_unlockPixels(env, image) ? -1 : (jint)(info.width * info.height);
 }
 extern int twice(int);
+extern int scope_value(void);
+extern int from_parent(void);
+int root_value(void) { return 23; }
 extern void luaL_openlibs(int*);
 static jint plus_one(JNIEnv* env, jclass cls, jint n) { return n + 1; }
 static jlong plus_two(JNIEnv* env, jclass cls, jlong n) { return n + 2; }
@@ -106,6 +112,7 @@ static jdouble mixed(JNIEnv* env, jclass cls, double a, double b, double c, doub
     return sum;
 }
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
+    if (scope_value() != 19 || from_parent() != 23) return JNI_ERR;
     int state = 0;
     luaL_openlibs(&state);
     if (state != 2) return JNI_ERR;

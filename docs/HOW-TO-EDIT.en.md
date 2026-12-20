@@ -10,6 +10,7 @@ Edit `engine/src/android/` in this repository. Use a separate ScarletNX build tr
 | --- | --- | --- |
 | Bridge missing | `nativebridge/aotc.c` | `NativeBridgeItf` v8, boot properties, selected ABI and cache ownership |
 | Missing library | `bridge/linker.c` | Explicit paths, stored APK entries and bare names. App libraries precede `/system/lib64/aotc/guest` |
+| A constructor fails only after another library loads | `bridge/linker.c` and `bridge/hle_dl.c` | Reverse the load order. Check the global group, `DT_NEEDED` tree and relocation targets. An unrelated `RTLD_LOCAL` export must stay out of scope. |
 | Wrong JNI argument or return | `bridge/jni.c`, `nativebridge/trampoline.c` and `aotc_stub.S` | ART signatures, integer and floating registers, stack arguments and per-thread `JNIEnv` |
 | Window or input failure | `bridge/activity.c`, `graphics.h` and `hle.c` | libandroid windows, EGL/GLES prototypes and callback adapters |
 | Incorrect file or timer behavior | `bridge/hle_posix.c` and `hle_libc.c` | Open flags, file length, per-thread errno and Android API level |

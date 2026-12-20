@@ -4,7 +4,26 @@
 
 **实验分支，不建议替换日用系统桥。** 测试对象是 x86-64 模拟器上的 ARM64 原生库。主要问题是加载时编译耗时、缺失的分派入口、原生崩溃和 ANR。没有验证所有 Android 版本、真机、长期后台运行或全量功能。
 
-## 当前预构建与上版对照
+## 链接器和静态分派回归
+
+[构建 85a1185](https://github.com/2026March7th/AOTC-NG/actions/runs/50624918881) 的 `libaotc.so` SHA-256 是 `7220d05b0d1acb4e08271d13cbd89f359e4996ca86ab24c5130a383f206446a9`。Android 11、16 QPR2 和 17 的探针都通过。只加载缓存和默认模式均为 4 个命中、0 次后端调用、0 次分派缺失。静态扫描增加了 `LDRSW` 有符号偏移表，缓存格式标记更新为 v6。
+
+链接器先映射依赖，再重定位并准备静态模块，最后按依赖顺序运行构造器。按 [Android 链接器的查找规则](https://android.googlesource.com/platform/bionic/%2Bshow/android-n-mr2-preview-1/android-changes-for-ndk-developers.md)，普通局部库不参与其他加载组的重定位。修复前先加载 `libmmkv.so` 会让三个应用中的 `libmsaoaidsec.so` 都少 9 个静态根入口。修复后掌阅和 WPS 的入口数稳定为 509，哔哩哔哩为 436。
+
+- [九组构造器对照](measurements/static-constructors.tsv)在断网 Android 16 QPR2 模拟器中，按相同顺序调用三款应用宝安装包中原始 ARM64 库的加载入口。正常退出从 5/9 提高到 9/9。[单独调用 JNI_OnLoad](https://github.com/2026March7th/AOTC-NG/actions/runs/50626970145) 时三份库仍出现 `0xc` 读故障。该探针使用独立 ART 进程，没有完整应用的 Java 类环境。
+- [120 款应用宝复测](measurements/static-linker.tsv)使用 [10 个联网容器](https://github.com/2026March7th/AOTC-NG/actions/runs/50625842465)。117 款核实 ARM64，3 款未取得匹配安装包。95 款记录了加载成功，67 款到达前台，51 款有点击，19 款同进程恢复，其中 7 款有点击，2 款观察到功能页面变化。82 款有崩溃记录，9 款有 ANR，重叠 2 款。26 款记录 `NO_CODE`。番茄畅听在 `libEncryptor.so+0x1acc` 缺少入口，哔哩哔哩出现 ANR。未确认播放。
+- [KOReader 独立复测](https://github.com/2026March7th/AOTC-NG/actions/runs/50625679422)中 Android 11 上的 AOTC 打开 240 行文本、翻页、返回并打开菜单。截图依次为 1/15、2/15、1/15 和菜单。原系统对照只取得启动截图。
+
+[图像平滑计时](measurements/static-timings.tsv)单位为毫秒。每组核对 12 个校验值，去掉前两次后取中位数。Android 17 原生组随后重复输出前 7 项，仅使用第一轮完整序列。
+
+| Intel 主机 | 原生 x86-64 | AOTC | NDK Translation | Houdini |
+| --- | ---: | ---: | ---: | ---: |
+| [16 QPR2](https://github.com/2026March7th/AOTC-NG/actions/runs/50627044823) | 5.272 | 20.283 | 17.225 | 7.967 |
+| [17](https://github.com/2026March7th/AOTC-NG/actions/runs/50626498923) | 4.972 | 8.377 | 10.067 | 5.391 |
+
+AMD 主机上的 Houdini 初始化失败，另一次 Android 16 测试在模拟器重启时丢失 ADB 连接。原始表保留已验证的其他组。主机间差异明显，这些数据只能比较同机同轮的计算耗时。
+
+## 既往缓存优化
 
 [构建 87edec8](https://github.com/2026March7th/AOTC-NG/actions/runs/50621491098)的 `libaotc.so` SHA-256 为 `88282fc29cb4a5a7cfbc48b642b36c92d556e6f5f43bb7a08bff7b899681d559`。Android 11、16 QPR2 和 17 的探针通过了事件等待、临时信号掩码恢复、属性读取和缓存检查。截断四个对象中的一个后，预编译只重新生成一个，其余三个命中，下一轮四个都命中。预编译未执行来宾代码。
 

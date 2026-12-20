@@ -13,7 +13,7 @@ static char* static_path(struct snx_recompiler* r, const struct snx_code_range* 
                          size_t prefix, const uint64_t* roots, size_t count) {
     if (!r->cache) return NULL;
     CacheKey k = module_key(r, r->hook_direct_calls, snx_native_code());
-    key_bytes(&k, "android-static-v5", sizeof "android-static-v5");
+    key_bytes(&k, "android-static-v6", sizeof "android-static-v6");
     key_u64(&k, range->address);
     key_u64(&k, range->size);
     key_u64(&k, prefix);

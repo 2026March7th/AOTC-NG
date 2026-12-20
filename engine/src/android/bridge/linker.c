@@ -44,6 +44,31 @@
 #define DT_RELRSZ 35
 #endif
 
+#ifndef DT_FLAGS_1
+#define DT_FLAGS_1 0x6ffffffb
+#endif
+#ifndef DF_1_GLOBAL
+#define DF_1_GLOBAL 0x2
+#endif
+
+typedef struct {
+    GuestLibrary** libs;
+    size_t count, capacity;
+} Scope;
+
+/* Needed only until relocation and initialization finish. Keep a private
+   copy of phdrs even when the first PT_LOAD omits the ELF header. */
+typedef struct {
+    const Elf64_Rela *rela, *jmprel;
+    const unsigned char* packed;
+    const uint64_t* relr;
+    size_t rela_size, jmprel_size, packed_size, relr_size, init_size, preinit_size;
+    uint64_t init, init_array, preinit_array;
+    struct Resolver* resolvers;
+    size_t resolver_count;
+    Elf64_Phdr ph[];
+} LoadInfo;
+
 struct GuestLibrary {
     char* name; /* its soname, or its file's name */
     char* path;
@@ -57,14 +82,18 @@ struct GuestLibrary {
     GuestLibrary** needed;
     size_t needed_count;
     GuestLibrary* next;
-    bool symbolic;
+    GuestLibrary* root; /* first dlopen that introduced this object */
+    Scope tree;
+    LoadInfo* load;
+    bool symbolic, global;
     uint64_t phdr; /* its program headers, in guest memory */
     unsigned phnum;
     unsigned tls_module; /* its PT_TLS's module (1 on), 0 for none */
 };
 
 static struct {
-    GuestLibrary* first; /* in load order: the global group, read and changed under lock */
+    GuestLibrary* first; /* registry in load order, including RTLD_LOCAL objects */
+    Scope globals;
     char* library_dir;
     char* extra_dir; /* AOTC-NG: guest library root (Google-official translated .so); system libs still go to HLE */
     /* A load holds it from its first look at the group to its last constructor, as bionic's linker holds its own, and
@@ -129,6 +158,18 @@ static const char* base_name(const char* path) {
 
 /* ---- symbols ---- */
 
+/* A symbol may be bound locally without being visible to other DSOs. */
+static bool exported_symbol(const Elf64_Sym* s) {
+    unsigned visibility = s->st_other & 3;
+    return s->st_shndx != SHN_UNDEF && ELF64_ST_BIND(s->st_info) != STB_LOCAL &&
+           (visibility == STV_DEFAULT || visibility == 3 /* STV_PROTECTED */);
+}
+
+static bool binds_locally(const GuestLibrary* l, const Elf64_Sym* s) {
+    return s->st_shndx != SHN_UNDEF &&
+           (l->symbolic || ELF64_ST_BIND(s->st_info) == STB_LOCAL || (s->st_other & 3) != STV_DEFAULT);
+}
+
 /* a symbol the library defines, NULL for none */
 static const Elf64_Sym* defined(const GuestLibrary* l, const char* name) {
     if (l->gnu_hash) {
@@ -144,7 +185,7 @@ static const Elf64_Sym* defined(const GuestLibrary* l, const char* name) {
         for (size_t i = bucket[hash % buckets]; i >= offset && i && i < l->gnu_end; ++i) {
             const Elf64_Sym* s = &l->symbols[i];
             uint32_t c = chain[i - offset];
-            if ((c | 1) == (hash | 1) && s->st_name < l->strings_size && !strcmp(l->strings + s->st_name, name) && s->st_shndx != SHN_UNDEF)
+            if ((c | 1) == (hash | 1) && s->st_name < l->strings_size && exported_symbol(s) && !strcmp(l->strings + s->st_name, name))
                 return s;
             if (c & 1) break;
         }
@@ -157,7 +198,7 @@ static const Elf64_Sym* defined(const GuestLibrary* l, const char* name) {
         size_t left = l->symbol_count;
         for (uint32_t i = bucket[snx_elf_sysv_hash(name) % buckets]; i && i < l->hash[1] && left; i = chain[i], --left) {
             const Elf64_Sym* s = &l->symbols[i];
-            if (s->st_name < l->strings_size && !strcmp(l->strings + s->st_name, name) && s->st_shndx != SHN_UNDEF) return s;
+            if (s->st_name < l->strings_size && exported_symbol(s) && !strcmp(l->strings + s->st_name, name)) return s;
         }
     }
     return NULL;
@@ -167,31 +208,70 @@ static uint64_t symbol_address(const GuestLibrary* l, const Elf64_Sym* s) {
     return s->st_shndx == SHN_ABS ? s->st_value : l->base + s->st_value;
 }
 
-/* a library and its DT_NEEDED tree, breadth first, as dlsym of a handle searches */
-static uint64_t search_tree(GuestLibrary* root, const char* name) {
-    GuestLibrary* queue[256];
-    size_t head = 0, tail = 0;
-    queue[tail++] = root;
-    while (head < tail) {
-        GuestLibrary* l = queue[head++];
-        const Elf64_Sym* s = defined(l, name);
-        if (s) return symbol_address(l, s);
-        for (size_t i = 0; i < l->needed_count && tail < 256; ++i) {
-            bool seen = false;
-            for (size_t k = 0; k < tail; ++k) seen |= queue[k] == l->needed[i];
-            if (!seen && l->needed[i]) queue[tail++] = l->needed[i];
+/* One breadth-first list per dlopen root. Reuse it for all relocations,
+   including imports from children into their parent or a sibling. */
+static void append_library(Scope* scope, GuestLibrary* lib) {
+    for (size_t i = 0; i < scope->count; ++i)
+        if (scope->libs[i] == lib) return;
+    if (scope->count == scope->capacity) {
+        scope->capacity = scope->capacity ? scope->capacity * 2 : 4;
+        scope->libs = snx_realloc(scope->libs, scope->capacity * sizeof *scope->libs);
+    }
+    scope->libs[scope->count++] = lib;
+}
+
+static const Scope* dependency_tree(GuestLibrary* root) {
+    Scope* tree = &root->tree;
+    if (!tree->count) {
+        append_library(tree, root);
+        for (size_t i = 0; i < tree->count; ++i) {
+            GuestLibrary* l = tree->libs[i];
+            for (size_t j = 0; j < l->needed_count; ++j) append_library(tree, l->needed[j]);
         }
     }
-    return 0;
+    return tree;
+}
+
+static const Elf64_Sym* lookup(const Scope* scope, const char* name, const GuestLibrary** owner,
+                               const GuestLibrary** after, bool skip_global) {
+    for (size_t i = 0; i < scope->count; ++i) {
+        const GuestLibrary* l = scope->libs[i];
+        if (skip_global && l->global) continue;
+        if (*after) {
+            if (l == *after) *after = NULL;
+            continue;
+        }
+        const Elf64_Sym* s = defined(l, name);
+        if (s) {
+            *owner = l;
+            return s;
+        }
+    }
+    return NULL;
+}
+
+static const Elf64_Sym* scoped_symbol(const GuestLibrary* caller, const char* name, bool next,
+                                      const GuestLibrary** owner) {
+    const GuestLibrary* after = next ? caller : NULL;
+    const Elf64_Sym* s = lookup(&g.globals, name, owner, &after, false);
+    if (!s && caller) s = lookup(&caller->root->tree, name, owner, &after, true);
+    return s;
 }
 
 uint64_t linker_symbol(GuestLibrary* library, const char* name) {
     uint64_t a = 0;
     group_lock();
-    if (library) a = search_tree(library, name);
-    for (GuestLibrary* l = library ? NULL : g.first; l && !a; l = l->next) {
-        const Elf64_Sym* s = defined(l, name);
-        if (s) a = symbol_address(l, s);
+    if (library) {
+        const GuestLibrary *owner = NULL, *after = NULL;
+        const Elf64_Sym* s = lookup(dependency_tree(library), name, &owner, &after, false);
+        if (s) a = symbol_address(owner, s);
+    } else {
+        /* ART can search all loaded JNI implementations. This is separate
+           from a guest relocation or dlsym(RTLD_DEFAULT, ...). */
+        for (GuestLibrary* l = g.first; l && !a; l = l->next) {
+            const Elf64_Sym* s = defined(l, name);
+            if (s) a = symbol_address(l, s);
+        }
     }
     group_unlock();
     return a ? a : hle_symbol(name);
@@ -220,14 +300,14 @@ static uint64_t lua_open_import(uint64_t address) {
     return wrapper ? wrapper : address;
 }
 
-/* an import of a library resolved: the library itself first when it is linked -Bsymbolic, the global group, then
-   the HLE. A missing function becomes an export that reports it; a missing object, 0 */
+/* Resolve in the caller's ELF scope before falling back to platform adapters. */
 static uint64_t resolve(GuestLibrary* l, uint32_t index, bool function, char* error, size_t error_size) {
     const Elf64_Sym* s = &l->symbols[index];
     const char* name = l->strings + s->st_name;
-    if (s->st_shndx != SHN_UNDEF && (l->symbolic || ELF64_ST_BIND(s->st_info) == STB_LOCAL))
-        return symbol_address(l, s);
-    uint64_t a = linker_symbol(NULL, name);
+    if (binds_locally(l, s)) return symbol_address(l, s);
+    const GuestLibrary* owner = NULL;
+    const Elf64_Sym* def = scoped_symbol(l, name, false, &owner);
+    uint64_t a = def ? symbol_address(owner, def) : hle_symbol(name);
     if (a && function && s->st_shndx == SHN_UNDEF && !strcmp(name, "luaL_openlibs"))
         return lua_open_import(a);
     if (!a && s->st_shndx != SHN_UNDEF) a = symbol_address(l, s);
@@ -302,22 +382,17 @@ static bool tls_symbol(const GuestLibrary* l, uint32_t index, unsigned* module, 
         *value = 0;
         return l->tls_module != 0;
     }
+    const GuestLibrary* owner = l;
     const Elf64_Sym* s = &l->symbols[index];
-    if (s->st_shndx != SHN_UNDEF) {
-        *module = l->tls_module;
-        *value = s->st_value;
-        return l->tls_module != 0;
+    if (!binds_locally(l, s)) {
+        const Elf64_Sym* def = scoped_symbol(l, l->strings + s->st_name, false, &owner);
+        if (def) s = def;
     }
-    const char* name = l->strings + s->st_name;
-    for (const GuestLibrary* o = g.first; o; o = o->next) {
-        const Elf64_Sym* d = o->tls_module ? defined(o, name) : NULL;
-        if (d && ELF64_ST_TYPE(d->st_info) == STT_TLS) {
-            *module = o->tls_module;
-            *value = d->st_value;
-            return true;
-        }
-    }
-    return false;
+    if (s->st_shndx == SHN_UNDEF || ELF64_ST_TYPE(s->st_info) != STT_TLS || !owner->tls_module)
+        return false;
+    *module = owner->tls_module;
+    *value = s->st_value;
+    return true;
 }
 
 typedef struct {
@@ -815,19 +890,11 @@ static GuestLibrary* load_file(const char* path, const LibraryFile* file, char* 
         if (ph[i].p_type != PT_LOAD || !ph[i].p_filesz) continue;
         if (!read_library(file, (void*)(uintptr_t)(l->base + ph[i].p_vaddr), ph[i].p_filesz, ph[i].p_offset)) {
             snprintf(error, error_size, "\"%s\": cannot read its segments", path);
+            free(l->path);
+            free(l);
             return NULL;
         }
     }
-    /* its TLS segment, a module */
-    for (unsigned i = 0; i < eh.e_phnum; ++i)
-        if (ph[i].p_type == PT_TLS && ph[i].p_memsz) {
-            unsigned made = atomic_load_explicit(&tls_count, memory_order_relaxed); /* a load is the one writer */
-            if (made == TLS_MODULES) continue;
-            tls_modules[made] = (TlsModule){l->base + ph[i].p_vaddr, ph[i].p_filesz, ph[i].p_memsz, ph[i].p_align};
-            atomic_store_explicit(&tls_count, made + 1, memory_order_release);
-            l->tls_module = made + 1;
-        }
-
     /* the dynamic section */
     l->dynamic = (const Elf64_Dyn*)(uintptr_t)(l->base + dyn->p_vaddr);
     size_t entries = dyn->p_memsz / sizeof(Elf64_Dyn);
@@ -870,6 +937,7 @@ static GuestLibrary* load_file(const char* path, const LibraryFile* file, char* 
         case DT_PREINIT_ARRAY: preinit_array = p; break;
         case DT_PREINIT_ARRAYSZ: preinit_size = v; break;
         case DT_SONAME: soname = v; break;
+        case DT_FLAGS_1: l->global = (v & DF_1_GLOBAL) != 0; break;
         case DT_SYMBOLIC: l->symbolic = true; break;
         case DT_FLAGS: if (v & DF_SYMBOLIC) l->symbolic = true; break;
         default: break;
@@ -895,107 +963,213 @@ static GuestLibrary* load_file(const char* path, const LibraryFile* file, char* 
 
     l->name = copy(soname ? l->strings + soname : base_name(path));
 
-    /* the libraries it needs, loaded first */
-    for (const Elf64_Dyn* d = l->dynamic; d->d_tag != DT_NULL; ++d) {
-        if (d->d_tag != DT_NEEDED) continue;
-        if (d->d_un.d_val >= l->strings_size) {
-            snprintf(error, error_size, "invalid dependency name in %s", path);
-            return NULL;
-        }
-        bool hle;
-        GuestLibrary* n = load_needed(l->strings + d->d_un.d_val, &hle, error, error_size);
-        if (!n && !hle) return NULL;
-        l->needed = snx_realloc(l->needed, (l->needed_count + 1) * sizeof *l->needed);
-        l->needed[l->needed_count++] = n;
-    }
-    /* in the global group from here on, so that its own relocations find it */
-    GuestLibrary** tail = &g.first;
-    while (*tail) tail = &(*tail)->next;
-    *tail = l;
+    l->load = snx_alloc(sizeof *l->load + eh.e_phnum * sizeof *ph);
+    *l->load = (LoadInfo){
+        .rela = rela, .jmprel = jmprel, .packed = packed, .relr = relr,
+        .rela_size = rela_size, .jmprel_size = jmprel_size, .packed_size = packed_size, .relr_size = relr_size,
+        .init_size = init_size, .preinit_size = preinit_size, .init = init,
+        .init_array = init_array, .preinit_array = preinit_array,
+    };
+    memcpy(l->load->ph, ph, eh.e_phnum * sizeof *ph);
+    return l;
+}
 
+static void register_tls(GuestLibrary* l) {
+    const Elf64_Phdr* ph = l->load->ph;
+    /* its TLS segment, a module */
+    for (unsigned i = 0; i < l->phnum; ++i)
+        if (ph[i].p_type == PT_TLS && ph[i].p_memsz) {
+            unsigned made = atomic_load_explicit(&tls_count, memory_order_relaxed); /* a load is the one writer */
+            if (made == TLS_MODULES) continue;
+            tls_modules[made] = (TlsModule){l->base + ph[i].p_vaddr, ph[i].p_filesz, ph[i].p_memsz, ph[i].p_align};
+            atomic_store_explicit(&tls_count, made + 1, memory_order_release);
+            l->tls_module = made + 1;
+        }
+}
+
+/* Register the whole DT_NEEDED graph before resolving imports. A repeated
+   edge (including a cycle) now finds the mapped object, without recursing
+   into load_file or running a constructor against an unrelocated parent. */
+static bool map_dependencies(GuestLibrary* root, char* error, size_t error_size) {
+    GuestLibrary** tail = &root->next;
+    root->root = root;
+    for (GuestLibrary* l = root; l; l = l->next) {
+        for (const Elf64_Dyn* d = l->dynamic; d->d_tag != DT_NULL; ++d) {
+            if (d->d_tag != DT_NEEDED) continue;
+            if (d->d_un.d_val >= l->strings_size) {
+                snprintf(error, error_size, "invalid dependency name in %s", l->path);
+                return false;
+            }
+            bool hle;
+            GuestLibrary* n = load_needed(l->strings + d->d_un.d_val, &hle, error, error_size);
+            if (hle) continue;
+            if (!n) return false;
+            if (!n->root) {
+                n->root = root;
+                *tail = n;
+                tail = &n->next;
+            }
+            l->needed = snx_realloc(l->needed, (l->needed_count + 1) * sizeof *l->needed);
+            l->needed[l->needed_count++] = n;
+        }
+    }
+    dependency_tree(root);
+    return true;
+}
+
+static bool relocate(GuestLibrary* l, char* error, size_t error_size) {
+    LoadInfo* p = l->load;
     error[0] = 0;
     Relocating r = {.l = l, .error = error, .error_size = error_size};
-    if (packed) apply_packed(&r, packed, packed_size);
-    if (!r.failed && relr && !apply_relr(&r, relr, relr_size / 8)) {
+    if (p->packed) apply_packed(&r, p->packed, p->packed_size);
+    if (!r.failed && p->relr && !apply_relr(&r, p->relr, p->relr_size / 8)) {
         snprintf(error, error_size, "%s: invalid RELR entry", l->name);
         r.failed = true;
     }
-    if (rela) apply_rela(&r, rela, rela_size / sizeof *rela);
-    if (jmprel) apply_rela(&r, jmprel, jmprel_size / sizeof *jmprel);
+    if (p->rela) apply_rela(&r, p->rela, p->rela_size / sizeof *p->rela);
+    if (p->jmprel) apply_rela(&r, p->jmprel, p->jmprel_size / sizeof *p->jmprel);
     if (!r.failed)
-        r.failed = !prepare_entries(&r, ph, init, preinit_array, preinit_size, init_array, init_size);
+        r.failed = !prepare_entries(&r, p->ph, p->init, p->preinit_array, p->preinit_size, p->init_array, p->init_size);
     free(r.targets);
-    if (!r.failed && !bridge_preparing()) {
-        const uint64_t args[] = {0};
-        for (size_t i = 0; i < r.resolver_count; ++i)
-            store64(r.resolvers[i].slot, bridge_call(r.resolvers[i].fn, args, 1));
-    }
-    free(r.resolvers);
-    if (r.failed) {
-        *tail = NULL;
-        bridge_invalidate(l->start, l->size);
-        return NULL;
-    }
+    p->resolvers = r.resolvers;
+    p->resolver_count = r.resolver_count;
+    return !r.failed;
+}
 
+static void finish_relocations(GuestLibrary* l) {
+    LoadInfo* p = l->load;
+    const Elf64_Phdr* ph = p->ph;
+    if (!bridge_preparing()) {
+        const uint64_t args[] = {0};
+        for (size_t i = 0; i < p->resolver_count; ++i)
+            store64(p->resolvers[i].slot, bridge_call(p->resolvers[i].fn, args, 1));
+    }
+    free(p->resolvers);
     /* Final permissions follow relocation, including any IRELATIVE stores. */
-    for (unsigned i = 0; i < eh.e_phnum; ++i) {
+    for (unsigned i = 0; i < l->phnum; ++i) {
         if (ph[i].p_type != PT_LOAD) continue;
         uint64_t s = (l->base + ph[i].p_vaddr) & ~(uint64_t)0xfff;
         uint64_t e = (l->base + ph[i].p_vaddr + ph[i].p_memsz + 0xfff) & ~(uint64_t)0xfff;
         plat_mem_protect((void*)(uintptr_t)s, e - s, access_of(ph[i].p_flags));
     }
-    for (unsigned i = 0; i < eh.e_phnum; ++i)
+    for (unsigned i = 0; i < l->phnum; ++i)
         if (ph[i].p_type == PT_GNU_RELRO) {
             uint64_t s = (l->base + ph[i].p_vaddr) & ~(uint64_t)0xfff;
             uint64_t e = (l->base + ph[i].p_vaddr + ph[i].p_memsz) & ~(uint64_t)0xfff;
             if (e > s) plat_mem_protect((void*)(uintptr_t)s, e - s, HOST_READ);
         }
+}
 
-    if (bridge_preparing()) return l;
-
+/* Mark before descending so cycles and dlopen from a constructor cannot
+   run the same initializer twice. Existing dependencies stay untouched. */
+static void initialize_library(GuestLibrary* l) {
+    LoadInfo* p = l->load;
+    if (!p) return;
+    l->load = NULL;
+    for (size_t i = 0; i < l->needed_count; ++i)
+        if (l->needed[i]->root == l->root) initialize_library(l->needed[i]);
+    if (bridge_preparing()) {
+        free(p);
+        return;
+    }
     /* its constructors, as bionic runs them: DT_PREINIT_ARRAY (an executable's), DT_INIT, then DT_INIT_ARRAY. Each
        gets argc, argv and envp, which a library's seldom reads */
     uint64_t args[3] = {0, 0, 0};
-    for (size_t i = 0; i < preinit_size / 8; ++i) {
+    for (size_t i = 0; i < p->preinit_size / 8; ++i) {
         uint64_t f;
-        memcpy(&f, (const void*)(uintptr_t)(preinit_array + 8 * i), 8);
+        memcpy(&f, (const void*)(uintptr_t)(p->preinit_array + 8 * i), 8);
         if (f && f != UINT64_MAX) bridge_call(f, args, 3);
     }
-    if (init) bridge_call(init, args, 3);
-    for (size_t i = 0; i < init_size / 8; ++i) {
+    if (p->init) bridge_call(p->init, args, 3);
+    for (size_t i = 0; i < p->init_size / 8; ++i) {
         uint64_t f;
-        memcpy(&f, (const void*)(uintptr_t)(init_array + 8 * i), 8);
+        memcpy(&f, (const void*)(uintptr_t)(p->init_array + 8 * i), 8);
         if (f && f != UINT64_MAX) bridge_call(f, args, 3);
     }
     if (linker_verbose)
         fprintf(stderr, "scarletnx-android: loaded %s at 0x%llx\n", l->name, (unsigned long long)l->base);
-    return l;
+    free(p);
 }
 
-GuestLibrary* linker_load_app(const char* path, char* error, size_t error_size) {
-    /* Keep selection and load under the same recursive lock. A concurrent ART
-       load from another split must not change our root during DT_NEEDED. */
-    if (!strchr(path, '/')) return linker_load(path, error, error_size);
-    group_lock();
-    char* previous = g.library_dir;
-    g.library_dir = snx_dirname(path);
-    GuestLibrary* l = linker_load(path, error, error_size);
-    if (l) free(previous);
-    else {
-        free(g.library_dir);
-        g.library_dir = previous;
+static void discard_group(GuestLibrary* l) {
+    while (l) {
+        GuestLibrary* next = l->next;
+        bridge_invalidate(l->start, l->size);
+        free(l->load->resolvers);
+        free(l->load);
+        free(l->tree.libs);
+        free(l->needed);
+        free(l->name);
+        free(l->path);
+        free(l);
+        l = next;
     }
+}
+
+/* The caller holds group_lock. No guest code runs before all new objects
+   have successfully relocated and their static modules are available. */
+static GuestLibrary* open_group(const char* path, bool global, char* error, size_t error_size) {
+    bool hle;
+    GuestLibrary* root = load_needed(path, &hle, error, error_size);
+    if (hle) snprintf(error, error_size, "\"%s\" is a system library", path);
+    if (!root) return NULL;
+    if (root->root) {
+        if (global && !root->global) {
+            root->global = true;
+            append_library(&g.globals, root);
+        }
+        return root;
+    }
+    GuestLibrary** tail = &g.first;
+    while (*tail) tail = &(*tail)->next;
+    *tail = root;
+    size_t previous = g.globals.count;
+    unsigned previous_tls = atomic_load_explicit(&tls_count, memory_order_relaxed);
+    if (!map_dependencies(root, error, error_size)) goto fail;
+    root->global |= global;
+    for (GuestLibrary* l = root; l; l = l->next) {
+        if (l->global) append_library(&g.globals, l);
+        register_tls(l);
+    }
+    for (GuestLibrary* l = root; l; l = l->next)
+        if (!relocate(l, error, error_size)) goto fail;
+    for (size_t i = root->tree.count; i; --i) {
+        GuestLibrary* l = root->tree.libs[i - 1];
+        if (l->root == root) finish_relocations(l);
+    }
+    initialize_library(root);
+    return root;
+fail:
+    *tail = NULL;
+    g.globals.count = previous;
+    atomic_store_explicit(&tls_count, previous_tls, memory_order_release);
+    discard_group(root);
+    return NULL;
+}
+
+GuestLibrary* linker_open(const char* path, bool global, char* error, size_t error_size) {
+    group_lock();
+    GuestLibrary* l = open_group(path, global, error, error_size);
     group_unlock();
     return l;
 }
 
 GuestLibrary* linker_load(const char* path, char* error, size_t error_size) {
+    return linker_open(path, false, error, error_size);
+}
+
+GuestLibrary* linker_load_app(const char* path, bool global, char* error, size_t error_size) {
+    /* Keep selection and load under the same recursive lock. A concurrent ART
+       load from another split must not change our root during DT_NEEDED. */
+    if (!strchr(path, '/')) return linker_open(path, global, error, error_size);
     group_lock();
-    GuestLibrary* l = find_loaded(path);
-    if (!l) {
-        bool hle;
-        l = load_needed(path, &hle, error, error_size);
-        if (hle) snprintf(error, error_size, "\"%s\" is a system library", path);
+    char* previous = g.library_dir;
+    g.library_dir = snx_dirname(path);
+    GuestLibrary* l = open_group(path, global, error, error_size);
+    if (l) free(previous);
+    else {
+        free(g.library_dir);
+        g.library_dir = previous;
     }
     group_unlock();
     return l;
@@ -1019,14 +1193,11 @@ GuestLibrary* linker_owner(uint64_t address) {
     return owner;
 }
 
-uint64_t linker_next_symbol(uint64_t caller, const char* name) {
-    uint64_t a = 0;
+uint64_t linker_caller_symbol(uint64_t caller, const char* name, bool next) {
     group_lock();
-    GuestLibrary* owner = linker_owner(caller);
-    for (GuestLibrary* l = owner ? owner->next : g.first; l && !a; l = l->next) {
-        const Elf64_Sym* s = defined(l, name);
-        if (s) a = symbol_address(l, s);
-    }
+    const GuestLibrary* owner = NULL;
+    const Elf64_Sym* s = scoped_symbol(linker_owner(caller), name, next, &owner);
+    uint64_t a = s ? symbol_address(owner, s) : 0;
     group_unlock();
     return a ? a : hle_symbol(name);
 }
