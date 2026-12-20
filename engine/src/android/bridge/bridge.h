@@ -23,7 +23,7 @@ void bridge_map_code(uint64_t address, const void* code, size_t size);
 /* Register a code segment. The loader can translate known entries before guest execution. */
 void bridge_add_code(uint64_t address, size_t size);
 /* Sort and deduplicate the caller's scratch array in place. */
-bool bridge_precompile(uint64_t address, uint64_t* roots, size_t count, char* error, size_t capacity);
+bool bridge_precompile(uint64_t address, size_t prefix, uint64_t* roots, size_t count, char* error, size_t capacity);
 bool bridge_preparing(void);
 /* Retire static translations affected by a mapping change. */
 void bridge_invalidate(uint64_t address, size_t size);

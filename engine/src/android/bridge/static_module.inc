@@ -10,13 +10,14 @@ void aotc_counts(const struct snx_recompiler* r, uint64_t* builds, uint64_t* hit
 }
 
 static char* static_path(struct snx_recompiler* r, const struct snx_code_range* range,
-                         const uint64_t* roots, size_t count) {
+                         size_t prefix, const uint64_t* roots, size_t count) {
     if (!r->cache) return NULL;
     CacheKey k = module_key(r, r->hook_direct_calls, snx_native_code());
-    key_bytes(&k, "android-static-v2", sizeof "android-static-v2");
+    key_bytes(&k, "android-static-v3", sizeof "android-static-v3");
     key_u64(&k, range->address);
     key_u64(&k, range->size);
-    key_bytes(&k, range->code, range->size);
+    key_u64(&k, prefix);
+    key_bytes(&k, (const void*)((uintptr_t)range->code - prefix), prefix + range->size);
     key_u64(&k, count);
     for (size_t i = 0; i < count; ++i) key_u64(&k, roots[i]);
     return snx_format("%s/%016llx%016llx.x64.objs", r->cache,
@@ -24,9 +25,9 @@ static char* static_path(struct snx_recompiler* r, const struct snx_code_range* 
 }
 
 struct snx_recompiled* aotc_static(struct snx_recompiler* r, const struct snx_code_range* range,
-                                  const uint64_t* roots, size_t count, int prepare, int load_only) {
+                                  size_t prefix, const uint64_t* roots, size_t count, int prepare, int load_only) {
     r->error[0] = 0;
-    char* path = static_path(r, range, roots, count);
+    char* path = static_path(r, range, prefix, roots, count);
     if (path) {
         struct snx_recompiled* m = calloc(1, sizeof *m);
         if (!m) {
@@ -51,11 +52,13 @@ struct snx_recompiled* aotc_static(struct snx_recompiler* r, const struct snx_co
         free(path);
         return NULL;
     }
+    r->static_prefix = prefix;
     r->static_path = path;
     r->require_save = prepare;
     struct snx_recompiled* out = snx_recompile_ranges(r, range, 1, roots, count);
     r->require_save = 0;
     r->static_path = NULL;
+    r->static_prefix = 0;
     free(path);
     return out;
 }

@@ -3,6 +3,26 @@
    enter a block with no symbol, relocation, FDE or direct predecessor.
    Complete the uncovered runs once, before backend code generation.
    Never follow the guest's computed address during execution. */
+/* A PC thunk can return its link address in x0. An ADD/SUB immediate
+   followed by BR then has a static candidate even without a relocation.
+   This contributes a discovery hint only. The actual BR is unchanged. */
+static void link_relative_target(SnxCodegen* cg, SnxU64 pc, SnxU32 branch, AddressSet* extra) {
+    SnxU32 add, prev;
+    if (!snx_codegen_word(cg, pc - 4, &add) || (add & 0xbf800000u) != 0x91000000u ||
+        (add & 31) != ((branch >> 5) & 31) || !snx_codegen_word(cg, pc - 8, &prev)) return;
+    SnxU64 link = pc - 4;
+    unsigned src = (add >> 5) & 31;
+    if ((prev & 0xffffffe0u) == 0xaa0003e0u && (prev & 31) == src) { /* mov xN, x0 */
+        link -= 4;
+        src = 0;
+        if (!snx_codegen_word(cg, link - 4, &prev)) return;
+    }
+    if (src || (prev & 0xfc000000u) != 0x94000000u) return;
+    SnxU64 delta = (SnxU64)((add >> 10) & 4095) << ((add & (1u << 22)) ? 12 : 0);
+    SnxU64 target = (add & (1u << 30)) ? link - delta : link + delta;
+    if (!(target & 3) && snx_codegen_module(cg, target)) set_add(extra, target);
+}
+
 static void android_static_blocks(SnxCodegen* cg, const size_t* explored, AddressSet* extra) {
     for (size_t i = 0; i < cg->module_count; ++i) {
         const SnxCodeImage* m = &cg->modules[i];
@@ -10,7 +30,9 @@ static void android_static_blocks(SnxCodegen* cg, const size_t* explored, Addres
         const SnxU64 end = pc + (m->text_size & ~(SnxU64)3);
         while (pc < end) {
             SnxU32 word;
-            if (explored_has(cg, explored, pc) || !snx_codegen_word(cg, pc, &word) || !word) {
+            word = snx_code_image_word(m, (size_t)(pc - m->base));
+            if (is_br(word)) link_relative_target(cg, pc, word, extra);
+            if (explored_has(cg, explored, pc) || !word) {
                 pc += 4;
                 continue;
             }
@@ -18,6 +40,7 @@ static void android_static_blocks(SnxCodegen* cg, const size_t* explored, Addres
                are common alignment padding. Don't span another function. */
             SnxU64 first = pc;
             do {
+                if (pc != first && is_br(word)) link_relative_target(cg, pc, word, extra);
                 SnxA64Insn insn;
                 SnxA64Flow flow = decode(cg, word, &insn);
                 SnxU64 target = 0;

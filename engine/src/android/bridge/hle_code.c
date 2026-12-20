@@ -81,7 +81,7 @@ bool hle_code_init(char* error, size_t capacity) {
         bridge_map_code(code, words, sizeof words);
     }
     uint64_t roots[] = {code + SETJMP * 4, code + LONGJMP * 4, code + DLOPEN * 4};
-    return bridge_precompile(code, roots, sizeof roots / sizeof *roots, error, capacity);
+    return bridge_precompile(code, 0, roots, sizeof roots / sizeof *roots, error, capacity);
 }
 
 uint64_t hle_code_symbol(const char* name) {

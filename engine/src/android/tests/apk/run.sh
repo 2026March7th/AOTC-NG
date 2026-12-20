@@ -35,6 +35,7 @@ cc=("$tc/aarch64-linux-android26-clang" -fPIC -shared -O2 "-Wl,-z,max-page-size=
 #include <ifaddrs.h>
 #include <netdb.h>
 #include <netinet/in.h>
+#include <time.h>
 #include <regex.h>
 #include <string.h>
 #include <sys/uio.h>
@@ -53,6 +54,8 @@ __attribute__((constructor)) static void init(void) {
     regfree(&pattern);
     if (!ok || getgroups(0, NULL) < 0 || !iswspace(btowc(' ')) || wctob(L'Z') != 'Z' ||
         !iswctype(L'A', wctype("alpha"))) return;
+    struct tm epoch = {.tm_year = 70, .tm_mday = 1};
+    if (timegm(&epoch) || epoch.tm_wday != 4) return;
     if (!IN6_IS_ADDR_UNSPECIFIED(&in6addr_any) || !IN6_IS_ADDR_LOOPBACK(&in6addr_loopback)) return;
     struct addrinfo hint = {.ai_flags = AI_NUMERICHOST}, *out = NULL;
     if (getaddrinfo("192.0.2.1", NULL, &hint, &out) || !out) return;

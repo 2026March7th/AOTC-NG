@@ -119,7 +119,7 @@ static _Thread_local Thread* t_thread;
 void aotc_sparse(struct snx_recompiler*);
 void aotc_counts(const struct snx_recompiler*, uint64_t*, uint64_t*);
 struct snx_recompiled* aotc_static(struct snx_recompiler*, const struct snx_code_range*,
-                                  const uint64_t*, size_t, int, int);
+                                  size_t, const uint64_t*, size_t, int, int);
 size_t aotc_entries(const struct snx_recompiled*, const uint64_t**, const _Atomic GuestFn**);
 
 bool bridge_preparing(void) { return b.prepare; }
@@ -177,7 +177,7 @@ static int compare_entry(const void* x, const void* y) {
     return (a > b) - (a < b);
 }
 
-bool bridge_precompile(uint64_t address, uint64_t* roots, size_t count, char* error, size_t capacity) {
+bool bridge_precompile(uint64_t address, size_t prefix, uint64_t* roots, size_t count, char* error, size_t capacity) {
     pthread_mutex_lock(&b.lock);
     CodeRange* r = range_of(address);
     bool ok = false;
@@ -193,7 +193,7 @@ bool bridge_precompile(uint64_t address, uint64_t* roots, size_t count, char* er
 
     struct snx_code_range range = {address, (const void*)(uintptr_t)address, r->size};
     double start = snx_seconds();
-    struct snx_recompiled* m = aotc_static(b.recompiler, &range, roots, n, b.prepare, b.load_only);
+    struct snx_recompiled* m = aotc_static(b.recompiler, &range, prefix, roots, n, b.prepare, b.load_only);
     if (!m) {
         snprintf(error, capacity, "static translation: %s", snx_recompiler_error(b.recompiler));
         goto done;

@@ -2648,6 +2648,9 @@ const HleSymbol hle_posix[] = {
     A(mktime, g_mktime), A(strftime, g_strftime), A(strftime_l, g_strftime), A(alarm, refused),
     A(setenv, g_setenv), A(openlog, nothing), A(closelog, nothing),
 #else
+#ifdef __ANDROID__
+    P(timegm),
+#endif
     P(gmtime), P(gmtime_r), P(localtime), P(localtime_r), P(mktime), P(strftime), PH(strftime_l, strftime), P(alarm),
     P(setenv), P(putenv), P(unsetenv), P(openlog), P(closelog),
 #endif

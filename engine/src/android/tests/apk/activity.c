@@ -112,8 +112,22 @@ static int check_runtime(void) {
 /* Indirect destinations after a return and a conditional branch.
    No relocation names the individual cases. */
 extern int hidden_switch(unsigned index);
+extern int link_offset(void);
 __asm__(".text\n"
         ".p2align 2\n"
+        ".hidden link_offset\n"
+        "link_offset:\n"
+        "mov x9, x30\n"
+        "bl 1f\n"
+        "mov x1, x0\n"
+        "add x1, x1, #24\n"
+        "br x1\n"
+        "1: mov x0, x30\n"
+        "ret\n"
+        "mov w0, #0\n"
+        "mov w0, #42\n"
+        "mov x30, x9\n"
+        "ret\n"
         ".hidden hidden_switch\n"
         "hidden_switch:\n"
         "adr x8, 1f\n"
@@ -129,6 +143,7 @@ __asm__(".text\n"
         "2: ret\n");
 
 static int check_io(ANativeActivity* activity) {
+    if (link_offset() != 42) return 0;
     if (hidden_switch(0) != 39 || hidden_switch(1) != 40 || hidden_switch(3) != 42) return 0;
     if (!check_timer_syscalls()) return 0;
     errno = ERANGE;

@@ -421,7 +421,20 @@ static bool prepare_entries(Relocating* r, const Elf64_Phdr* ph, uint64_t init,
         for (size_t j = 0; j < r->count; ++j)
             if (r->targets[j] - at < length) roots[n++] = r->targets[j];
         bridge_add_code(at, length);
-        ok = bridge_precompile(at, roots, n, r->error, r->error_size);
+        /* lld commonly puts switch tables in an earlier read-only LOAD.
+           Include that prefix as data, never as executable text. Exclude
+           writable segments and any preceding executable mapping. */
+        uint64_t begin = at;
+        for (size_t j = 0; j < l->phnum; ++j) {
+            if (ph[j].p_type != PT_LOAD || ph[j].p_vaddr >= ph[i].p_vaddr) continue;
+            if ((ph[j].p_flags & (PF_X | PF_W)) || ph[j].p_memsz > ph[i].p_vaddr - ph[j].p_vaddr) {
+                begin = at;
+                break;
+            }
+            uint64_t start = l->base + ph[j].p_vaddr;
+            if (start < begin) begin = start;
+        }
+        ok = bridge_precompile(at, at - begin, roots, n, r->error, r->error_size);
     }
     free(roots);
     return ok;
