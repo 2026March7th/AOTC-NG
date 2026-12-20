@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
    Copyright 2026 the ScarletNX contributors */
-/* Immutable executable segments are translated before their first guest
-   call. Dispatch never invokes the compiler. */
+/* Translate immutable ELF text before execution. Hybrid mode can recover
+   an indirect landing site missing from an otherwise ready AOT module. */
 #include "android/bridge/bridge.h"
 #include "android/bridge/hle_impl.h"
 #include "android/bridge/hle.h"
@@ -117,8 +117,8 @@ typedef struct {
     Dispatch* dispatch;
     unsigned char* stack;
     GuestSignals signals;
-    /* bionic's TLS slots on arm64: TPIDR_EL0 points to slot 0, and slot -1 is bionic's own (tls_defines.h) */
-    uint64_t tls[1 + 8];
+    /* bionic arm64 reserves slots -3 through 7 relative to TPIDR_EL0. */
+    uint64_t tls[3 + 8];
 } Thread;
 static _Thread_local Thread* t_thread;
 
@@ -464,7 +464,15 @@ bool bridge_init(const char* cache, char* error, size_t error_size) {
     }
     void* t = plat_mem_alloc(TABLE_BYTES);
     void* e = plat_mem_alloc(EXPORTS_MAX * sizeof(Export));
-    if (!w || !t || !e) {
+    bool ready = w && t && e;
+#ifdef __ANDROID__
+    /* Guest function pointers may be read as data. Keep the reserved
+       zero pages (A64 UDF #0) read-only and non-executable. Calls still
+       dispatch through the table, never through a host function pointer. */
+    if (ready && plat_mem_protect((char*)w + WINDOW_SIZE - EXPORTS_SIZE, EXPORTS_SIZE, HOST_READ))
+        ready = false;
+#endif
+    if (!ready) {
         snprintf(error, error_size, "cannot reserve the native bridge's code window");
         if (w) plat_mem_release(w, WINDOW_SIZE);
         if (t) plat_mem_release(t, TABLE_BYTES);
@@ -578,8 +586,13 @@ CPU* bridge_cpu(void) {
     }
     /* the lowest page a guard, as a thread's stack has */
     plat_mem_protect(t->stack, 4096, HOST_NONE);
-    t->tls[1 + 5] = b.guard;          /* TLS_SLOT_STACK_GUARD */
-    t->tls[1 + 1] = plat_tid(); /* TLS_SLOT_THREAD_ID: bionic keeps its pthread there, read through its API */
+    uint64_t* tp = t->tls + 3;
+    tp[5] = b.guard; /* TLS_SLOT_STACK_GUARD */
+#ifdef __ANDROID__
+    tp[1] = (uint64_t)pthread_self(); /* TLS_SLOT_THREAD_ID is pthread_t, not gettid(). */
+#else
+    tp[1] = plat_tid();
+#endif
     CPU* c = &t->cpu;
     c->mem = NULL;
     c->rt = &b.rt;
@@ -587,7 +600,7 @@ CPU* bridge_cpu(void) {
     c->code_lo = b.lo;
     c->code_hi = b.hi;
     c->thread = t;
-    c->tpidr = (uint64_t)(uintptr_t)&t->tls[1];
+    c->tpidr = (uint64_t)(uintptr_t)tp;
     c->x[31] = ((uint64_t)(uintptr_t)t->stack + STACK_SIZE) & ~(uint64_t)15;
     t_thread = t;
     signals_thread_start(&t->signals, c);

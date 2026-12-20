@@ -474,8 +474,26 @@ uint32_t hle_kernel_tid(void) {
     return t_signal.self->k.tid;
 }
 
+#ifdef __ANDROID__
+static bool overlaps_code(const CPU* c, uint64_t address, uint64_t size) {
+    return address < c->code_hi && (address >= c->code_lo || size > c->code_lo - address);
+}
+#endif
+
 long hle_kernel_syscall(long number, const uint64_t a[6], CPU* c, bool* known) {
 #ifdef __ANDROID__
+    if (number == 216) { /* AArch64 mremap, shared by libc, syscall and SVC */
+        if (known) *known = true;
+        int flags = (int)a[3];
+        /* Never move a translated module or replace a reserved dispatch address. */
+        if (overlaps_code(c, a[0], a[1]) ||
+            ((flags & MREMAP_FIXED) && overlaps_code(c, a[4], a[2]))) return -EACCES;
+        int saved = errno;
+        void* p = mremap((void*)(uintptr_t)a[0], a[1], a[2], flags, (void*)(uintptr_t)a[4]);
+        long result = p == MAP_FAILED ? -errno : (long)(uintptr_t)p;
+        errno = saved;
+        return result;
+    }
     /* AArch64 Linux numbers, shared by bionic syscall() and raw SVC.
        Bionic LP64 uses the same itimerspec layout on both architectures.
        Return raw -errno and leave libc errno conversion to kernel_result. */

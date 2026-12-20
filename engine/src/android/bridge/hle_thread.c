@@ -422,6 +422,9 @@ const HleSymbol hle_thread[] = {
     {"pthread_key_delete", g_pthread_key_delete, NULL},
     {"pthread_once", g_pthread_once, NULL},
     P(pthread_detach), P(pthread_equal), P(pthread_join), P(pthread_self),
+#ifdef __ANDROID__
+    P(pthread_gettid_np),
+#endif
     A(pthread_attr_init, g_attr_init), A(pthread_attr_destroy, g_attr_destroy),
     A(pthread_attr_setdetachstate, g_attr_setdetachstate), A(pthread_attr_getdetachstate, g_attr_getdetachstate),
     A(pthread_attr_setstacksize, g_attr_setstacksize), A(pthread_attr_getstacksize, g_attr_getstacksize),

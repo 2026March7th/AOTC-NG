@@ -75,6 +75,21 @@ static int check_timer_syscalls(void) {
 
 static void increment(void* arg) { ++*(int*)arg; }
 
+static int check_remap(void) {
+    size_t page = (size_t)getpagesize();
+    unsigned char* p = mmap(NULL, page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (p == MAP_FAILED) return 0;
+    p[0] = 42;
+    unsigned char* q = mremap(p, page, page * 2, MREMAP_MAYMOVE);
+    if (q == MAP_FAILED) {
+        munmap(p, page);
+        return 0;
+    }
+    int ok = q[0] == 42 && !q[page] && syscall(216, q, page * 2, page, 0, NULL) == (long)q;
+    munmap(q, ok ? page : 2 * page);
+    return ok;
+}
+
 static int check_epoll(void) {
     int queue = (int)syscall(20, EPOLL_CLOEXEC);
     if (queue < 0) return 0;
@@ -100,6 +115,9 @@ static void check_abi(void* cookie, const char* name, const char* value, uint32_
 }
 
 static int check_runtime(void) {
+    const uintptr_t* tp;
+    __asm__ volatile("mrs %0, tpidr_el0" : "=r"(tp));
+    if (tp[1] != (uintptr_t)pthread_self() || pthread_gettid_np(pthread_self()) != gettid()) return 0;
     int abi = 0;
     const prop_info* prop = __system_property_find("ro.product.cpu.abi");
     if (!prop) return 0;
@@ -277,6 +295,8 @@ static int check_system_cpp(void) {
     void (*release)(uint64_t*) = dlsym(cpp, "__cxa_guard_release");
     void (*cancel)(uint64_t*) = dlsym(cpp, "__cxa_guard_abort");
     if (!allocate || !destroy || !acquire || !release || !cancel) return 0;
+    /* Code may inspect the guest entry as data before calling it. */
+    if (*(const volatile uint32_t*)(uintptr_t)allocate != 0) return 0;
     uint64_t guard = 0;
     if (!acquire(&guard)) return 0;
     cancel(&guard);
@@ -328,7 +348,7 @@ static int check_io(ANativeActivity* activity) {
     if (signed_switch(0) != 40 || signed_switch(1) != 43 || signed_switch(96) != 42 || signed_switch(97) != 0) return 0;
     if (link_offset() != 42) return 0;
     if (hidden_switch(0) != 39 || hidden_switch(1) != 40 || hidden_switch(3) != 42) return 0;
-    if (!check_timer_syscalls() || !check_epoll()) return 0;
+    if (!check_timer_syscalls() || !check_epoll() || !check_remap()) return 0;
     errno = ERANGE;
     if (raw_syscall(-1) != -ENOSYS || errno != ERANGE ||
         raw_syscall(172) != getpid() || raw_syscall(178) != gettid()) return 0;

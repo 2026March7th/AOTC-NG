@@ -612,6 +612,7 @@ static void g_isnanf(CPU* c, void* data) {
 
 const HleSymbol hle_libm[] = {
     {"__isnanf", g_isnanf, NULL},
+    {"isnanf", g_isnanf, NULL},
     /* the host's, of doubles */
     T(acos, d_d),
     T(asin, d_d),
