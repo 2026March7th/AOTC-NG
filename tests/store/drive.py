@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import re
+import struct
 import subprocess
 import sys
 import time
@@ -222,6 +223,17 @@ def exercise(row, folder, restart=False):
         row["error"] = abi[:120]
         return "wrong-abi"
     row["abi"] = ABI
+    if MODE == "aotc" and os.getenv("AOTC_PROFILE") == "1" and not restart:
+        if not re.fullmatch(r"[a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)+", pkg):
+            raise ValueError("invalid package")
+        # Create just an empty marker, never a cache owned by the shell.
+        marker = f"/data/user/0/{pkg}/code_cache/.aotc-profile"
+        library = os.getenv("AOTC_TRACE_LIBRARY", "")
+        if library and not re.fullmatch(r"lib[A-Za-z0-9_.+-]{1,88}\.so", library):
+            raise ValueError("invalid trace library")
+        err = sh(f"mkdir -p {marker}" + (f"/trace-{library}" if library else ""))
+        if err:
+            row["profile_error"] = err[:180]
     component = sh("cmd package resolve-activity --brief -a android.intent.action.MAIN "
                    "-c android.intent.category.LAUNCHER " + pkg + " | tail -1")
     if not re.fullmatch(re.escape(pkg) + r"/[a-zA-Z0-9_.$]+", component):
@@ -410,6 +422,82 @@ def reported_fills(log):
     return sum(last.values())
 
 
+EVENT = re.compile(
+    r"Displayed |aotc-(diag|jni|fatal|debug|guest)|Fatal signal|F DEBUG|ANR in |AndroidRuntime|"
+    r"UnsatisfiedLinkError|linker :|cannot locate symbol|dlopen failed|NativeBridge|chromium|"
+    r"[Cc]ronet|[Ff]atal error|panicked at|RustStdoutStderr|Input dispatching timed out|"
+    r"am_anr|am_crash|ActivityManager: (Reason:|PID:|Start proc |Process .* has died)")
+
+
+def event_log(log):
+    """Keep all matching lines, including the middle of a noisy startup."""
+    return "\n".join(line for line in log.splitlines() if EVENT.search(line))
+
+
+PROFILE = struct.Struct("<20Q96s8Q" + "48s" * 8)
+
+
+def decode_profile(data, pid):
+    if len(data) != PROFILE.size:
+        return None
+    version, owner, *v = PROFILE.unpack(data)
+    if version != 2 or owner != int(pid):
+        return None
+    result = dict(zip(("aot", "jit", "fills", "builds", "hits", "build_ns",
+                       "load_ns", "recover_ns", "wait_ns"), v))
+    if v[9] == 2:
+        fault = dict(zip(("host", "address", "guest", "host_entry", "guest_entry",
+                          "elf_base", "recovered", "lr"), v[10:]))
+        fault["library"] = v[18].partition(b"\0")[0].decode("utf8", errors="replace")
+        fault["imports"] = [[name.partition(b"\0")[0].decode("utf8", errors="replace"), lr]
+                            for lr, name in zip(v[19:27], v[27:]) if name[0]]
+        result["fault"] = fault
+    return result
+
+
+def profiles(pkg, pids):
+    traces = {}
+    if not re.fullmatch(r"[a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)+", pkg):
+        return traces
+    for pid in sorted(pids):
+        if not re.fullmatch(r"[1-9][0-9]{0,8}", pid):
+            continue
+        path = f"/data/user/0/{pkg}/code_cache/android-aot/aotc-profile-{pid}.bin"
+        data = adb("exec-out", f"test -f {path} && test ! -L {path} && head -c {PROFILE.size + 1} {path}",
+                   binary=True, seconds=4)
+        trace = decode_profile(data, pid)
+        if trace:
+            traces[pid] = trace
+    return traces
+
+
+def process_ids(log, name, launched):
+    """Android 17 can include a parent PID between the crashing PID and TID."""
+    pids = set(launched)
+    pids.update(re.findall(r"Start proc (\d+):" + name, log))
+    pids.update(re.findall(r"\bpid: (\d+), (?:ppid: \d+, )?tid: \d+,[^\n]*?>>> " + name, log))
+    pids.update(re.findall(r"^\S+\s+\S+\s+(\d+)\s+\d+\s+I aotc-diag: \[INIT\] "
+                           r"[^\n]*private_dir=/data/(?:user/\d+|data)/" + name, log, re.MULTILINE))
+    return pids
+
+
+def anr_main_threads(dump, pkg, pids, workers=False):
+    """Keep the app's main stack from this launch, never a previous AVD app."""
+    stacks = []
+    for process in re.split(r"(?m)(?=^----- pid \d+ at )", dump):
+        match = re.match(r"----- pid (\d+) at ", process)
+        if not match or match[1] not in pids:
+            continue
+        cmd = re.search(r"(?m)^Cmd line: ([^\n]+)", process)
+        if not cmd or cmd[1].strip().partition(":")[0] != pkg:
+            continue
+        process = re.split(r"(?m)^----- end ", process, maxsplit=1)[0]
+        for stack in re.finditer(r'(?ms)^"([^"\n]+)" [^\n]*\n.*?(?=\n\n|^"|^-----|\Z)', process):
+            if (stack[1] != "main") == workers:
+                stacks.append("\n".join((process.splitlines()[0], cmd[0], stack[0].rstrip())))
+    return "\n\n".join(stacks)
+
+
 def run(pkg, version, paired, attempt=0, repeats=0):
     out = OUT.parent / f"restart-{attempt}" / MODE if attempt else OUT
     folder = out / pkg
@@ -423,21 +511,18 @@ def run(pkg, version, paired, attempt=0, repeats=0):
         log = adb("logcat", "-b", "main", "-b", "system", "-b", "crash", "-t", row.pop("since"),
                   "-v", "threadtime", seconds=18)
         name = re.escape(pkg) + r"(?=[:/,\s]|$)"
-        pids = set(row.pop("pids", []))
-        pids.update(re.findall(r"Start proc (\d+):" + name, log))
-        pids.update(re.findall(r"pid: (\d+), tid: .*?>>> " + name, log))
+        pids = process_ids(log, name, row.pop("pids", []))
         owned = "\n".join(line for line in log.splitlines()
                           if (m := re.match(r"\S+\s+\S+\s+(\d+)\s+", line)) and m[1] in pids)
         displayed = re.search(r"Displayed (?:\w+ )?" + re.escape(pkg) +
                               r"/[^ ]+.*?\+(?:(\d+)s)?(\d+)ms", log)
         if displayed:
             row["display_ms"] = int(displayed[1] or 0) * 1000 + int(displayed[2])
-        matches = [line[:600] for line in log.splitlines() if re.search(
-            r"Displayed |aotc-(diag|jni|fatal|debug|guest)|Fatal signal|F DEBUG|ANR in |AndroidRuntime|UnsatisfiedLinkError|"
-            r"linker :|cannot locate symbol|dlopen failed|NativeBridge|chromium|[Cc]ronet|[Ff]atal error|panicked at|RustStdoutStderr", line)]
-        (folder / "events.txt").write_text("\n".join(matches[:300]+matches[300:][-100:]))
+        (folder / "events.txt").write_text(event_log(log), encoding="utf-8")
         row["translation"] = translation_metrics(owned)
         if MODE == "aotc":
+            if os.getenv("AOTC_PROFILE") == "1":
+                row["profiles"] = profiles(pkg, pids)
             row["reported_jit_fills"] = reported_fills(owned)
             row["host_helper"] = "[HOST] OK " in owned
         row["missing"] = sorted(set(re.findall(r"\[missing\] (\S+)", owned)))
@@ -453,6 +538,14 @@ def run(pkg, version, paired, attempt=0, repeats=0):
             row["status"] = "missing-log"
         elif row["anr"]:
             row["status"] = "anr"
+            dump = sh("dumpsys activity lastanr-traces", seconds=12)
+            trace = anr_main_threads(dump, pkg, pids)
+            workers = anr_main_threads(dump, pkg, pids, workers=True)
+            if workers:
+                (folder / "anr-workers.txt").write_text(workers + "\n", encoding="utf-8")
+            row["anr_main_stack"] = bool(trace)
+            if trace:
+                (folder / "anr-main.txt").write_text(trace + "\n", encoding="utf-8")
         elif row["crash"]:
             row["status"] = "crash-log"
     again = bool(row.get("abi")) and attempt < repeats

@@ -13,7 +13,7 @@ import zipfile
 def download(url, path):
     # Resume at most once on an interrupted transfer. Only a verified full
     # archive is ever moved into the directory enumerated by the driver.
-    args = ["curl", "-fsS", "--proto", "=https", "--connect-timeout", "12",
+    args = ["curl", "-fsS", "--proto", "=https", "--connect-timeout", "22",
             "--max-time", "210", "--max-filesize", "980000000", "-o", str(path)]
     result = subprocess.run([*args, url])
     if result.returncode in (6, 7, 18, 28, 52, 55, 56, 92):
@@ -49,10 +49,9 @@ def fetch(app, folder=Path("arm64-v8a")):
         with tempfile.TemporaryDirectory(dir=folder) as tmp:
             path = Path(tmp) / "payload"
             if not download(url, path) or not verified(path, app):
-                print(package, "unavailable or mismatched", flush=True)
-                return
+                return f"{package} unavailable or mismatched"
             path.replace(target)
-    print(package, app["abis"], app["sha256"], flush=True)
+    return f"{package} {app['abis']} {app['sha256']}"
 
 
 def shard_apps(apps, shard, total, isolate):
@@ -68,13 +67,33 @@ def shard_apps(apps, shard, total, isolate):
     return [app for app in apps[shard::total] if app["package"] != isolate]
 
 
+def manifest(daily, packages="", baseline_api=""):
+    path = Path(__file__).with_name("daily120.tsv" if daily else "yingyongbao.tsv")
+    with path.open(encoding="utf-8") as file:
+        apps = list(csv.DictReader(file, delimiter="\t"))
+    names = {app["package"] for app in apps}
+    if len(names) != len(apps) or (daily and len(names) != 120):
+        raise ValueError("incomplete or duplicate manifest")
+    if packages:
+        wanted = set(packages.split())
+        if not wanted or not wanted <= names:
+            raise ValueError("unknown package selection")
+        apps = [app for app in apps if app["package"] in wanted]
+    if baseline_api:
+        if not daily or baseline_api not in {"36", "37"}:
+            raise ValueError("invalid baseline assignment")
+        apps = [app for app in apps if app["baseline_api"] == baseline_api]
+    return apps
+
+
 if __name__ == "__main__":
     shard, total = int(os.getenv("SHARD", "0")), int(os.getenv("TOTAL", "1"))
-    with open("yingyongbao.tsv", encoding="utf-8") as file:
-        apps = list(csv.DictReader(file, delimiter="\t"))
+    apps = manifest(os.getenv("AOTC_DAILY") == "1", os.getenv("AOTC_PACKAGES"), os.getenv("BASELINE_API"))
     selected = shard_apps(apps, shard, total, os.getenv("ISOLATE"))
     with ThreadPoolExecutor(3) as pool:
-        list(pool.map(fetch, selected))
+        # Keep each verified row intact even when several downloads finish together.
+        for result in pool.map(fetch, selected):
+            print(result, flush=True)
     with open("selection.tsv", "w", encoding="utf-8") as file:
         for app in selected:
             print(app["package"], app["version"], False, sep="\t", file=file)

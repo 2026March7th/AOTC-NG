@@ -29,7 +29,7 @@ RESTRICTED = re.compile(r"监护人|已满|满\d+周岁|已成年|未成年人�
 
 def choose(xml, pkg, accepted, used):
     """Never infer consent from colour, a checkbox or a generic OK button."""
-    nodes, labels = {}, []
+    nodes, labels, ambiguous = {}, [], set()
     try:
         tree = ET.fromstring(xml)
     except ET.ParseError:
@@ -42,7 +42,8 @@ def choose(xml, pkg, accepted, used):
         if not label:
             continue
         labels.append(label)
-        if node.get("enabled") != "true":
+        if (node.get("enabled") != "true" or node.get("checkable") == "true"
+                or node.get("visible-to-user") == "false"):
             continue
         if node.get("clickable") != "true":
             # Only use a container with one labelled child, never a row
@@ -57,15 +58,21 @@ def choose(xml, pkg, accepted, used):
             continue
         x, y, right, bottom = map(int, match.groups())
         if x < right <= 720 and y < bottom <= 1280:
-            nodes[label] = ((x + right) // 2, (y + bottom) // 2)
+            point = ((x + right) // 2, (y + bottom) // 2)
+            if label in nodes and nodes[label] != point:
+                ambiguous.add(label)
+            nodes[label] = point
     text = "\n".join(labels)
+    policy = POLICY.search(text) and nodes.keys() & set(AGREE)
+    for label in ambiguous:
+        del nodes[label]
     if RESTRICTED.search(text):
         for label in ("不同意协议，进入基本功能模式", "不同意并进入基本功能模式", "仅使用基本功能", "进入基本功能模式"):
             if label in nodes and label not in used:
                 return ("guest", label, *nodes[label]), labels
         return None, labels
     choices = [("guest", GUEST), ("feature", FEATURES)]
-    if POLICY.search(text) and nodes.keys() & set(AGREE):
+    if policy:
         choices = [] if accepted else [("privacy", AGREE)]
     for role, options in choices:
         for label in options:
@@ -127,15 +134,15 @@ def exercise(row, folder, component, pid):
     def has_focus():
         # A window transition can briefly have no resumed activity.
         # A PID change or another foreground window must stop the test.
-        if foreground(pkg):
-            return True
         if not pid or sh("pidof " + pkg).split() != pid:
             return False
+        if foreground(pkg):
+            return True
         focus = sh("dumpsys window | grep -m1 'mCurrentFocus='")
         if "mCurrentFocus=null" not in focus and " " + pkg + "/" not in focus:
             return False
         time.sleep(1)
-        return foreground(pkg)
+        return foreground(pkg) and sh("pidof " + pkg).split() == pid
 
     for step in range(8):
         if dismiss_permission():
@@ -158,7 +165,7 @@ def exercise(row, folder, component, pid):
             break
         role, label, x, y = choice
         focus = sh("dumpsys window | grep -m1 'mCurrentFocus='")
-        if " " + pkg + "/" not in focus or not foreground(pkg):
+        if " " + pkg + "/" not in focus or not foreground(pkg) or sh("pidof " + pkg).split() != pid:
             if dismiss_permission():
                 continue
             return "overlay"
@@ -192,7 +199,10 @@ def exercise(row, folder, component, pid):
     if sh("input keyevent KEYCODE_HOME"):
         return "home-failed"
     time.sleep(2)
-    row["background"] = not foreground(pkg) and bool(pid) and pid == sh("pidof " + pkg).split()
+    focused = sh("dumpsys window | grep -m1 'mCurrentFocus='")
+    row["background"] = bool(re.search(r"mCurrentFocus=Window\{[^}]+ [\w.]+/", focused)) and (
+        " " + pkg + "/" not in focused and not foreground(pkg)
+        and bool(pid) and pid == sh("pidof " + pkg).split())
     out = sh("am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "
              "-f 0x10200000 -n " + component, seconds=24)
     (folder / "resume.txt").write_text(out)

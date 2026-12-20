@@ -5,8 +5,12 @@ on:
       corpus:
         description: Test set and emulator images
         type: choice
-        options: [android11, yingyongbao]
+        options: [android11, yingyongbao, daily120]
         default: android11
+      profile:
+        description: Count AOT and JIT dispatches in the disposable AVD (diagnostic runs only)
+        type: boolean
+        default: false
       offline_dialogs:
         description: Allow ordinary privacy prompts in disposable offline YingYongBao tests
         type: boolean
@@ -18,13 +22,16 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       CORPUS: ${{ inputs.corpus }}
-      AOTC_QQ_OFFLINE: ${{ inputs.corpus == 'yingyongbao' && '1' || '0' }}
+      AOTC_PROFILE: ${{ inputs.profile && '1' || '0' }}
+      AOTC_DAILY: ${{ inputs.corpus == 'daily120' && '1' || '0' }}
+      AOTC_QQ_OFFLINE: ${{ inputs.corpus != 'android11' && '1' || '0' }}
       AOTC_QQ_DIALOGS: ${{ inputs.offline_dialogs && '1' || '0' }}
     timeout-minutes: 65
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(inputs.corpus == 'yingyongbao' && '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]' || '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]') }}
+        system: ${{ fromJSON(inputs.corpus == 'daily120' && '["36.1","37.0"]' || '["auto"]') }}
+        shard: ${{ fromJSON(inputs.corpus != 'android11' && '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]' || '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]') }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -44,7 +51,7 @@ jobs:
           cd smoke
           mkdir evidence
           sha256sum libaotc.so
-          if [[ "$CORPUS" == yingyongbao ]]; then
+          if [[ "$CORPUS" != android11 ]]; then
             ISOLATE=com.microsoft.emmx python3 -u fetch_qq.py | tee evidence/fetch.log
           else
             python3 fetch.py
@@ -60,7 +67,9 @@ jobs:
           set -eu
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           target=android-30
-          if [[ "$CORPUS" == yingyongbao ]]; then
+          if [[ "$CORPUS" == daily120 ]]; then
+            target=android-${{ matrix.system }}
+          elif [[ "$CORPUS" == yingyongbao ]]; then
             if (( ${{ matrix.shard }} % 2 )); then target=android-37.0; else target=android-36.1; fi
           fi
           image="system-images;$target;google_apis;x86_64"
@@ -69,7 +78,7 @@ jobs:
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd -f -n aotc -k "$image" -d pixel_2 -p "$ANDROID_AVD_HOME/aotc.avd"
           printf 'avd.ini.encoding=UTF-8\npath=%s/aotc.avd\ntarget=%s\n' "$ANDROID_AVD_HOME" "$target" > "$ANDROID_AVD_HOME/aotc.ini"
-          if [[ "$CORPUS" == yingyongbao ]]; then
+          if [[ "$CORPUS" != android11 ]]; then
             sed -i '/^disk.dataPartition.size/d' "$ANDROID_AVD_HOME/aotc.avd/config.ini"
             echo 'disk.dataPartition.size=6144M' >> "$ANDROID_AVD_HOME/aotc.avd/config.ini"
           fi
@@ -85,7 +94,7 @@ jobs:
           docker image inspect bridge-ci >/dev/null
       - name: Compare the stock bridge and AOTC without external networking
         run: |
-          docker run --rm --network none -e AOTC_QQ_OFFLINE -e AOTC_QQ_DIALOGS \
+          docker run --rm --network none -e AOTC_PROFILE -e AOTC_QQ_OFFLINE -e AOTC_QQ_DIALOGS \
             -e AOTC_ONLY=${{ matrix.shard == 16 && '1' || '0' }} --device=/dev/kvm --shm-size=1g \
             -v "$ANDROID_HOME:$ANDROID_HOME:ro" -e ANDROID_HOME \
             -v "$PWD/smoke:$PWD/smoke" -w "$PWD/smoke" -e ANDROID_AVD_HOME="$PWD/smoke/avd" \
@@ -93,7 +102,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: store-${{ matrix.shard }}
+          name: store-${{ matrix.shard }}${{ matrix.system != 'auto' && format('-{0}', matrix.system) || '' }}
           path: smoke/evidence/
           if-no-files-found: warn
           retention-days: 7

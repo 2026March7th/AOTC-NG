@@ -17,6 +17,75 @@ import report
 
 
 class DriverTest(unittest.TestCase):
+    def test_anr_stack_requires_current_process_and_package(self):
+        part = ('----- pid 17 at 2026-12-20 -----\nCmd line: org.sample:media\n'
+                '"main" prio=5 tid=1 Blocked\n  at com.example.Player.load(Player.java:13)\n\n'
+                '"RenderThread" prio=5 tid=2 Native\n  native: worker\n\n')
+        all_traces = part.replace("org.sample", "org.other") + part + part.replace("17 at", "27 at")
+        stack = drive.anr_main_threads(all_traces, "org.sample", {"17"})
+        self.assertIn("Player.load", stack)
+        for wrong in ("RenderThread", "org.other", "pid 27"):
+            self.assertNotIn(wrong, stack)
+        self.assertFalse(drive.anr_main_threads("TIMEOUT", "org.sample", {"17"}))
+        workers = drive.anr_main_threads(all_traces, "org.sample", {"17"}, workers=True)
+        self.assertIn("RenderThread", workers)
+        for wrong in ("Player.load", "org.other", "pid 27"):
+            self.assertNotIn(wrong, workers)
+
+    def test_tombstone_parent_never_belongs_to_app(self):
+        log = ("F DEBUG: pid: 5538, ppid: 2395, tid: 5538, name: app  >>> org.sample <<<\n"
+               "F DEBUG: pid: 123, tid: 456, name: media  >>> org.sample:media <<<\n"
+               "I ActivityManager: Start proc 6789:org.sampleplus/u0a200\n"
+               "12-20 15:45:18.001 987 987 I aotc-diag: [INIT] private_dir=/data/user/0/org.sample/code_cache\n")
+        pids = drive.process_ids(log, r"org\.sample(?=[:/,\s]|$)", ["100"])
+        self.assertEqual(pids, {"5538", "123", "987", "100"})
+
+    def test_middle_fault_evidence(self):
+        lines = ["I aotc-diag: [AOT] ok"] * 500
+        lines += ["E ActivityManager: ANR in org.sample", "E ActivityManager: Reason: input wait",
+                  "F DEBUG   : " + "x" * 800 + " #00 pc 00001234", "I other: noise"]
+        lines += ["I aotc-diag: [JIT] ok"] * 500
+        events = drive.event_log("\n".join(lines))
+        self.assertIn("ANR in org.sample", events)
+        self.assertIn("Reason: input wait", events)
+        self.assertIn("#00 pc 00001234", events)
+        self.assertNotIn("I other", events)
+
+    def test_profile_layout_and_privacy(self):
+        data = drive.PROFILE.pack(2, 42, 7, 3, 1, 2, 1, 1000000, 500000, 3000000, 3000,
+                                  2, 0x987650, 12, 2048, 0x987640, 0x1018, 0x1000, 0, 16, b"libok.so",
+                                  *([0] * 7), 0x1030, *([b""] * 7), b"getpid")
+        self.assertEqual(len(data), 704)
+        self.assertIsNone(drive.decode_profile(data, 43))
+        self.assertIsNone(drive.decode_profile(data[:-1], 42))
+        p = drive.decode_profile(data, 42)
+        self.assertEqual(p["fault"]["imports"], [["getpid", 0x1030]])
+        row = dict(profiles={"42": p})
+        report.profile_metrics(row)
+        self.assertEqual(row["fault_blocks"], "aot/libok.so+0x18")
+        self.assertEqual((row["aot_dispatches"], row["jit_dispatches"]), (7, 3))
+        self.assertEqual((row["static_load_ms"], row["compile_wait_ms"]), (0.5, 0.003))
+        p["fault"]["library"] = "/data/user/0/sample/libok.so"
+        row = dict(profiles={"42": p})
+        report.profile_metrics(row)
+        self.assertNotIn("fault_blocks", row)
+        row = dict(profiles={})
+        report.profile_metrics(row)
+        self.assertNotIn("jit_dispatches", row)
+
+    def test_daily_matrix(self):
+        daily = fetch_qq.manifest(True)
+        self.assertEqual(len(daily), 120)
+        parts = [fetch_qq.manifest(True, baseline_api=api) for api in ("36", "37")]
+        self.assertEqual(list(map(len, parts)), [63, 57])
+        for total in (12, 16):
+            rows = [app for n in range(total + 1)
+                    for app in fetch_qq.shard_apps(daily, n, total, "com.microsoft.emmx")]
+            self.assertCountEqual([a["package"] for a in daily], [a["package"] for a in rows])
+        self.assertEqual(fetch_qq.manifest(True, "com.xs.fm")[0]["baseline_api"], "37")
+        with self.assertRaises(ValueError):
+            fetch_qq.manifest(True, "com.typo")
+
     def test_download_resume_and_cache(self):
         data = io.BytesIO()
         with zipfile.ZipFile(data, "w") as apk:
@@ -103,6 +172,24 @@ class DriverTest(unittest.TestCase):
         self.assertIsNone(choose("购买", "同意"))
         self.assertIsNone(choose("登录", "同意并登录"))
         self.assertIsNone(choose("隐私政策", "确定"))
+
+    def test_reject_ambiguous_and_checkable_actions(self):
+        node = '<node package="org.sample" enabled="true" clickable="true" text="Play" bounds="[1,2][31,42]"/>'
+        for other in (node.replace("[1,2]", "[11,2]") + node,
+                      node.replace("text=", 'checkable="true" text='),
+                      node.replace("text=", 'visible-to-user="false" text=')):
+            action, _ = yingyongbao.choose("<hierarchy>" + other + "</hierarchy>", "org.sample", False, set())
+            self.assertIsNone(action)
+
+    def test_discard_coordinates_when_app_restarts_in_foreground(self):
+        row = {"package": "org.sample"}
+        with TemporaryDirectory() as folder, patch("time.sleep"), \
+                patch.object(drive, "sh", return_value="8") as shell, \
+                patch.object(drive, "foreground", return_value=True), \
+                patch.object(yingyongbao, "deny_optional_prompt", return_value=False):
+            status = yingyongbao.exercise(row, Path(folder), "org.sample/.Main", ["7"])
+        self.assertEqual(status, "lost-focus")
+        self.assertFalse(any(call.args[0].startswith("input tap") for call in shell.call_args_list))
 
     def test_playback_evidence(self):
         first = "Session #0:\n package=org.player\n state=PlaybackState {state=PAUSED(2)}\n"

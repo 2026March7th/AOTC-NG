@@ -104,4 +104,8 @@ adb shell wm size
 adb logcat -d >evidence/restart.log
 grep -iE 'nativebridge|native.bridge|aotc|ndk_translation|CANNOT LINK' evidence/restart.log | tail -20 || true
 benchmark aotc arm64-v8a
+if [[ ${AOTC_PROFILE:-0} == 1 ]]; then
+  test "$(adb shell getprop ro.debuggable | tr -d '\r')" = 1
+  # Profiling is only enabled for the selected package by drive.py.
+fi
 python3 -u drive.py aotc
