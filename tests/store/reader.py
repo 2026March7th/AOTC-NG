@@ -17,8 +17,18 @@ PAGES = {
     "first": "174348023227e6a8c5119a7b486b22837bd01fe098b55f6270236a87fc77e25e",
     "second": "395fb2fdcf5c97aa113690ddb6c42a84e8d90e4ba1a30d6664e37507eba0042a",
     "third": "329467c5911715d54270652ab506d369d1b70088026f6da25e12da6a86a16740",
-    "menu": "6877e950f063dfbb951e6c5420ec013b7534c0b59e8de90fd2ad499cb7b88331",
+    "menu": "bc95f9c6e82d0ef26e56ac981986fd19cba88ed0e46a2d397a1fd2915250bd08",
 }
+
+
+def fingerprint(frame, menu=False):
+    if frame.size != (1080, 1740) or frame.mode != "L":
+        raise ValueError("unexpected reader viewport")
+    # The menu has a second, internal clock and battery indicator. Check the
+    # toolbar, options, exposed page and bottom panel around that rectangle.
+    boxes = ((0, 0, 1080, 936), (0, 936, 760, 1005), (0, 1005, 1080, 1740)) if menu else (
+        (45, 140, 1035, 1570),)
+    return hashlib.sha256(b"".join(frame.crop(box).tobytes() for box in boxes)).hexdigest()
 
 
 def checked(command):
@@ -71,10 +81,7 @@ def navigate():
         time.sleep(3)
         current()
         img = shot(OUT / f"{label}.png")
-        if img.size != (1080, 1740):
-            raise ValueError("unexpected reader viewport")
-        # Disregard the clock, battery and variable footer text.
-        return hashlib.sha256(img.crop((45, 140, 1035, 1570)).tobytes()).hexdigest()
+        return fingerprint(img, menu=label == "menu")
 
     time.sleep(57)
     shot(OUT / "startup.png")
@@ -104,9 +111,13 @@ def navigate():
         time.sleep(4)
         current()
         resumed = shot(OUT / "resume.png")
-        digest = hashlib.sha256(resumed.crop((45, 140, 1035, 1570)).tobytes()).hexdigest()
-        if digest not in (PAGES["menu"], PAGES["first"]):
+        if fingerprint(resumed, menu=True) == PAGES["menu"]:
+            if step("close-menu", 540, 1280) != PAGES["first"]:
+                raise RuntimeError("could not dismiss the menu after resume")
+        elif fingerprint(resumed) != PAGES["first"]:
             raise RuntimeError("reader resumed on an unexpected screen")
+        if step("resumed-next", 946, 905) != PAGES["second"]:
+            raise RuntimeError("page turn failed after resume")
         log = checked("logcat -d")
         if re.search(r"ANR in " + re.escape(PKG) + r"|aotc-fatal:|Fatal signal \d+|FATAL EXCEPTION:", log):
             raise RuntimeError("review crash or ANR evidence")
