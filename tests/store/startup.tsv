@@ -2,6 +2,7 @@ package	libraries
 cn.missevan	blkv msr msrkn blog shadowhook bytehook bili_core jl_bluetooth ignet bili bilicr.113.0.5672.177 sentry sentry-android avif glide-decoder bvclive-jni umeng-spy sqlcipher ffmpegJNI
 com.autonavi.minimap	c++_shared mmkv amapcrash serverkey amapaccount amapnsq amapmain amapstore amaplog ajxbiz2 amapr amapdsl map_kit assembly_kit amapsync loc_base amaploc location_kit OSL_MNN amapml
 com.baidu.BaiduMap	wmAliAgainstId c++_shared baidumap_breakpad xcrash app_BaiduVIlib app_BaiduMapBaselib aime app_BaiduMapApplib mpcr fire yalog base64encoder_v2_0 Qt msaoaidsec
+com.baidu.input	mmkv c++_shared marsxlog fire xcrash chiperencoder_v1_2_1 iptcore yoga fastassets
 com.baidu.newapp	c++_shared swanKV coroner protobuf-lite ai-entry yalog base64encoder_v2 fire zeuswebviewchromium
 com.dragon.read	c++_shared mmkv flipped dragoncore zoin keva jato sysoptimizer videodec monitorcollector-lib metasec_ml imagepipeline vcbasekit ttcrypto shadowhook sscronet ttheif_dec bdheif ttboringssl avmdlbase bytehook lynxsecurity lynxservice alog Encryptor npth lynxbase
 com.gstarmc.android	gstarcadmc
@@ -11,6 +12,6 @@ com.microsoft.emmx	oneds telclient mip_core_gn
 com.microsoft.office.onenote	c++_shared plat 7zofficeassetdecoder stg appcodemarkerandroid logger msxml xmllite dwritecore dwriteshim gdi wic skiaoffice crypto mso20android csisoap mso30android licensebridge mso40uiandroid OcsClient ssl csiandroid mso50android mso98android
 com.microsoft.office.word	c++_shared plat 7zofficeassetdecoder stg appcodemarkerandroid dwritecore dwriteshim gdi wic skiaoffice msxml xmllite crypto mso20android csisoap mso30android licensebridge hockey_exception_handler jsi sdxruntime mso40uiandroid OcsClient ssl csiandroid mso50android mso98android msoandroid
 com.sohu.sohuvideo	mmkv c++_shared marsxlog sofaplayer
-com.xs.fm	c++_shared dragoncore flipped mmkv jato keva v_repair metasec_ml shadowhook bytehook sscronet bdzstd imagepipeline ttheif_dec bdheif
+com.xs.fm	c++_shared dragoncore flipped mmkv jato keva v_repair metasec_ml shadowhook bytehook sscronet bdzstd imagepipeline ttheif_dec bdheif npth vcbasekit ttcrypto ttboringssl vcn avmdlbase avmdlv2 preload ByteVC1_dec byteVC2dec ttffmpeg ttmplayer ttmpaflns lynxbase lynx wasm quick
 tv.danmaku.bili	blkv shadowhook bytehook bili_core blog breflect ignet ijkffmpeg avif
 tv.danmaku.bilibilihd	blkv blog shadowhook bytehook bili_core breflect ignet ijkffmpeg avif
