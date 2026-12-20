@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [26, 36, 37]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -24,28 +24,15 @@ jobs:
           run-id: 50595521581
           github-token: ${{ github.token }}
           path: smoke
-      - name: Compile the probe with the verified bridge
+      - name: Prepare system bridge probe
         run: |
           mkdir -p smoke/evidence
-          echo '2cd6eeebd41a9d769757ddd33e58ec3f94d3f5b2d2a71df08dbe612712710fbe  smoke/libaotc.so' | sha256sum -c -
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-34" "build-tools;34.0.0" >bt.log 2>&1
-          src=engine/src/android/tests/apk
-          sed '/^# Package services/,$d' "$src/run.sh" > "$src/compile.sh"
-          echo 'cp probe.apk "$here/probe.apk"' >>"$src/compile.sh"
-          bash "$src/compile.sh" smoke/libaotc.so
-          cp "$src/probe.apk" smoke/
-          sed '/^for _ in {1..5}; do/,$d' tests/store/run.sh > smoke/start.sh
-          cat >>smoke/start.sh <<'BOOT'
-          adb shell getprop ro.build.fingerprint | tee evidence/props.txt
-          adb shell input keyevent 82
-          adb shell wm size 720x1280
-          adb shell wm density 280
-          adb shell settings put global window_animation_scale 0
-          adb shell settings put global transition_animation_scale 0
-          adb shell settings put global animator_duration_scale 0
-          tmp="$(mktemp -d)"
-          BOOT
-          sed -n '/^# Package services/,$p' "$src/run.sh" >> smoke/start.sh
+          cp tests/store/{*.py,*.sh,yingyongbao.tsv} smoke/
+          cd smoke
+          awk -F '\t' 'NR==1 || $1==${{ matrix.shard }}' ../missed.tsv | cut -f2- > yingyongbao.tsv
+          python3 -u fetch_qq.py | tee evidence/fetch.log
+          cp selection.tsv evidence/
+          du -sh arm64-v8a
       - name: Create a clean x86-64 AVD
         run: |
           set -eu
@@ -53,8 +40,7 @@ jobs:
           sdkmanager --list --channel=3 > packages.txt 2>sdkerr.log
           awk '$1 ~ /system-images;android-(3[67]|Cinn).*;x86_64$/ {print $1}' packages.txt | tee smoke/evidence/available.txt
           api=${{ matrix.shard }}
-          if [ "$api" = 36 ]; then image='system-images;android-36.1;google_apis;x86_64'; else image='system-images;android-37.0;google_apis;x86_64'; fi
-          if [ "$api" = 26 ]; then image='system-images;android-26;google_apis;x86_64'; fi
+          if [ "$((api%2))" = 0 ]; then image='system-images;android-36.1;google_apis;x86_64'; else image='system-images;android-37.0;google_apis;x86_64'; fi
           echo "Image: $image"
           test -n "$image"
           target=$(echo "$image" | cut -d';' -f2)
@@ -73,6 +59,7 @@ jobs:
           printf 'avd.ini.encoding=UTF-8\npath=%s/aotc.avd\ntarget=%s\n' "$ANDROID_AVD_HOME" "$target" > "$ANDROID_AVD_HOME/aotc.ini"
           sed -i '/^disk.dataPartition.size/d' "$ANDROID_AVD_HOME/aotc.avd/config.ini"
           echo 'disk.dataPartition.size=6144M' >> "$ANDROID_AVD_HOME/aotc.avd/config.ini"
+          df -h .
           cat >Dockerfile <<'DOCKER'
           ARG BASE
           FROM ${BASE}
@@ -85,14 +72,14 @@ jobs:
           docker image inspect bridge-ci >/dev/null
       - name: Compare the stock bridge and AOTC without external networking
         run: |
-          docker run --rm --network none --device=/dev/kvm --shm-size=1g \
+          docker run --rm --network none -e AOTC_QQ_OFFLINE=1 -e AOTC_QQ_DIALOGS=1 -e AOTC_ONLY=${{ matrix.shard == 16 && '1' || '0' }} --device=/dev/kvm --shm-size=1g \
             -v "$ANDROID_HOME:$ANDROID_HOME:ro" -e ANDROID_HOME \
             -v "$PWD/smoke:$PWD/smoke" -w "$PWD/smoke" -e ANDROID_AVD_HOME="$PWD/smoke/avd" \
-            bridge-ci bash -c 'set -o pipefail; timeout 400 bash start.sh 2>&1 | tee evidence/probe.log'
+            bridge-ci bash -c 'python3 test_driver.py && bash run.sh'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: api-${{ matrix.shard }}
+          name: store-${{ matrix.shard }}
           path: smoke/evidence/
           if-no-files-found: warn
           retention-days: 4
