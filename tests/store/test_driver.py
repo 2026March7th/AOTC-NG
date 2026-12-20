@@ -40,6 +40,14 @@ class DriverTest(unittest.TestCase):
         self.assertIsNone(choose("登录", "同意并登录"))
         self.assertIsNone(choose("隐私政策", "确定"))
 
+    def test_playback_evidence(self):
+        first = "Session #0:\n package=org.player\n state=PlaybackState {state=PAUSED(2)}\n"
+        second = "Session #1:\n package=org.player.other\n state=PlaybackState {state=PLAYING(3)}\n"
+        self.assertFalse(yingyongbao.is_playing(first + second, "org.player"))
+        self.assertTrue(yingyongbao.is_playing(first + second, "org.player.other"))
+        self.assertTrue(yingyongbao.is_playing(first.replace("PAUSED(2)", "3"), "org.player"))
+        self.assertFalse(yingyongbao.is_playing("", "org.player"))
+
     def test_deny_button(self):
         owner = "com.android.permissioncontroller"
         focus = f"mCurrentFocus=Window{{123 u0 {owner}/.GrantPermissionsActivity}}"
