@@ -96,16 +96,20 @@ jobs:
           adb shell "mkdir -m 700 $remote && mkdir -m 700 $remote/cache"
           adb push libaotc.so check-load inputs "$remote/" >/dev/null
           adb shell chmod 700 "$remote/check-load"
-          for so in inputs/*/lib{msaoaidsec,mmkv,blkv}.so; do
-            test -f "$so" || continue
-            log=evidence/$(basename "$(dirname "$so")")-$(basename "$so").txt
-            sha256sum "$so" >"$log"
-            rc=0
-            adb logcat -c
-            timeout 40 adb shell "$remote/check-load $remote/libaotc.so $remote/cache $remote/$so" >> "$log" 2>&1 || rc=$?
-            echo "exit=$rc" >> "$log"
-            adb logcat -d -s aotc-fatal aotc-diag > "$log-android"
-            grep -E '^builds=|^exit=|^  code|^  x30|^  pc  ' "$log" || true
+          for path in inputs/*; do
+            app=$(basename "$path")
+            for pair in 'libmmkv.so libmsaoaidsec.so' 'libmsaoaidsec.so libmmkv.so' 'libc++_shared.so libmsaoaidsec.so' 'libblkv.so libmsaoaidsec.so'; do
+              set -- $pair
+              test -f "$path/$1" && test -f "$path/$2" || continue
+              log="evidence/$app-$1-$2.txt"
+              rc=0
+              adb logcat -c
+              timeout 40 adb shell "$remote/check-load $remote/libaotc.so $remote/cache $remote/$path/$1 $remote/$path/$2" > "$log" 2>&1 || rc=$?
+              echo "exit=$rc" >> "$log"
+              adb logcat -d -s aotc-fatal aotc-diag > "$log-android"
+              echo "$app $pair"
+              grep -E '^builds=|^exit=|^  code|^  x30|^  pc  ' "$log" || true
+            done
           done
           BOOT
           docker run --rm --network none --device=/dev/kvm --shm-size=1g \
