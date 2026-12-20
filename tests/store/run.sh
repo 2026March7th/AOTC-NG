@@ -41,12 +41,26 @@ benchmark() {
   adb logcat -t "$since" -v raw -s AotcCpu:I > "evidence/cpu-$1.txt"
   adb logcat -t "$since" -b crash > "evidence/crash-$1.txt"
   adb logcat -t "$since" -s aotc-diag aotc-fatal AndroidRuntime > "evidence/bench-$1.log"
+  if [[ ${AOTC_EXTENDED:-0} == 1 ]]; then
+    adb shell am force-stop org.aotc.timing
+    adb logcat -c
+    adb shell am start -W --user 0 -n org.aotc.timing/.Main --ez suite true
+    for _ in {1..35}; do
+      sleep 1
+      adb logcat -d -v raw -s AotcSuite:I > "evidence/suite-$1.txt"
+      if grep -qx complete "evidence/suite-$1.txt"; then break; fi
+    done
+    adb logcat -d -b crash > "evidence/suite-crash-$1.log"
+    adb logcat -d -s aotc-diag aotc-fatal AndroidRuntime > "evidence/suite-$1.log"
+  fi
   timeout 20 adb uninstall org.aotc.timing
 }
 benchmark native x86_64
 benchmark ndk arm64-v8a
-python3 -u drive.py native
-if [[ ${AOTC_ONLY:-0} != 1 ]]; then python3 -u drive.py ndk; fi
+if [[ ${AOTC_READER:-0} != 1 ]]; then
+  python3 -u drive.py native
+  if [[ ${AOTC_ONLY:-0} != 1 ]]; then python3 -u drive.py ndk; fi
+fi
 # Only the private, throwaway AVD is changed. A bind mount disappears on shutdown.
 adb push libaotc.so /data/local/tmp/libaotc.so
 adb shell chmod 755 /data/local/tmp/libaotc.so
@@ -80,6 +94,10 @@ adb shell wm size
 adb logcat -d >evidence/restart.log
 grep -iE 'nativebridge|native.bridge|aotc|ndk_translation|CANNOT LINK' evidence/restart.log | tail -20 || true
 benchmark aotc arm64-v8a
+if [[ ${AOTC_READER:-0} == 1 ]]; then exec python3 -u reader.py; fi
+if [[ ${AOTC_QQ:-0} == 1 ]]; then
+  adb shell dumpsys connectivity | grep -i VALIDATED | head -c 900 >evidence/network.txt || true
+fi
 if [[ ${AOTC_PROFILE:-0} == 1 ]]; then
   test "$(adb shell getprop ro.debuggable | tr -d '\r')" = 1
   # Profiling is only enabled for the selected package by drive.py.
