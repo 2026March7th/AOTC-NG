@@ -8,6 +8,8 @@ AOTC-NG 是 Android x86-64 的实验性 NativeBridge。ScarletNX 按 ARM64 ELF �
 
 **先看[兼容性和性能实测](docs/STATIC-AOT.md)**。首次启动可能需要编译代码。部分应用在初始化、图形渲染或后台线程中失败。选择了 ARM64、进入启动页、完成功能操作是三个独立的检查项。
 
+[逐行审查清单与故障定位](docs/review/README.md) · [固定样本与复测方法](tests/store/README.md)
+
 ## 试用
 
 建议先在可丢弃的 x86-64 模拟器上运行[测试 APK](docs/BUILD.md)或[商店应用测试](tests/store/README.md)。测试 APK 可直接调用桥，无需写入系统分区。
