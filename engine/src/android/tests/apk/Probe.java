@@ -4,6 +4,11 @@ import android.app.Activity;
 import android.os.Bundle;
 import android.graphics.Bitmap;
 import android.util.Log;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 
 public final class Probe extends Activity {
     private static native int run(String apk, String cache, int phase);
@@ -19,6 +24,15 @@ public final class Probe extends Activity {
         System.loadLibrary("probe");
         String marker = getIntent().getStringExtra("probe_run");
         int phase = getIntent().getIntExtra("phase", 2);
+        if (phase == 1) {
+            File helper = new File(getCodeCacheDir(), "liblocal.so");
+            try (InputStream in = getAssets().open("helper.bin")) {
+                Files.copy(in, helper.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                if (!helper.setReadOnly()) throw new IOException("cannot mark helper read-only");
+            } catch (IOException error) {
+                throw new AssertionError(error);
+            }
+        }
         int result = run(getPackageCodePath(), getCodeCacheDir().getAbsolutePath(), phase);
         if (phase < 2 || result != 42) {
             Log.i("AotcProbe", (phase < 2 && result == phase ? "PASS" : "FAIL")

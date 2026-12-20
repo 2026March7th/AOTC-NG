@@ -64,6 +64,8 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     CHECK(nb->loadLibrary(entry, RTLD_NOW) == lib);
     if (phase == 1) {
         CHECK(!nb->getTrampoline(lib, "JNI_OnLoad", NULL, 0));
+        snprintf(entry, sizeof entry, "%s/liblocal.so", dir);
+        CHECK(!nb->loadLibrary(entry, RTLD_NOW));
         snprintf(entry, sizeof entry, "%s!/lib/arm64-v8a/libactivity.so", path);
         CHECK(nb->loadLibrary(entry, RTLD_NOW));
         stats(&builds, &hits, &misses, &runs);
@@ -80,6 +82,15 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     void* sibling = nb->loadLibrary("libsibling.so", RTLD_NOW);
     CHECK(sibling && !nb->getTrampoline(sibling, "JNI_OnLoad", NULL, 0));
     typedef jint (*Answer)(JNIEnv*, jclass, jint);
+    snprintf(entry, sizeof entry, "%s/liblocal.so", dir);
+    CHECK(!nb->isSupported(entry));
+    void* local = nb->loadLibraryExt(entry, RTLD_NOW, NULL);
+    CHECK(local && nb->loadLibrary(entry, RTLD_NOW) == local);
+    CHECK(!nb->getTrampoline(local, "Java_org_aotc_probe_Probe_answer", "II", 2));
+    CHECK(!nb->unloadLibrary(local));
+    Answer local_fn = (Answer)nb->getTrampoline(local, "Java_org_aotc_probe_Probe_local", "II", 2);
+    CHECK(local_fn && !nb->isNativeBridgeFunctionPointer((void*)local_fn) && local_fn(env, cls, 41) == 42);
+    CHECK(!nb->unloadLibrary(local));
     Answer answer = (Answer)nb->getTrampoline(lib, "Java_org_aotc_probe_Probe_answer", "II", 0);
     CHECK(answer);
     CHECK(answer(env, cls, 3) == 12);

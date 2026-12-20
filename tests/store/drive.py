@@ -232,6 +232,13 @@ def exercise(row, folder, restart=False):
     tag = "restart" if restart else "cold"
     elapsed = row[tag + "_ms"] = launch(component, folder, tag)
     time.sleep(4 if pkg in ("com.xs.fm", "tv.danmaku.bili") else 2)
+    if is_qq_run() and not foreground(pkg) and sh("pidof " + pkg).split():
+        # Some launchers request Android permissions before the first
+        # activity becomes interactive. Only dismiss a system deny button.
+        import yingyongbao
+        if yingyongbao.deny_optional_prompt(sh):
+            row["denied_permission"] = True
+            time.sleep(1)
     if not foreground(pkg):
         return "launch"
     row["opened"] = True
@@ -432,6 +439,7 @@ def run(pkg, version, paired, attempt=0, repeats=0):
         row["translation"] = translation_metrics(owned)
         if MODE == "aotc":
             row["reported_jit_fills"] = reported_fills(owned)
+            row["host_helper"] = "[HOST] OK " in owned
         row["missing"] = sorted(set(re.findall(r"\[missing\] (\S+)", owned)))
         row["failures"] = [line[:360] for line in owned.splitlines()
                            if "aotc-fatal" in line or "[LOAD] FAIL" in line][:20]

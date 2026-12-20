@@ -121,12 +121,25 @@ def exercise(row, folder, component, pid):
         time.sleep(1)
         return True
 
+    def has_focus():
+        # A window transition can briefly have no resumed activity.
+        # A PID change or another foreground window must stop the test.
+        if foreground(pkg):
+            return True
+        if not pid or sh("pidof " + pkg).split() != pid:
+            return False
+        focus = sh("dumpsys window | grep -m1 'mCurrentFocus='")
+        if "mCurrentFocus=null" not in focus and " " + pkg + "/" not in focus:
+            return False
+        time.sleep(1)
+        return foreground(pkg)
+
     for step in range(8):
         if dismiss_permission():
             continue
         xml = sh("uiautomator dump /data/local/tmp/ui.xml >/dev/null && cat /data/local/tmp/ui.xml", seconds=8)
         choice, labels = choose(xml, pkg, not dialogs or row.get("privacy"), {a["label"] for a in actions})
-        if not foreground(pkg):
+        if not has_focus():
             # A permission request may arrive while uiautomator is waiting
             # for idle. Never tap coordinates from the now stale XML.
             if dismiss_permission():
@@ -152,9 +165,9 @@ def exercise(row, folder, component, pid):
         actions.append(action)
         row[role] = True
         time.sleep(3)
-        if not foreground(pkg):
+        if not has_focus():
             dismiss_permission()
-            if not foreground(pkg):
+            if not has_focus():
                 return "left-app"
         after = shot(folder / f"after-{step}.png")
         action["change"] = changed_pixels(before, after)

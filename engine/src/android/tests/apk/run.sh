@@ -18,6 +18,12 @@ if [[ -f "$(dirname "$1")/aotc-prepare" ]]; then cp "$(dirname "$1")/aotc-prepar
 cd "$tmp"
 "$tc/x86_64-linux-android26-clang" -shared -fPIC -I"$here/../../nativebridge" \
     "$here/probe.c" -ldl -llog -o "$host/libprobe.so"
+"$tc/x86_64-linux-android26-clang" -shared -fPIC -x c - -o assets/helper.bin <<'C'
+#include <jni.h>
+JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_local(JNIEnv* env, jclass cls, jint n) {
+    return n + 1;
+}
+C
 cc=("$tc/aarch64-linux-android26-clang" -fPIC -shared -O2 "-Wl,-z,max-page-size=16384")
 "${cc[@]}" -fno-builtin "$here/activity.c" -landroid -lmediandk -ldl -llog -o "$arm/libactivity.so"
 # Hidden function pointers in RELR data must work without export names,
@@ -163,7 +169,7 @@ XML
 javac -source 8 -target 8 -classpath "$android" -d . "$here/Probe.java"
 "$bt/d8" --lib "$android" --min-api 26 org/aotc/probe/Probe.class
 "$bt/aapt" package -M AndroidManifest.xml -I "$android" -F raw.apk
-zip -q -0 raw.apk classes.dex lib/*/*.so assets/truncated.bin
+zip -q -0 raw.apk classes.dex lib/*/*.so assets/truncated.bin assets/helper.bin
 zip -q -9 raw.apk assets/compressed.bin
 "$bt/zipalign" -p 4 raw.apk aligned.apk
 keytool -genkeypair -alias test -keyalg RSA -keystore test.jks -storepass android \

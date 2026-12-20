@@ -122,8 +122,9 @@ class DriverTest(unittest.TestCase):
         self.assertTrue(row["denied_permission"])
         self.assertEqual(status, "lost-focus")
         self.assertEqual(row["actions"], [])
-        self.assertEqual(shell.call_count, 2)
-        self.assertTrue(all(call.args[0].startswith("uiautomator dump") for call in shell.call_args_list))
+        commands = [call.args[0] for call in shell.call_args_list]
+        self.assertEqual(sum(cmd.startswith("uiautomator dump") for cmd in commands), 2)
+        self.assertTrue(all(cmd.startswith(("uiautomator dump", "pidof ")) for cmd in commands))
 
     def test_separate_avd(self):
         apps = [{"package": pkg} for pkg in ("a", "b", "c", "d", "e")]
