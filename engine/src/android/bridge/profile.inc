@@ -7,14 +7,7 @@
 #include <sys/system_properties.h>
 #endif
 
-typedef struct {
-    uint64_t version, pid;
-    _Atomic uint64_t aot, jit, fills, builds, hits, build_ns, load_ns, recover_ns, wait_ns;
-    _Atomic uint64_t fault;
-    uint64_t host, address, guest, host_entry, guest_entry, elf_base, recovered, lr;
-    char library[96];
-} Profile;
-_Static_assert(sizeof(Profile) == 20 * 8 + 96, "store profile format v1");
+#include "android/bridge/profile_format.h"
 static Profile* profile;
 static _Atomic GuestFn* targets;
 

@@ -9,6 +9,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <inttypes.h>
+#include <unistd.h>
+#include "../../bridge/profile_format.h"
 
 #define CHECK(test) do { if (!(test)) { \
     __android_log_print(ANDROID_LOG_ERROR, "AotcProbe", "FAIL %s (%s)", #test, entry); \
@@ -26,6 +28,7 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     CHECK(nb && nb->version == 8 && nb->isCompatibleWith(3) && nb->isCompatibleWith(8));
     CHECK(!nb->isCompatibleWith(9) && !nb->isCompatibleWith(0));
     setenv("AOTC_CACHE", dir, 1);
+    setenv("AOTC_PROFILE", phase == 3 ? "1" : "0", 1);
     void (*stats)(uint64_t*, uint64_t*, uint64_t*, uint64_t*) = dlsym(bridge, "aotc_translation_stats");
     uint64_t (*fills)(void) = dlsym(bridge, "aotc_fallback_count");
     CHECK(stats && fills && !fills());
@@ -137,7 +140,17 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
         CHECK(jump(1) == 42 && jump(0) == 41 && fills() == 1);
         stats(&builds, &hits, &misses, &runs);
         CHECK(builds == 1 && !misses);
-        __android_log_print(ANDROID_LOG_INFO, "AotcProbe", "hybrid fills=1 reused=1");
+        snprintf(entry, sizeof entry, "%s/android-aot/aotc-profile-%d.bin", dir, getpid());
+        FILE* file = fopen(entry, "rb");
+        CHECK(file != NULL);
+        Profile snapshot;
+        size_t n = fread(&snapshot, 1, sizeof snapshot, file);
+        fclose(file);
+        CHECK(n == sizeof snapshot && snapshot.version == 1 && snapshot.pid == (uint64_t)getpid());
+        CHECK(snapshot.aot && snapshot.hits >= 4 && !snapshot.builds);
+        CHECK(snapshot.fills == 1 && snapshot.jit >= 2 && !snapshot.fault);
+        __android_log_print(ANDROID_LOG_INFO, "AotcProbe", "hybrid fills=1 reused=1 aot=%" PRIu64
+                            " jit=%" PRIu64, (uint64_t)snapshot.aot, (uint64_t)snapshot.jit);
     }
     result = answer(env, cls, 18);
 done:

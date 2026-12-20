@@ -166,6 +166,7 @@ static CodeRange* range_of(uint64_t pc) {
 }
 
 #include "android/bridge/profile.inc"
+#include "android/bridge/static_entries.h"
 
 /* Retire only entries owned by the module being unmapped. */
 static void publish(Module* m, bool enable) {
@@ -178,26 +179,42 @@ static void publish(Module* m, bool enable) {
             profile_publish((a - b.lo) >> 2, f, m->previous != NULL, enable);
             continue;
         }
-        GuestFn expected = enable ? NULL : f;
-        atomic_compare_exchange_strong(&b.table[(a - b.lo) >> 2], &expected, enable ? f : NULL);
+        /* All writers hold b.lock. Avoid a locked read-modify-write per
+           entry while keeping lock-free readers and first-writer wins. */
+        _Atomic GuestFn* slot = &b.table[(a - b.lo) >> 2];
+        if (atomic_load_explicit(slot, memory_order_relaxed) == (enable ? NULL : f))
+            atomic_store_explicit(slot, enable ? f : NULL, memory_order_release);
     }
 }
 
-static void install_module(CodeRange* r, struct snx_recompiled* m) {
+/* Only publish a complete module. In particular, a rejected AOT descriptor
+   must never make a range eligible for recovery. Takes ownership of m. */
+static size_t install_module(CodeRange* r, struct snx_recompiled* m, const uint64_t* roots, size_t n) {
     uint64_t lo, hi;
+    const uint64_t* addresses;
+    const _Atomic GuestFn* functions;
     snx_recompiled_range(m, &lo, &hi);
+    size_t count = aotc_entries(m, &addresses, &functions);
+    size_t ready = checked_roots(roots, n, lo, hi, addresses, functions, count);
+    if (ready != n) {
+        snx_recompiled_free(m);
+        return ready;
+    }
     Module* module = snx_alloc(sizeof *module);
     module->lo = lo;
     module->hi = hi;
     module->code = m;
     module->base = r->base;
     memcpy(module->library, r->library, sizeof module->library);
-    module->count = aotc_entries(m, &module->addresses, &module->functions);
+    module->count = count;
+    module->addresses = addresses;
+    module->functions = functions;
     module->previous = r->module;
     r->module = module;
     module->next = atomic_load_explicit(&b.modules, memory_order_relaxed);
     atomic_store_explicit(&b.modules, module, memory_order_release);
     publish(module, true);
+    return n;
 }
 
 static int compare_entry(const void* x, const void* y) {
@@ -228,9 +245,12 @@ bool bridge_precompile(uint64_t address, size_t prefix, uint64_t* roots, size_t 
         snprintf(error, capacity, "static translation: %s", snx_recompiler_error(b.recompiler));
         goto done;
     }
-    install_module(r, m);
-    size_t ready = 0;
-    for (size_t i = 0; i < n; ++i) ready += compiled(roots[i]) != 0;
+    size_t ready = install_module(r, m, roots, n);
+    if (ready != n) {
+        snprintf(error, capacity, "missing static root %zu/%zu at 0x%llx", ready + 1, n,
+                 (unsigned long long)roots[ready]);
+        goto done;
+    }
     uint64_t builds, hits;
     aotc_counts(b.recompiler, &builds, &hits);
     if (profile) {
@@ -241,8 +261,7 @@ bool bridge_precompile(uint64_t address, size_t prefix, uint64_t* roots, size_t 
     aotc_logf(4, "aotc-diag", "AOT", "ready=%zu roots=%zu entries=%zu builds=%llu hits=%llu ms=%.1f",
               ready, n, r->module->count, (unsigned long long)builds, (unsigned long long)hits,
               (snx_seconds() - start) * 1000);
-    ok = ready == n;
-    if (!ok) snprintf(error, capacity, "static translation covered %zu/%zu roots", ready, n);
+    ok = true;
 done:
     pthread_mutex_unlock(&b.lock);
     return ok;
@@ -266,10 +285,9 @@ static GuestFn recover_entry(uint64_t pc) {
         struct snx_code_range range = {start, (const void*)(uintptr_t)start, length < window ? length : window};
         double began = snx_seconds();
         struct snx_recompiled* unit = aotc_recover(b.recompiler, &range, pc);
-        if (unit) {
-            install_module(r, unit);
+        bool translated = unit != NULL;
+        if (translated && install_module(r, unit, &pc, 1) == 1)
             entry = atomic_load_explicit(slot, memory_order_acquire);
-        }
         if (profile) {
             profile_count(&profile->recover_ns, elapsed_ns(began));
             if (entry) profile_count(&profile->fills, 1);
@@ -282,7 +300,7 @@ static GuestFn recover_entry(uint64_t pc) {
                           (snx_seconds() - began) * 1000);
         } else {
             bdiag("RECOVERY_FAILED pc=0x%llx %s", (unsigned long long)pc,
-                  unit ? "missing entry" : snx_recompiler_error(b.recompiler));
+                  translated ? "missing entry" : snx_recompiler_error(b.recompiler));
         }
     }
     pthread_mutex_unlock(&b.lock);
