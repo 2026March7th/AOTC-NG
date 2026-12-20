@@ -15,8 +15,8 @@ OUT.mkdir(parents=True, exist_ok=True)
 SAFE = re.compile(r"settings?|options|preference|about|how to|tutorial|skip|close|dismiss|"
                   r"not now|next|got it|start|start game|begin|get started|new game|easy|play|practice|search|"
                   r"menu|more options|library|playlist|help|privacy policy|隐私政策|设置|跳过|稍后|"
-                  r"navigation drawer|open navigation drawer|open menu|more|info|statistics|"
-                  r"history|favorites|albums|artists|songs|tracks|folders|new puzzle|"
+                  r"navigation drawer|open navigation drawer|open navigation menu|open menu|more|info|statistics|"
+                  r"history|favorites|albums|artists|songs|tracks|folders|new puzzle|browse|recent|offline|timer|clock|"
                   r"continue without an account|learn more|instructions|how to play|select level|levels|"
                   r"notes tech splash screen\. tap the screen to continue", re.I)
 
@@ -26,6 +26,8 @@ def adb(*args, seconds=12, binary=False):
         p = subprocess.run(["adb", *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=seconds)
     except subprocess.TimeoutExpired:
         return b"" if binary else "TIMEOUT"
+    if p.returncode:
+        return b"" if binary else "ADB failed (%d) %s" % (p.returncode, p.stdout.decode(errors="replace").strip())
     return p.stdout if binary else p.stdout.decode(errors="replace").strip()
 
 
@@ -50,12 +52,49 @@ def changed_pixels(first, second):
     return round(sum(counts[12:]) / sum(counts), 5)
 
 
-def target(pkg, folder):
+# Prefer a feature of the pinned package. Only non-destructive guest actions.
+ACTIONS = {
+    "com.aradia.audiobook": "Fantasy & Sci-Fi",
+    "com.chrbayer.mathe_trainer": "All results",
+    "com.fitforge.fitforge": "Exercises Tab 2 of 7",
+    "com.github.handewo.neon": "Font color",
+    "com.gpa.calculator.gpa_calculator": "MBA",
+    "com.jherkenhoff.qalculate": "7",
+    "com.legbehindneck.wudict": "LATER",
+    "com.sidhant.goose": "SKINS",
+    "com.sidhant.runny": "TAP TO PLAY",
+    "com.tracker.momentum": "Planned Tab 2 of 3",
+    "com.vicolo.chrono": "View Settings",
+    "com.wuxialearn.wuxialearn": "No",
+    "com.zaifears.locreminder": "miles",
+    "de.monocles.translator": "English",
+    "de.radiozeit.freiesradio.fdroid": "Let’s start",
+    "de.tnmgl.ntodotxt": "Next page",
+    "futuristicgoo.emotic": "sad",
+    "io.github.Prestgg.oxu": "French",
+    "io.gitlab.libre_librivox_listener": "Library Tab 3 of 3",
+    "org.eu.mumulhl.ciyue": "Word Book Tab 3 of 4",
+    "org.moire.opensudoku": "OK",
+    "tech.brianrayburn.csv_editor": "Create New CSV",
+}
+
+# Fixed 720 x 1280 test display. These controls are drawn without UI nodes.
+CANVAS = {
+    "com.sidhant.arrowescape": ("Play", 360, 630),
+    "com.sidhant.einsteinriddle": ("Play", 360, 690),
+    "com.sidhant.huespill": ("Start Game", 360, 586),
+    "com.sidhant.colorbook": ("Choose drawing", 185, 670),
+    "com.mv.qtlab": ("Pause simulation", 350, 947),
+    "com.arcom.life_rpg": ("Daily tasks", 180, 902),
+}
+
+
+def labels(pkg, folder, name):
     xml = sh("uiautomator dump /sdcard/ui.xml >/dev/null && cat /sdcard/ui.xml", seconds=6)
     try:
         tree = ET.fromstring(xml)
     except ET.ParseError:
-        return None
+        return []
     nodes = []
     for node in tree.iter("node"):
         if node.get("package") != pkg or node.get("enabled") != "true":
@@ -67,7 +106,16 @@ def target(pkg, folder):
         x, y, xx, yy = map(int, bounds)
         if 0 <= x < xx <= 1920 and 0 <= y < yy <= 1920:
             nodes.append((label, (x+xx)//2, (y+yy)//2))
-    (folder / "labels.json").write_text(json.dumps(nodes, ensure_ascii=False))
+    (folder / name).write_text(json.dumps(nodes, ensure_ascii=False))
+    return nodes
+
+
+def target(pkg, folder):
+    nodes = labels(pkg, folder, "labels.json")
+    specific = ACTIONS.get(pkg)
+    for node in nodes:
+        if node[0] == specific:
+            return node
     choices = [n for n in nodes if SAFE.fullmatch(n[0])]
     return min(choices, key=lambda n: n[0].lower() not in {"play", "new game", "start", "start game"}, default=None)
 
@@ -143,9 +191,16 @@ def exercise(row, folder):
             row["tap"] = choice
             row["tapped"] = not sh("input tap %d %d" % tuple(choice[1:]), seconds=9)
             time.sleep(2)
-            row["same_process"] = bool(pid) and pid == sh("pidof " + pkg).split()
+            row["same_process"] = bool(row["pids"]) and pid == sh("pidof " + pkg).split()
         return "no-screenshot"
     idle = shot(folder / "idle.png")
+    # A Flutter activity may have displayed only a uniform launch surface.
+    if not choice and max(idle.histogram()) > idle.width * idle.height * 0.99:
+        time.sleep(4)
+        if not foreground(pkg):
+            return "lost-focus"
+        choice = target(pkg, folder)
+        idle = shot(folder / "idle.png")
     time.sleep(0.6)
     before = shot(folder / "before.png")
     if pkg == "tv.danmaku.bili" and choice is None:
@@ -154,12 +209,12 @@ def exercise(row, folder):
         # the pink confirmation button. Screenshot uses physical coordinates.
         with Image.open(folder / "before.png") as screen:
             if screen.size == (720, 1280) and (folder / "labels.json").exists():
-                labels = json.loads((folder / "labels.json").read_text())
+                prompt = json.loads((folder / "labels.json").read_text())
                 # Link text on the line above "Policy", well above consent.
                 link = [x for x in range(350, 545)
                         if any(screen.getpixel((x, y))[2] > screen.getpixel((x, y))[0] + 40
                                for y in range(574, 589))]
-                if link and any(n[0] == "Welcome to bilibili" for n in labels):
+                if link and any(n[0] == "Welcome to bilibili" for n in prompt):
                     choice = ("Guest Mode Privacy Policy", link[len(link) // 2], 581)
             elif screen.size == (1080, 1920):
                 red, green, blue = screen.getpixel((410, 1020))[:3]
@@ -171,20 +226,33 @@ def exercise(row, folder):
                               else ("Guest Mode Privacy Policy", 639, 902))
         if choice is None:
             return "prompt-unrecognized"
-    if choice is None:
-        # A canvas may not expose any accessible children. Avoid the bottom
-        # strip used for consent and destructive confirmation buttons.
-        if pkg == "com.sidhant.arrowescape":
-            choice = ("Play (canvas)", 360, 630)
-        else:
-            choice = ("canvas", 360, 430) if before.width < before.height else ("canvas", 640, 240)
-    if pkg == "io.github.pastthepixels.freepaint" and choice[0] == "canvas":
+    if not choice and before.size == (720, 1100):
+        choice = CANVAS.get(pkg)
+        if choice:
+            row["canvas"] = True
+    if not foreground(pkg):
+        return "lost-focus"
+    if pkg == "io.github.pastthepixels.freepaint":
         # A tap creates an empty path in this version. Draw an actual stroke.
         row["tap"] = ("draw", 220, 440, 490, 710)
         response = sh("input swipe 220 440 490 710 360", seconds=9)
+    elif not choice:
+        # Avoid blind taps on unknown prompts, permission dialogs or consent.
+        # A scroll is a separate category and never counts as a button click.
+        row["tap"] = ("scroll", 335, 610, 335, 295)
+        response = sh("input swipe 335 610 335 295 350", seconds=9)
     else:
         row["tap"] = choice
         response = sh("input tap %d %d" % tuple(choice[1:]), seconds=9)
+        if pkg == "com.jherkenhoff.qalculate" and choice[0] == "7" and not response:
+            keys = {n[0]: n[1:] for n in json.loads((folder / "labels.json").read_text())}
+            if all(k in keys for k in ("+", "8", "=")) and foreground(pkg):
+                for key in ("+", "8", "="):
+                    response = sh("input tap %d %d" % tuple(keys[key]), seconds=9)
+                    if response:
+                        break
+                if not response:
+                    row["tap"] = ("7+8=", *choice[1:])
     if response:
         row["error"] = response[:150]
         return "input"
@@ -194,9 +262,27 @@ def exercise(row, folder):
     row["idle_delta"] = changed_pixels(idle, before)
     row["tap_delta"] = changed_pixels(before, after)
     row["changed"] = row["tap_delta"] > max(0.002, row["idle_delta"] * 1.5)
-    row["same_process"] = bool(pid) and pid == sh("pidof " + pkg).split()
+    row["same_process"] = bool(row["pids"]) and pid == sh("pidof " + pkg).split()
     if not row["same_process"] or not foreground(pkg):
         return "left-app"
+    if MODE == "aotc":
+        new = {n[0] for n in labels(pkg, folder, "after.json")}
+        old_path = folder / "labels.json"
+        old = {n[0] for n in json.loads(old_path.read_text())} if old_path.exists() else set()
+        row["new_labels"] = len(new - old)
+        row["removed_labels"] = len(old - new)
+        if row["tap"][0] == "7+8=":
+            row["assertion"] = "15" in new - old
+        if not foreground(pkg) or pid != sh("pidof " + pkg).split():
+            return "left-app"
+        if choice and row["changed"] and pkg != "io.github.pastthepixels.freepaint":
+            row["back_sent"] = not sh("input keyevent BACK", seconds=8)
+            time.sleep(1)
+            if foreground(pkg) and pid == sh("pidof " + pkg).split():
+                returned = shot(folder / "back.png")
+                row["back_delta"] = changed_pixels(before, returned)
+                row["restored"] = (row["back_delta"] <= max(0.005, row["idle_delta"] * 1.5)
+                                   and row["back_delta"] * 2 < row["tap_delta"])
     if row["paired"]:
         sh("am force-stop " + pkg)
         row["restart_ms"] = launch(component, folder, "restart")
@@ -229,11 +315,11 @@ def run(pkg, version, paired):
             row["display_ms"] = int(displayed[1] or 0) * 1000 + int(displayed[2])
         matches = [line[:600] for line in log.splitlines() if re.search(
             r"Displayed |aotc-(diag|jni|fatal|debug|guest)|Fatal signal|F DEBUG|ANR in |AndroidRuntime|UnsatisfiedLinkError|"
-            r"linker :|cannot locate symbol|dlopen failed|NativeBridge", line)]
+            r"linker :|cannot locate symbol|dlopen failed|NativeBridge|chromium|[Cc]ronet|[Ff]atal error|panicked at", line)]
         (folder / "events.txt").write_text("\n".join(matches[:300]+matches[300:][-100:]))
         row["loaded"] = "[LOAD] OK " in owned or any(
             "[LOAD] OK " in line and pkg in line for line in log.splitlines())
-        if not log or log == "TIMEOUT":
+        if not log or log == "TIMEOUT" or log.startswith("ADB failed"):
             row["status"] = "missing-log"
         elif ("ANR in " + pkg) in log:
             row["status"] = "anr"

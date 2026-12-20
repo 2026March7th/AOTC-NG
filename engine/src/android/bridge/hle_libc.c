@@ -635,33 +635,23 @@ static void fd_isset_chk(CPU* c, void* data) {
 
 /* ---- the guest's printf family ---- */
 
-static void format_args(CPU* c, unsigned first, char** text) {
-    GuestArgs a;
-    args_from_registers(&a, c, first + 1, 0);
+/* Consume a copy of the argument cursor for the sizing pass. */
+static int format_text(CPU* c, unsigned first, bool va, char** text) {
+    GuestArgs args;
+    if (va) args_from_va_list(&args, X(first + 1));
+    else args_from_registers(&args, c, first + 1, 0);
+    GuestArgs trial = args;
     char small[1024];
-    int n = guest_format(small, sizeof small, STR(first), &a);
-    *text = malloc((size_t)n + 1);
-    if (!*text) return;
-    if ((size_t)n < sizeof small) {
-        memcpy(*text, small, (size_t)n + 1);
-        return;
+    int n = guest_format(small, sizeof small, STR(first), &trial);
+    *text = n < 0 ? NULL : malloc((size_t)n + 1);
+    if (!*text) return -1;
+    if ((size_t)n < sizeof small) memcpy(*text, small, (size_t)n + 1);
+    else if (guest_format(*text, (size_t)n + 1, STR(first), &args) != n) {
+        free(*text);
+        *text = NULL;
+        return -1;
     }
-    args_from_registers(&a, c, first + 1, 0);
-    guest_format(*text, (size_t)n + 1, STR(first), &a);
-}
-static void format_va(CPU* c, unsigned first, char** text) {
-    GuestArgs a;
-    args_from_va_list(&a, X(first + 1));
-    char small[1024];
-    int n = guest_format(small, sizeof small, STR(first), &a);
-    *text = malloc((size_t)n + 1);
-    if (!*text) return;
-    if ((size_t)n < sizeof small) {
-        memcpy(*text, small, (size_t)n + 1);
-        return;
-    }
-    args_from_va_list(&a, X(first + 1));
-    guest_format(*text, (size_t)n + 1, STR(first), &a);
+    return n;
 }
 static void g_snprintf(CPU* c, void* data) {
     (void)data;
@@ -704,49 +694,25 @@ static void g_vsprintf_chk(CPU* c, void* data) {
     if ((uint64_t)n >= X(2)) fortify_fail("vsprintf");
     X(0) = (uint64_t)(int64_t)n;
 }
-static void g_vasprintf(CPU* c, void* data) {
-    (void)data;
+static void g_asprintf(CPU* c, void* data) {
     char* text;
-    format_va(c, 1, &text);
+    int n = format_text(c, 1, data != NULL, &text);
     memcpy(PTR(0), &text, sizeof text);
-    X(0) = text ? strlen(text) : (uint64_t)-1;
+    X(0) = (uint64_t)(int64_t)n;
 }
 static void g_printf(CPU* c, void* data) {
-    (void)data;
+    unsigned flags = (unsigned)(uintptr_t)data;
+    FILE* file = flags & 1 ? hle_file(X(0)) : stdout;
     char* text;
-    format_args(c, 0, &text);
-    X(0) = text ? (uint64_t)fputs(text, stdout) : (uint64_t)-1;
-    if (text) X(0) = strlen(text);
+    int n = format_text(c, flags & 1, (flags & 2) != 0, &text);
+    if (n > 0 && fwrite(text, 1, (size_t)n, file) != (size_t)n) n = -1;
     free(text);
-}
-static void g_vprintf(CPU* c, void* data) {
-    (void)data;
-    char* text;
-    format_va(c, 0, &text);
-    if (text) fputs(text, stdout);
-    X(0) = text ? strlen(text) : (uint64_t)-1;
-    free(text);
-}
-static void g_fprintf(CPU* c, void* data) {
-    (void)data;
-    char* text;
-    format_args(c, 1, &text);
-    if (text) fputs(text, hle_file(X(0)));
-    X(0) = text ? strlen(text) : (uint64_t)-1;
-    free(text);
-}
-static void g_vfprintf(CPU* c, void* data) {
-    (void)data;
-    char* text;
-    format_va(c, 1, &text);
-    if (text) fputs(text, hle_file(X(0)));
-    X(0) = text ? strlen(text) : (uint64_t)-1;
-    free(text);
+    X(0) = (uint64_t)(int64_t)n;
 }
 static void g_syslog(CPU* c, void* data) {
     (void)data;
     char* text;
-    format_args(c, 1, &text);
+    format_text(c, 1, false, &text);
     if (text) fprintf(stderr, "syslog: %s\n", text);
     free(text);
 }
@@ -1735,11 +1701,12 @@ const HleSymbol hle_libc[] = {
     {"vsnprintf", g_vsnprintf, NULL},
     {"sprintf", g_sprintf, NULL},
     {"vsprintf", g_vsprintf, NULL},
-    {"vasprintf", g_vasprintf, NULL},
+    {"asprintf", g_asprintf, NULL},
+    {"vasprintf", g_asprintf, (void*)1},
     {"printf", g_printf, NULL},
-    {"vprintf", g_vprintf, NULL},
-    {"fprintf", g_fprintf, NULL},
-    {"vfprintf", g_vfprintf, NULL},
+    {"fprintf", g_printf, (void*)1},
+    {"vprintf", g_printf, (void*)2},
+    {"vfprintf", g_printf, (void*)3},
     {"syslog", g_syslog, NULL},
     {"sscanf", g_sscanf, NULL},
     {"vsscanf", g_vsscanf, NULL},

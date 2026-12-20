@@ -31,8 +31,7 @@
 -#if !defined(__powerpc64__) /* (load_cached_objects there) */
 +#if !defined(SNX_OBJECT_ARENA)
  /* the cached module at path, loaded; nonzero when there is none or it can't be loaded (then it is made again) */
-@@ -877,3 +891,3 @@
- 
+@@ -878,2 +892,2 @@
 -#if defined(__powerpc64__)
 +#if defined(SNX_OBJECT_ARENA)
  /* The module's objects (its descriptor and units, not the runtime library), loaded into the recompiler's arena: made

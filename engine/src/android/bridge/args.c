@@ -4,6 +4,7 @@
 #include "android/bridge/args.h"
 #include "android/bridge/hle_impl.h"
 #include <stdio.h>
+#include <limits.h>
 #include <string.h>
 
 static uint64_t load64(uint64_t address) {
@@ -72,13 +73,12 @@ double args_double(GuestArgs* a) {
 
 /* one piece of output: n bytes at text, into out as far as it has room */
 static void put(char* out, size_t size, size_t* at, const char* text, size_t n) {
-    if (*at < size) memcpy(out + *at, text, *at + n < size ? n : size - *at);
-    *at += n;
+    if (*at < size) memcpy(out + *at, text, n < size - *at ? n : size - *at);
+    *at = n > SIZE_MAX - *at ? SIZE_MAX : *at + n;
 }
 
 int guest_format(char* out, size_t size, const char* format, GuestArgs* a) {
     size_t at = 0;
-    char piece[512];
     for (const char* p = format; *p;) {
         if (*p != '%') {
             const char* end = strchr(p, '%');
@@ -117,77 +117,77 @@ int guest_format(char* out, size_t size, const char* format, GuestArgs* a) {
             ++p;
         }
         char conv = *p ? *p++ : 0;
-        int n = 0;
+        /* Write into the remaining capacity. snprintf returns the full length
+           even when truncated or called to measure with a zero-size buffer. */
+        size_t left = at < size ? size - at : 0;
+        if (left > INT_MAX) left = INT_MAX;
+        char* dest = left ? out + at : NULL;
+        int n;
+#define FORMAT(value) (stars == 2 ? snprintf(dest, left, spec, star[0], star[1], (value)) : \
+                       stars == 1 ? snprintf(dest, left, spec, star[0], (value)) : \
+                                    snprintf(dest, left, spec, (value)))
+        if (conv && strchr("diuxXo", conv)) {
+            spec[s++] = 'l';
+            spec[s++] = 'l';
+        } else if (length == 1 && (conv == 's' || conv == 'c')) {
+            spec[s++] = 'l';
+        }
+        spec[s++] = conv;
+        spec[s] = 0;
         switch (conv) {
         case '%': put(out, size, &at, "%", 1); continue;
-        case 'd': case 'i': case 'u': case 'x': case 'X': case 'o': case 'c': {
-            spec[s++] = 'l';
-            spec[s++] = 'l';
-            spec[s++] = conv;
-            spec[s] = 0;
+        case 'd': case 'i': {
             uint64_t v = args_int(a);
-            long long value;
-            bool is_signed = conv == 'd' || conv == 'i';
-            if (length >= 1 || conv == 'c') value = (long long)v;
-            else if (length == -1) value = is_signed ? (short)v : (unsigned short)v;
-            else if (length == -2) value = is_signed ? (signed char)v : (unsigned char)v;
-            else
-                value = is_signed ? (long long)(int32_t)v : (long long)(uint32_t)v; /* uncast, the ?: is unsigned */
-            if (conv == 'c') {
-                spec[s - 3] = 'c';
-                spec[s - 2] = 0;
-                n = stars == 2 ? snprintf(piece, sizeof piece, spec, star[0], star[1], (int)value)
-                    : stars == 1 ? snprintf(piece, sizeof piece, spec, star[0], (int)value)
-                                 : snprintf(piece, sizeof piece, spec, (int)value);
-            } else {
-                n = stars == 2 ? snprintf(piece, sizeof piece, spec, star[0], star[1], value)
-                    : stars == 1 ? snprintf(piece, sizeof piece, spec, star[0], value)
-                                 : snprintf(piece, sizeof piece, spec, value);
-            }
+            long long value = length == -2 ? (int8_t)v : length == -1 ? (int16_t)v :
+                              length == 0 ? (int32_t)v : (int64_t)v;
+            n = FORMAT(value);
+            break;
+        }
+        case 'u': case 'x': case 'X': case 'o': {
+            uint64_t v = args_int(a);
+            unsigned long long value = length == -2 ? (uint8_t)v : length == -1 ? (uint16_t)v :
+                                       length == 0 ? (uint32_t)v : v;
+            n = FORMAT(value);
+            break;
+        }
+        case 'c': {
+            int v = (int)args_int(a);
+            n = length == 1 ? FORMAT((unsigned)v) : FORMAT(v);
             break;
         }
         case 'p': {
-            spec[s++] = 'p';
-            spec[s] = 0;
             void* v = (void*)(uintptr_t)args_int(a);
-            n = stars == 1 ? snprintf(piece, sizeof piece, spec, star[0], v) : snprintf(piece, sizeof piece, spec, v);
+            n = FORMAT(v);
             break;
         }
         case 'f': case 'F': case 'e': case 'E': case 'g': case 'G': case 'a': case 'A': {
-            spec[s++] = conv;
-            spec[s] = 0;
-            /* a long double is 128 bits on AArch64: passed in a q register, and printed as the double nearest */
             double v = args_double(a);
-            n = stars == 2 ? snprintf(piece, sizeof piece, spec, star[0], star[1], v)
-                : stars == 1 ? snprintf(piece, sizeof piece, spec, star[0], v)
-                             : snprintf(piece, sizeof piece, spec, v);
+            n = FORMAT(v);
             break;
         }
         case 's': {
-            spec[s++] = 's';
-            spec[s] = 0;
-            const char* v = (const char*)(uintptr_t)args_int(a);
-            if (!v) v = "(null)";
-            /* a long string goes out whole, without the piece's limit */
-            if (stars == 0 && s == 2) {
+            const void* v = (const void*)(uintptr_t)args_int(a);
+            if (length == 1) n = FORMAT(v ? (const wchar_t*)v : L"(null)");
+            else if (s == 2 && v) {
                 put(out, size, &at, v, strlen(v));
                 continue;
-            }
-            n = stars == 2 ? snprintf(piece, sizeof piece, spec, star[0], star[1], v)
-                : stars == 1 ? snprintf(piece, sizeof piece, spec, star[0], v)
-                             : snprintf(piece, sizeof piece, spec, v);
+            } else n = FORMAT(v ? (const char*)v : "(null)");
             break;
         }
-        case 'n': args_int(a); continue; /* nothing written back: bionic aborts on %n */
+        case 'n': args_int(a); continue; /* bionic disallows %n */
         case 'm': {
-            char unknown[32]; /* %m is strerror(errno), in bionic's words */
-            n = snprintf(piece, sizeof piece, "%s", hle_error_text(*hle_errno_location(), unknown, sizeof unknown));
+            char unknown[32];
+            const char* text = hle_error_text(*hle_errno_location(), unknown, sizeof unknown);
+            spec[s - 1] = 's';
+            n = FORMAT(text);
             break;
         }
-        default: put(out, size, &at, spec, s); continue;
+        default: put(out, size, &at, spec, s - !conv); continue;
         }
-        if (n > 0) put(out, size, &at, piece, (size_t)n < sizeof piece ? (size_t)n : sizeof piece - 1);
+#undef FORMAT
+        if (n < 0 || at > (size_t)(INT_MAX - n)) return -1;
+        at += (size_t)n;
     }
     if (size) out[at < size ? at : size - 1] = 0;
-    return (int)at;
+    return at > INT_MAX ? -1 : (int)at;
 }

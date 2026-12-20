@@ -4,6 +4,7 @@
    guest threads are host threads here, and one compiles at a time while the others that miss wait for it */
 #include "android/bridge/bridge.h"
 #include "android/bridge/hle_impl.h"
+#include "android/bridge/hle.h"
 #include "android/bridge/hle_signal.h"
 #include "android/bridge/host.h"
 #include "android/bridge/linker.h"
@@ -43,6 +44,7 @@ typedef struct {
     char* name;
     BridgeHandler handler;
     void* data;
+    _Atomic bool reported;
     _Atomic bool blocks; /* a signal can interrupt this call */
     uint32_t next; /* collision chain, one-based */
 } Export;
@@ -53,6 +55,7 @@ typedef struct {
 /* The fault handler walks compiled modules without taking the JIT lock.
    Publish a fully initialized node, never a reallocating array. */
 typedef struct Module {
+    uint64_t lo, hi;
     const uint64_t* addresses;
     const _Atomic GuestFn* functions;
     size_t count;
@@ -121,7 +124,7 @@ size_t aotc_entries(const struct snx_recompiled*, const uint64_t**, const _Atomi
 
 static int compiled(void* context, uint64_t address) {
     (void)context;
-    return address >= b.lo && address < b.hi &&
+    return !(address & 3) && address >= b.lo && address < b.hi &&
            atomic_load_explicit(&b.table[(address - b.lo) >> 2], memory_order_relaxed);
 }
 
@@ -170,6 +173,8 @@ static bool compile(uint64_t pc) {
     uint64_t lo, hi;
     snx_recompiled_range(m, &lo, &hi);
     Module* module = snx_alloc(sizeof *module);
+    module->lo = lo;
+    module->hi = hi;
     module->code = m;
     module->count = aotc_entries(m, &module->addresses, &module->functions);
     module->next = atomic_load_explicit(&b.modules, memory_order_relaxed);
@@ -189,14 +194,16 @@ static bool compile(uint64_t pc) {
 /* a guest address with no function in the table */
 static void miss(CPU* c, u64 pc) {
     pthread_mutex_lock(&b.lock);
-    bool ok = compiled(NULL, pc) || compile(pc);
+    GuestFn entry = NULL;
+    if (compiled(NULL, pc) || compile(pc))
+        entry = atomic_load_explicit(&b.table[(pc - b.lo) >> 2], memory_order_relaxed);
     pthread_mutex_unlock(&b.lock);
-    if (!ok) {
+    if (!entry) {
         bdiag("NO_CODE guest jumped to 0x%llx (no code) from LR 0x%llx",
               (unsigned long long)pc, (unsigned long long)c->x[30]);
         abort();
     }
-    atomic_load_explicit(&b.table[(pc - b.lo) >> 2], memory_order_relaxed)(c, pc);
+    entry(c, pc);
 }
 
 /* an undefined instruction is the guest's SIGILL, as on Linux: OpenSSL's CPU probes (armcap.c) run an instruction
@@ -266,6 +273,22 @@ static void poll(CPU* c) {
     signals_check(c);
 }
 
+/* One diagnostic per unresolved import, shared by all importing modules.
+   Export names and entries have stable addresses for the process lifetime. */
+static void missing(CPU* c, void* data) {
+    Export* e = data;
+    if (!atomic_load_explicit(&e->reported, memory_order_relaxed) &&
+        !atomic_exchange_explicit(&e->reported, true, memory_order_relaxed))
+        aotc_logf(5, "aotc-guest", "missing", "%s called from 0x%llx",
+                  e->name, (unsigned long long)c->x[30]);
+    c->x[0] = 0;
+    c->v[0] = (V128){0};
+}
+
+uint64_t hle_missing(const char* name) {
+    return bridge_export(name, missing, NULL);
+}
+
 uint64_t bridge_export(const char* name, BridgeHandler handler, void* data) {
     uint32_t hash = 0;
     for (const unsigned char* p = (const unsigned char*)name; *p; ++p) hash = hash * 31 + *p;
@@ -285,7 +308,7 @@ uint64_t bridge_export(const char* name, BridgeHandler handler, void* data) {
     b.exports[i].name = snx_alloc(n);
     memcpy(b.exports[i].name, name, n);
     b.exports[i].handler = handler;
-    b.exports[i].data = data;
+    b.exports[i].data = handler == missing ? &b.exports[i] : data;
     b.exports[i].next = *bucket;
     *bucket = (uint32_t)i + 1;
     b.export_count = i + 1;
@@ -372,6 +395,7 @@ bool bridge_init(const char* cache, char* error, size_t error_size) {
 }
 
 uint64_t bridge_window_reserve(size_t size, size_t align) {
+    if (!size || !align || (align & (align - 1)) || align > WINDOW_SIZE) return 0;
     pthread_mutex_lock(&b.lock);
     uint64_t at = (b.next + align - 1) & ~(uint64_t)(align - 1);
     uint64_t address = at <= b.exports_base && size <= b.exports_base - at ? at : 0;
@@ -380,20 +404,50 @@ uint64_t bridge_window_reserve(size_t size, size_t align) {
     return address;
 }
 
-void bridge_add_code(uint64_t address, size_t size) {
-    if (!size || address < b.lo || address >= b.exports_base || size > b.exports_base - address) return;
-    pthread_mutex_lock(&b.lock);
-    for (size_t i = 0; i < b.range_count; ++i) {
-        if (b.ranges[i].address == address && b.ranges[i].size == size) {
-            pthread_mutex_unlock(&b.lock);
-            return;
-        }
-    }
+static void append_range(uint64_t address, size_t size) {
     if (b.range_count == b.range_capacity) {
         b.range_capacity = b.range_capacity ? b.range_capacity * 2 : 32;
         b.ranges = snx_realloc(b.ranges, b.range_capacity * sizeof *b.ranges);
     }
     b.ranges[b.range_count++] = (CodeRange){address, size};
+}
+
+void bridge_add_code(uint64_t address, size_t size) {
+    if (!size || address < b.lo || address >= b.exports_base || size > b.exports_base - address) return;
+    pthread_mutex_lock(&b.lock);
+    append_range(address, size);
+    pthread_mutex_unlock(&b.lock);
+}
+
+/* A VM may rewrite a previously compiled page and make it executable again.
+   Retire whole intersecting units, including their direct callers within the
+   unit. Old code stays mapped for threads already running in it. */
+void bridge_remap_code(uint64_t address, size_t size, bool executable) {
+    if (!size || address < b.lo || address >= b.exports_base || size > b.exports_base - address) return;
+    uint64_t end = address + size;
+    pthread_mutex_lock(&b.lock);
+    bool overlap = false;
+    for (size_t i = b.range_count; i-- > 0;) {
+        CodeRange r = b.ranges[i];
+        uint64_t limit = r.address + r.size;
+        if (address >= limit || end <= r.address) continue;
+        overlap = true;
+        b.ranges[i] = b.ranges[--b.range_count];
+        if (address > r.address) append_range(r.address, address - r.address);
+        if (limit > end) append_range(end, limit - end);
+    }
+    if (overlap) {
+        for (Module* m = b.modules; m; m = m->next) {
+            if (address >= m->hi || end <= m->lo) continue;
+            for (size_t i = 0; i < m->count; ++i) {
+                uint64_t a = m->addresses[i];
+                if (a < m->lo || a >= m->hi || (a & 3)) continue;
+                GuestFn old = atomic_load_explicit(&m->functions[i], memory_order_relaxed);
+                atomic_compare_exchange_strong(&b.table[(a - b.lo) >> 2], &old, NULL);
+            }
+        }
+    }
+    if (executable) append_range(address, size);
     pthread_mutex_unlock(&b.lock);
 }
 
@@ -570,7 +624,7 @@ bool bridge_run_handler(CPU* c) {
 }
 
 void bridge_prepare(uint64_t address) {
-    if (address < b.lo || address >= b.exports_base) return;
+    if (address < b.lo || address >= b.exports_base || compiled(NULL, address)) return;
     pthread_mutex_lock(&b.lock);
     if (!compiled(NULL, address)) compile(address);
     pthread_mutex_unlock(&b.lock);

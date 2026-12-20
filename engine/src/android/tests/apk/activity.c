@@ -1,4 +1,5 @@
 /* ARM64 half of the NativeActivity test. No application-specific libraries. */
+#define _GNU_SOURCE 1
 #include <android/configuration.h>
 #include <android/looper.h>
 #include <android/api-level.h>
@@ -43,6 +44,13 @@ static int check_io(ANativeActivity* activity) {
     if (raw_syscall(-1) != -ENOSYS || errno != ERANGE ||
         raw_syscall(172) != getpid() || raw_syscall(178) != gettid()) return 0;
     if (!check_pipe()) return 0;
+    char buf[650], *text = NULL;
+    if (snprintf(buf, sizeof buf, "%*.*s:%hhd", 620, 3, "abcd", -2) != 623 ||
+        strcmp(buf + 617, "abc:-2") || snprintf(NULL, 0, "%0600u", 7u) != 600) return 0;
+    int written = asprintf(&text, "A%cB%u", 0, 42u);
+    int formatted = written == 5 && text && !memcmp(text, "A\0B42", 6);
+    free(text);
+    if (!formatted) return 0;
     char path[1024];
     int length = snprintf(path, sizeof path, "%s/io-XXXXXX", activity->internalDataPath);
     if (length < 0 || (size_t)length >= sizeof path) return 0;
@@ -84,7 +92,11 @@ static void start(ANativeActivity* activity) {
     if (mem == MAP_FAILED) return;
     const uint32_t code[] = {0x52800540, 0xd65f03c0}; /* mov w0, #42; ret */
     memcpy(mem, code, sizeof code);
-    if (!mprotect(mem, size, PROT_READ | PROT_EXEC) && ((int (*)(void))mem)() == 42) *state = 2;
+    if (!mprotect(mem, size, PROT_READ | PROT_EXEC) && ((int (*)(void))mem)() == 42 &&
+        !mprotect(mem, size, PROT_READ | PROT_WRITE)) {
+        *(uint32_t*)mem = 0x52800560; /* replace with mov w0, #43 */
+        if (!mprotect(mem, size, PROT_READ | PROT_EXEC) && ((int (*)(void))mem)() == 43) *state = 2;
+    }
     munmap(mem, size);
 }
 

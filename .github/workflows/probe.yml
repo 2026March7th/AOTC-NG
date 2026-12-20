@@ -30,7 +30,7 @@ jobs:
           set -eu
           clang --version
           cmake --version
-          bash -x scripts/prepare_gfx.sh
+          bash scripts/prepare_gfx.sh
           if ! bash scripts/build.sh; then
             tail -90 scripts/build.log
             for err in official/nb/full_objs/*.o.err official/nb/out/*.o.err; do
@@ -80,37 +80,18 @@ jobs:
           set -exo pipefail
           timeout 10 adb logcat -c
           trap 'timeout 8 adb logcat -d -s AndroidRuntime:E DEBUG:E AotcProbe:I aotc-diag:I aotc-fatal:I | tail -50' ERR
-          timeout 120 bash -x engine/src/android/tests/apk/run.sh out/libaotc.so
+          timeout 120 bash engine/src/android/tests/apk/run.sh out/libaotc.so
+      - name: Analyze all maintained C translation units
+        run: |
+          bash scripts/analyze.sh
       - uses: actions/upload-artifact@v4
         with:
           name: full-prebuilt
           path: out/prebuilt.zip
           if-no-files-found: error
-      - name: Analyze all maintained C translation units
-        if: always()
-        run: |
-          mkdir -p audit
-          repo=$PWD
-          export TC="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
-          export NB="$PWD/official/nb" GFX_DEPS="$PWD/gfx-deps" SYS="$TC/sysroot/usr/include"
-          export PRELUDE="$repo/engine/src/android/nativebridge/android_prelude.h"
-          export SRC="$repo/ScarletNX" AUDIT="$repo/audit" REPO="$repo"
-          sed -n '/^INC=(/,/^OK=0; FAIL=0/p' scripts/rebuild_official_engine.sh | sed 's/ -w / /g' > audit/flags
-          cat > audit/scan <<'EOS'
-          cd "$SRC"
-          source "$AUDIT/flags"
-          name=${1#engine/src/android/}
-          out="$AUDIT/${name//\//_}.txt"
-          timeout 125 "$TC/bin/x86_64-linux-android26-clang" "${COMMON[@]}" -I"$REPO/engine/src" -I"$REPO/engine/src/android/nativebridge" --analyze -Xanalyzer -analyzer-output=text -Wno-error "$REPO/$1" > "$out" 2>&1
-          echo "STATUS=$?" >> "$out"
-          EOS
-          git ls-files 'engine/*.c' | xargs -n1 -P4 bash audit/scan
-          grep -hE 'warning:|error:|STATUS=[^0]' audit/*.txt | head -90 || true
-          shellcheck -S warning -s bash scripts/*.sh engine/src/android/tests/apk/run.sh tests/store/*.sh tests/device-fixture.sh >audit/shell.txt || true
-          shellcheck -S warning -s sh prebuilt/scripts/*.sh >>audit/shell.txt || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: audit
-          path: audit/*.txt
+          path: audit/**/*.txt
           retention-days: 4

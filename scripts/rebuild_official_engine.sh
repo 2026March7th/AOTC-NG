@@ -177,7 +177,7 @@ echo "configure 完成，检查 build.ninja:"
 ls -la "$BUILD/build.ninja"
 
 log "4. 编译 recompiler jit target（产出 libsnx_recompiler_jit.a）"
-cmake --build "$BUILD" --target snx_recompiler_jit -j2 > "$BASE/build-jit.log" 2>&1 \
+cmake --build "$BUILD" --target snx_recompiler_jit -j"${AOTC_JOBS:-4}" > "$BASE/build-jit.log" 2>&1 \
   || { tail -40 "$BASE/build-jit.log"; die "jit target 构建失败"; }
 JIT_A="$BUILD/recompiler/libsnx_recompiler_jit.a"
 # 兼容查找（不同 cmake 版本产物层级可能不同）
@@ -195,6 +195,7 @@ mkdir -p "$CORE_OUT"
 rm -f "$CORE_OUT"/*.o
 python3 - "$BUILD/build.ninja" "$CC24" "$CORE_OUT" "$CORE_PREFIX" <<'PY_CORE'
 import os, re, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
 ninja, cc, out, CORE_PREFIX = sys.argv[1:5]
 os.makedirs(out, exist_ok=True)
 lines = open(ninja, encoding="utf-8", errors="ignore").read().splitlines()
@@ -211,8 +212,8 @@ while i < len(lines):
     i += 1
 print("found", len(builds), "core objects", flush=True)
 EXTRA = "-fPIC -ftls-model=global-dynamic -Wno-error -Wno-unused-parameter"
-fail = []; ok = 0
-for o, info in builds.items():
+def compile_core(item):
+    o, info = item
     a = info["attrs"]
     flags = re.sub(r"-Werror=\S+", "", a.get("FLAGS", ""))
     flags = flags.replace("-std=gnu23", "-std=gnu2x").replace("-std=c23", "-std=gnu2x")
@@ -221,8 +222,12 @@ for o, info in builds.items():
     cmd = [cc, *a.get("DEFINES","").split(), *flags.split(), *a.get("INCLUDES","").split(),
            *EXTRA.split(), "-c", info["src"], "-o", dst]
     r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    if r.returncode == 0: ok += 1
-    else: fail.append((name, r.stdout.strip().splitlines()[:4]))
+    return (name, r.stdout.strip().splitlines()[:4]) if r.returncode else None
+if not builds:
+    sys.exit("empty recompiler core target")
+with ThreadPoolExecutor(max_workers=min(os.cpu_count() or 1, 4)) as pool:
+    fail = [err for err in pool.map(compile_core, builds.items()) if err]
+ok = len(builds) - len(fail)
 print("compiled", ok, "/", len(builds))
 for n, e in fail:
     print("FAIL", n); [print("   ", x) for x in e]
@@ -265,7 +270,7 @@ for f in src/common/utilities/base.c src/common/cpu/aarch64/a64_decoder.c \
 # B. common
 for f in src/common/utilities/common.c src/common/utilities/zip.c src/common/utilities/process.c \
          src/common/utilities/ini_lines.c src/common/utilities/config_file.c \
-         src/common/utilities/old_llvm_caches.c src/common/platform/time.c; do comp "$f" "common2_$(basename $f .c)"; done
+         src/common/platform/time.c; do comp "$f" "common2_$(basename $f .c)"; done
 # C. platform
 for f in src/common/platform/thread.c src/common/platform/thread_spawn.c \
          src/common/platform/sleep.c src/common/platform/file.c src/common/platform/file_map.c \
@@ -394,7 +399,7 @@ done
 echo "libdeflate 3 个目标符号: OK"
 
 log "链接 libaotc.so"
-"$CC24" -shared -o "$OUT/libaotc.so" \
+"$CC24" -shared -Wl,--strip-debug,-Bsymbolic-functions -o "$OUT/libaotc.so" \
   "$OUT/aotc.o" "$OUT/trampoline.o" "$OUT/aotc_stub.o" "$OUT/glibc_compat.o" "$FULL"/*.o \
   "$LDEF_OBJS"/*.o \
   "$CORE_A" "$JIT_A" -lm -ldl -lz || die "链接失败"

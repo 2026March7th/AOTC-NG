@@ -1283,6 +1283,11 @@ static void* host_mmap(void* hint, size_t size, int prot, int flags, int fd, uin
 static int host_access(int prot) {
     return (prot & 1 ? HOST_READ : 0) | (prot & 2 ? HOST_READ | HOST_WRITE : 0);
 }
+/* Linux applies mapping changes to whole pages, even for a short final page. */
+static void mapping_changed(CPU* c, uint64_t address, uint64_t size, bool executable) {
+    if (address < c->code_lo || address >= c->code_hi || size > c->code_hi - address) return;
+    bridge_remap_code(address, (size + 4095) & ~(uint64_t)4095, executable);
+}
 static void g_mmap(CPU* c, void* data) {
     (void)data;
     int prot = (int)X(2), flags = (int)X(3);
@@ -1313,7 +1318,7 @@ static void g_mmap(CPU* c, void* data) {
     /* mmap does not extend files. In particular MAP_PRIVATE must leave the
        backing file intact. Callers needing more space must allocate it first. */
     void* r = host_mmap(hint, X(1), host_prot, flags, (int)X(4), X(5));
-    if (r != map_failed() && (prot & L_PROT_EXEC)) bridge_add_code((uint64_t)(uintptr_t)r, X(1) & ~(uint64_t)3);
+    if (r != map_failed()) mapping_changed(c, (uintptr_t)r, X(1), (prot & L_PROT_EXEC) != 0);
     /* a private anonymous mapping is recorded for MADV_DONTNEED (host.h), any other forgotten over its range */
     if (r != map_failed()) {
         if ((flags & L_MAP_ANONYMOUS) && !(flags & L_MAP_SHARED))
@@ -1328,7 +1333,7 @@ static void g_mprotect(CPU* c, void* data) {
     int prot = (int)X(2);
     int access = (prot & 1 || prot & L_PROT_EXEC ? HOST_READ : 0) | (prot & 2 ? HOST_READ | HOST_WRITE : 0);
     if (!plat_mem_protect(PTR(0), X(1), (unsigned)access)) {
-        if (prot & L_PROT_EXEC) bridge_add_code(X(0), X(1) & ~(uint64_t)3);
+        mapping_changed(c, X(0), X(1), (prot & L_PROT_EXEC) != 0);
         host_anon_protect(X(0), X(1), access);
         X(0) = 0;
     } else {
@@ -1337,13 +1342,17 @@ static void g_mprotect(CPU* c, void* data) {
 }
 static void g_munmap(CPU* c, void* data) {
     (void)data;
-    host_anon_unmap(X(0), X(1));
+    uint64_t address = X(0);
 #ifdef _WIN32
     if (win_munmap(PTR(0), X(1))) fail_errno(c, GNU_EINVAL);
     else X(0) = 0;
 #else
     X(0) = wide_int(munmap(PTR(0), X(1)));
 #endif
+    if (!X(0)) {
+        mapping_changed(c, address, X(1), false);
+        host_anon_unmap(address, X(1));
+    }
 }
 /* msync: Linux's MS_ASYNC 1, MS_INVALIDATE 2, MS_SYNC 4 */
 static void g_msync(CPU* c, void* data) {

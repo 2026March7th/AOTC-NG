@@ -79,8 +79,9 @@ static void index_tables(void) {
     for (size_t i = 0; i < h.count; ++i) {
         const HleSymbol* a = h.sorted[i];
         const HleSymbol* b = i + 1 < h.count ? h.sorted[i + 1] : NULL;
-        bool first_gles1 = b && in_table(a, hle_gles);
-        if (b && !strcmp(a->name, b->name) && (first_gles1 || in_table(b, hle_gles))) {
+        bool duplicate = b && !strcmp(a->name, b->name);
+        bool first_gles1 = duplicate && in_table(a, hle_gles);
+        if (duplicate && (first_gles1 || in_table(b, hle_gles))) {
             HleEither* e = &h.either[made++];
             e->gles1 = first_gles1 ? a : b;
             e->gles2 = first_gles1 ? b : a;
@@ -139,33 +140,4 @@ uint64_t hle_symbol(const char* name) {
     uint64_t address = bridge_export(s->name, s->handler, s->data);
     if (blocks(s->name)) bridge_export_blocks(address);
     return address;
-}
-
-/* an import without an HLE: said once, then 0 (or NULL, or 0.0) for every call, as a stub of the NDK that is not
-   there. The floating result's register too: a float function's first argument stayed there as its result */
-static void missing(CPU* c, void* data) {
-    const char* name = data;
-    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-    static char** said;
-    static size_t said_count;
-    pthread_mutex_lock(&lock);
-    bool first = true;
-    for (size_t i = 0; i < said_count && first; ++i) first = strcmp(said[i], name) != 0;
-    if (first) {
-        said = snx_realloc(said, (said_count + 1) * sizeof *said);
-        said[said_count++] = (char*)name;
-        fprintf(stderr, "scarletnx-android: %s (no HLE yet) called from 0x%llx: returns 0\n", name,
-                (unsigned long long)c->x[30]);
-    }
-    pthread_mutex_unlock(&lock);
-    c->x[0] = 0;
-    c->v[0] = (V128){0};
-}
-
-uint64_t hle_missing(const char* name) {
-    size_t n = strlen(name) + 1;
-    char* copy = snx_alloc(n);
-    memcpy(copy, name, n);
-    uint64_t a = bridge_export(name, missing, copy);
-    return a;
 }

@@ -8,7 +8,8 @@ import re
 from statistics import median
 
 FIELDS = ("mode", "package", "version", "status", "abi", "loaded", "mapped", "cold_ms", "display_ms",
-          "opened", "target", "tapped", "same_process", "idle_delta", "tap_delta", "restart_ms")
+          "opened", "target", "tapped", "same_process", "idle_delta", "tap_delta", "restart_ms",
+          "new_labels", "removed_labels", "back_sent", "back_delta", "restored", "assertion")
 STABLE = {"observed", "unchanged"}
 
 
@@ -62,6 +63,9 @@ def summarize(records):
               "changed", sum(r["status"] == "observed" for r in confirmed))
         if mode == "aotc":
             loaded = [r for r in confirmed if r.get("loaded")]
+            print("clicks", sum(len(r.get("tap", [])) == 3 and bool(r.get("tapped")) for r in rows),
+                  "stable with new labels", sum(bool(r.get("new_labels")) for r in live),
+                  "returned", sum(bool(r.get("restored")) for r in live))
             print("stable with load", sum(bool(r.get("loaded")) for r in live),
                   "with load and first frame", len(loaded), "changed", sum(r["status"] == "observed" for r in loaded))
         else:

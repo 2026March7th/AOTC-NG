@@ -72,13 +72,17 @@ keytool -genkeypair -alias test -keyalg RSA -keystore test.jks -storepass androi
 "$bt/apksigner" sign --ks test.jks --ks-pass pass:android --out probe.apk aligned.apk
 timeout 40 adb install probe.apk
 trap 'timeout 15 adb uninstall org.aotc.probe >/dev/null || true; rm -rf "$tmp"' EXIT
-since="$(adb shell "date '+%m-%d %H:%M:%S.%3N'" | tr -d '\r')"
-# The probe finishes in onCreate, before there is a first frame for am -W to observe.
-timeout 15 adb shell am start -n org.aotc.probe/.Probe
-for _ in {1..30}; do
-    timeout 8 adb logcat -t "$since" -s AotcProbe:I aotc-diag:I aotc-fatal:I > run.log
-    if grep -Eq 'AotcProbe.*(PASS|FAIL)' run.log; then break; fi
-    sleep 1
+for pass in cold warm; do
+    echo "Testing $pass code cache"
+    adb shell am force-stop org.aotc.probe
+    since="$(adb shell "date '+%m-%d %H:%M:%S.%3N'" | tr -d '\r')"
+    # The probe finishes in onCreate, before there is a first frame for am -W to observe.
+    timeout 15 adb shell am start -n org.aotc.probe/.Probe
+    for _ in {1..30}; do
+        timeout 8 adb logcat -t "$since" -s AotcProbe:I aotc-diag:I aotc-fatal:I > run.log
+        if grep -Eq 'AotcProbe.*(PASS|FAIL)' run.log; then break; fi
+        sleep 1
+    done
+    cat run.log
+    grep -q 'AotcProbe.*PASS arm64 result=42' run.log
 done
-cat run.log
-grep -q 'AotcProbe.*PASS arm64 result=42' run.log
