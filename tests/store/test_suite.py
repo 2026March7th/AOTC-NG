@@ -1,5 +1,6 @@
 """Offline failure cases for the matched performance evidence."""
 import contextlib
+import csv
 import io
 from pathlib import Path
 import tempfile
@@ -53,6 +54,36 @@ class EvidenceTest(unittest.TestCase):
         path.write_text(path.read_text().replace("2 -2 123", "2 -3 123"))
         self.assertTrue(self.collect())
         self.assertNotIn("AOTC /", self.log.getvalue())
+
+    def published(self):
+        self.assertEqual(self.collect(), [])
+        return [*self.rows, *(("36", *r[1:]) for r in self.rows)]
+
+    def replay(self, rows):
+        file = io.StringIO()
+        writer = csv.writer(file, delimiter="\t")
+        writer.writerow(suite.COLUMNS)
+        writer.writerows(rows)
+        file.seek(0)
+        with contextlib.redirect_stdout(self.log):
+            suite.replay(file)
+
+    def test_replay(self):
+        rows = self.published()
+        self.replay(rows)
+        self.assertIn("36 AOTC / native wall time 1.0", self.log.getvalue())
+        self.assertRaisesRegex(ValueError, "duplicate", self.replay, rows + rows[:1])
+        self.assertRaisesRegex(ValueError, "incomplete", self.replay, rows[1:])
+        rows[0] = (*rows[0][:6], 888, 1, 1)
+        self.assertRaisesRegex(ValueError, "mismatch", self.replay, rows)
+
+    def test_replay_timing_identity(self):
+        rows = self.published()
+        first = rows[0]
+        self.assertRaisesRegex(ValueError, "both images", self.replay, self.rows)
+        self.assertRaisesRegex(ValueError, "order", self.replay, [(first[0], 2, *first[2:]), *rows[1:]])
+        self.assertRaisesRegex(ValueError, "invalid", self.replay, [(*first[:-1], 0), *rows[1:]])
+        self.assertRaisesRegex(ValueError, "repeated", self.replay, [*rows, (*first[:4], 2, *first[5:])])
 
     def test_wrong_result(self):
         path = self.path / "suite-houdini.txt"

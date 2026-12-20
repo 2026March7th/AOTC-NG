@@ -16,10 +16,19 @@ import android.os.Bundle;
 import android.os.Debug;
 import android.util.Log;
 public final class Main extends Activity implements Runnable {
+    // onCreate runs on the main thread. A display change can recreate this
+    // Activity while the first worker still owns the native scratch buffers.
+    // Each measured launch starts in a fresh process (see run.sh).
+    private static boolean started;
     static native long work(int kind, int seed, byte[] payload);
     static native int render(int seed);
     public void onCreate(Bundle state) {
         super.onCreate(state);
+        if (started) {
+            Log.i("AotcLifecycle", "Activity recreated during timing run");
+            return;
+        }
+        started = true;
         System.loadLibrary("render");
         if (getIntent().getBooleanExtra("suite", false)) {
             new Thread(this, "bench").start();
