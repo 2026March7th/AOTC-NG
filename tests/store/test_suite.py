@@ -17,7 +17,7 @@ class EvidenceTest(unittest.TestCase):
         (self.path / "mount.txt").write_text("Bridge mounted in emulator: " + self.digest)
         (self.path / "order.txt").write_text("\n".join(reversed(suite.MODES)))
         for mode in suite.MODES:
-            (self.path / f"props-{mode}.txt").write_text("fingerprint\n37\n")
+            (self.path / f"props-{mode}.txt").write_text("fingerprint\n37\n17\nx86_64,arm64-v8a\n")
             (self.path / f"before-{mode}.txt").write_text("stock\n")
             for name in ("cpu", "timing"):
                 (self.path / f"{name}-{mode}.txt").write_text("".join(
@@ -37,6 +37,17 @@ class EvidenceTest(unittest.TestCase):
         self.assertEqual(self.collect(), [])
         self.assertEqual(len(self.rows), 432)
         self.assertIn("AOTC / native wall time 1.0", self.log.getvalue())
+
+    def test_second_smoothing_trial_is_preserved(self):
+        for name in ("timing", "cpu"):
+            path = self.path / f"{name}-native.txt"
+            path.write_text(path.read_text() + path.read_text().replace(" 900", " 123"))
+        self.assertEqual(self.collect(), [])
+        self.assertEqual(len(self.rows), 444)
+        self.assertIn("AOTC / native wall time 1.0", self.log.getvalue())
+        path.write_text(path.read_text().replace("2 -2 123", "2 -3 123"))
+        self.assertTrue(self.collect())
+        self.assertNotIn("AOTC /", self.log.getvalue())
 
     def test_wrong_result(self):
         path = self.path / "suite-houdini.txt"

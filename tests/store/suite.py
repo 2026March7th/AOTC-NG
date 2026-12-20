@@ -9,7 +9,7 @@ import sys
 MODES = ("native", "ndk", "aotc", "houdini")
 WORK = ("smooth", "integer", "fp64", "vector128", "memory", "zlib", "mulaw", "threads", "jni")
 SAMPLES = range(12)
-COLUMNS = ("api", "order", "mode", "work", "sample", "result", "wall_ns", "thread_ns")
+COLUMNS = ("api", "order", "mode", "work", "trial", "sample", "result", "wall_ns", "thread_ns")
 
 
 def numeric(path):
@@ -20,12 +20,13 @@ def numeric(path):
         if not re.fullmatch(r"\d+ -?\d+ \d+", line):
             raise ValueError(f"unexpected record in {path.name}")
         data.append(tuple(map(int, line.split())))
-    if [r[0] for r in data] != list(SAMPLES):
-        raise ValueError(f"incomplete or repeated trial in {path.name}")
+    if not data or len(data) % 12 or any(index != i % 12 or value != data[index][1] or ns <= 0
+                                        for i, (index, value, ns) in enumerate(data)):
+        raise ValueError(f"incomplete or inconsistent trial in {path.name}")
     return data
 
 
-def measurements(folder, mode):
+def measurements(folder, mode, extra):
     data = {}
     errors = []
     try:
@@ -33,8 +34,15 @@ def measurements(folder, mode):
         cpu = numeric(folder / f"cpu-{mode}.txt")
         if [r[:2] for r in wall] != [r[:2] for r in cpu]:
             raise ValueError(f"{mode} inconsistent timing streams")
-        for (index, value, ns), (_, _, thread) in zip(wall, cpu):
-            data["smooth", index] = value, ns, thread
+        # Legacy activity sometimes restarts. Apply report.first_trial's
+        # rule, requiring complete, matching repeats, and retain each row.
+        for position, ((index, value, ns), (_, _, thread)) in enumerate(zip(wall, cpu)):
+            if position < 12:
+                data["smooth", index] = value, ns, thread
+            else:
+                extra(position // 12 + 1, index, value, ns, thread)
+        if len(wall) > 12:
+            print(mode, "smooth trials", len(wall) // 12, "using first")
     except (OSError, ValueError) as e:
         errors.append(str(e))
     path = folder / f"suite-{mode}.txt"
@@ -70,15 +78,20 @@ def compare(folder, write, digest):
         raise ValueError("source platform or stock bridge changed")
     if (folder / "mount.txt").read_text().strip() != "Bridge mounted in emulator: " + digest:
         raise ValueError("wrong AOTC binary")
-    api = props.pop().splitlines()[1]
+    props = props.pop().splitlines()
+    api = props[1]
+    if not images.pop().strip() or not props[0] or "x86_64" not in props[3].split(","):
+        raise ValueError("missing original bridge or incompatible ABI")
     groups = {}
     errors = []
     for n, mode in enumerate(order):
-        data, problems = measurements(folder, mode)
+        def repeated(*values):
+            write((api, n + 1, mode, "smooth", *values))
+        data, problems = measurements(folder, mode, repeated)
         errors.extend(problems)
         groups[mode] = data
         for (work, i), values in data.items():
-            write((api, n + 1, mode, work, i, *values))
+            write((api, n + 1, mode, work, 1, i, *values))
     medians = []
     for work in WORK:
         if any((work, i) not in data for data in groups.values() for i in SAMPLES):

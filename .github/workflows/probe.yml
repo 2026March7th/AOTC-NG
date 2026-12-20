@@ -35,7 +35,9 @@ jobs:
       - name: Build graphics inputs and all engine objects
         run: |
           set -eu
-          python3 tests/jni_table.py "$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/jni.h"
+          tc="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
+          python3 scripts/jni_calls.py "$tc/bin/x86_64-linux-android26-clang" "$tc/sysroot/usr/include/jni.h" "$RUNNER_TEMP/jni_calls.inc"
+          python3 tests/jni_table.py "$tc/sysroot/usr/include/jni.h" "$RUNNER_TEMP/jni_calls.inc"
           clang --version
           cmake --version
           bash scripts/prepare_gfx.sh

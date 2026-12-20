@@ -38,7 +38,7 @@ if printf '%s' "$BASE" | LC_ALL=C grep -q '[^ -~]'; then
     [ -d "$BASE/gfx-deps" ] && cp -a "$BASE/gfx-deps" "$WORK/"
     cp "$(cd "$(dirname "$0")" && pwd)/$(basename "$0")" "$WORK/rebuild_official_engine.sh"
     chmod +x "$WORK/rebuild_official_engine.sh"
-    cp "$SCRIPT_DIR/graphics_api.py" "$SCRIPT_DIR/recompiler.patch" "$SCRIPT_DIR/codegen.patch" "$SCRIPT_DIR/trace_codegen.py" "$WORK/"
+    cp "$SCRIPT_DIR/graphics_api.py" "$SCRIPT_DIR/recompiler.patch" "$SCRIPT_DIR/codegen.patch" "$SCRIPT_DIR/trace_codegen.py" "$SCRIPT_DIR/jni_calls.py" "$WORK/"
     AOTC_ORIG_BASE="$BASE" exec bash "$WORK/rebuild_official_engine.sh" "$WORK"
   fi
 fi
@@ -113,6 +113,7 @@ fi
 log "2. 从源码树布置适配层（真实文件；官方 src/ 之外新增 nativebridge/）"
 # 适配层是「我的仓库」的一部分，作为真实源码文件放在 src/android/nativebridge/。
 # 本脚本从这里 cp 到构建目录，不再用 heredoc 现场生成——保证仓库里的文件即唯一来源。
+python3 "$SCRIPT_DIR/jni_calls.py" "$CC26" "$TC/sysroot/usr/include/jni.h" "$SRC/src/android/bridge/jni_calls.inc"
 ADAPTER="$SRC/src/android/nativebridge"
 [ -d "$ADAPTER" ] || die "源码树缺少适配层 $ADAPTER —— 请使用本仓库（含 src/android/nativebridge/），而非纯官方 clone"
 mkdir -p "$NB" "$PREBUILT" "$NB/full_objs" "$NB/out"
