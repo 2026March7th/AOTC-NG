@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+        shard: [0, 1]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -30,13 +30,53 @@ jobs:
           cp tests/store/{*.py,*.sh,yingyongbao.tsv} smoke/
           sha256sum smoke/libaotc.so
           cd smoke
-          SHARD=${{ matrix.shard }} TOTAL=16 python3 -u fetch_qq.py | tee evidence/fetch.log
-          cp selection.tsv evidence/
+          SHARD=${{ matrix.shard }} TOTAL=56 python3 -u fetch_qq.py > fetch.log 2>&1 &
+          echo $! > fetch.pid
+          wait "$(cat fetch.pid)" || { cat fetch.log; exit 1; }
+          cat fetch.log; cp selection.tsv fetch.log evidence/
       - name: Build timing probes on a matched sample
-        if: matrix.shard == 0 || matrix.shard == 1
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-34" "build-tools;34.0.0" >bt.log 2>&1 || { tail -c 600 bt.log; exit 1; }
-          cd smoke && bash benchmark.sh
+          cd smoke
+          sed -i '/^  local since/a\  adb logcat -c' run.sh
+          sed -i '/^  timeout 20 adb uninstall org.aotc.timing/i\  adb logcat -d > "evidence/all-$1.log"' run.sh
+          bash benchmark.sh
+      - name: Fetch the pinned Houdini comparison build
+        run: |
+          git init -q vendor
+          git -C vendor fetch --depth=1 https://github.com/YHYxxc/vendor_intel_proprietary_houdini.git 95e26fc3b261e480761c5e3994467131cef0e2f4
+          git -C vendor checkout FETCH_HEAD -- lib64 etc
+          cp -a vendor/lib64 smoke/houdini
+          cp vendor/etc/houdini/cpuinfo.arm64.txt smoke/
+          find smoke/houdini -name '*linker*'
+          readelf -d smoke/houdini/libhoudini.so | grep NEEDED
+          cp smoke/houdini/libhoudini.so smoke/
+          cd smoke
+          sed -i 's/-avd aotc /-avd aotc -writable-system /' run.sh
+          sed -n '/^# Only the private/,/^benchmark aotc/{ /^benchmark aotc/!p; }' run.sh | sed 's/libaotc.so/libhoudini.so/g;s/restart.log/restart-houdini.log/g' > switch
+          cat >>run.sh <<'SETUP'
+          adb shell 'ls -ldZ /system/bin/arm64* /system/lib64/libtcb* /system/lib64/arm64* /system/lib64/arm64/*linker*' || true
+          adb remount || true
+          if ! adb push houdini/libtcb.so /system/lib64/libtcb.so; then
+            # Add the companion in a temporary library directory on this AVD only.
+            adb shell 'mkdir -p /data/local/tmp/upper /data/local/tmp/work /data/local/tmp/merged'
+            adb shell 'mount -t overlay overlay -o lowerdir=/system/lib64,upperdir=/data/local/tmp/upper,workdir=/data/local/tmp/work /data/local/tmp/merged'
+            adb shell mount -o bind /data/local/tmp/merged /system/lib64
+            adb push houdini/libtcb.so /system/lib64/libtcb.so
+          fi
+          adb shell chmod 644 /system/lib64/libtcb.so
+          adb shell chcon "$label" /system/lib64/libtcb.so
+          adb shell mkdir -p /system/etc/houdini && adb push cpuinfo.arm64.txt /system/etc/houdini/ && adb shell restorecon -R /system/etc/houdini || true
+          adb shell 'ls -lZ /system/bin/arm64/; ls -lZ /system/lib64/libtcb.so'
+          adb shell sha256sum /proc/1/root/system/lib64/libtcb.so
+          adb push houdini/arm64 /data/local/tmp/arm64
+          adb shell chcon -R "$label" /data/local/tmp/arm64
+          adb shell mount -o bind /data/local/tmp/arm64 /system/lib64/arm64
+          SETUP
+          echo >>run.sh
+          cat switch >>run.sh
+          echo 'benchmark houdini arm64-v8a' >>run.sh
+          echo 'python3 -u drive.py houdini' >>run.sh
       - name: Create a clean x86-64 AVD
         run: |
           set -eu
