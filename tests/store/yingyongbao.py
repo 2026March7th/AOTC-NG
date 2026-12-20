@@ -1,4 +1,5 @@
 """Explicitly enabled UI flow for the pinned YingYongBao corpus."""
+import hashlib
 import json
 import os
 import re
@@ -117,6 +118,31 @@ def is_playing(media, package):
     )
 
 
+def reader_dismiss(frame, labels):
+    """Only the two observed optional overlays on the pinned 720x1280 image.
+
+    UIAutomator can time out while a banner animates. Match the actual close
+    glyph or both the heading and Cancel, never a consent or rewards button.
+    The frame from drive.shot excludes 80 pixels above and 100 below.
+    """
+    if frame.size != (720, 1100) or frame.mode != "L" or RESTRICTED.search("\n".join(labels)):
+        return None
+
+    def match(box, threshold, expected):
+        left, top, right, bottom = box
+        pixels = frame.crop((left, top - 80, right, bottom - 80)).tobytes()
+        mask = bytes(p < threshold for p in pixels)
+        return hashlib.sha256(mask).hexdigest()[:24] == expected
+
+    if (match((580, 298, 628, 345), 100, "38d4e04f022ef8ab3bf88f59")
+            and match((263, 692, 460, 742), 128, "2af926f397284c62d588e272")):
+        return "dismiss", "关闭红包弹窗", 604, 321
+    if (match((201, 858, 273, 908), 128, "a22d070d2048340ac261fe91")
+            and match((263, 692, 460, 742), 128, "a7f2f3596a30426fb4ecee15")):
+        return "dismiss", "取消推送通知", 237, 883
+    return None
+
+
 def exercise(row, folder, component, pid):
     from drive import changed_pixels, foreground, sh, shot
 
@@ -144,7 +170,8 @@ def exercise(row, folder, component, pid):
         time.sleep(1)
         return foreground(pkg) and sh("pidof " + pkg).split() == pid
 
-    for step in range(8):
+    reader = pkg == "com.xs.fm" and row.get("version") == "6.8.6.32"
+    for step in range(12 if reader else 8):
         if dismiss_permission():
             continue
         xml = sh("uiautomator dump /data/local/tmp/ui.xml >/dev/null && cat /data/local/tmp/ui.xml", seconds=8)
@@ -157,8 +184,17 @@ def exercise(row, folder, component, pid):
             return "lost-focus"
         (folder / f"screen-{step}.json").write_text(json.dumps(labels, ensure_ascii=False))
         before = shot(folder / f"screen-{step}.png")
+        if reader:
+            dismiss = reader_dismiss(before, labels)
+            if dismiss:
+                if any(a["label"] == dismiss[1] for a in actions):
+                    break
+                confirm = shot(folder / f"confirm-{step}.png")
+                if reader_dismiss(confirm, labels) != dismiss:
+                    continue
+                choice = dismiss
         if not choice:
-            if (not labels and step < 5) or (step < 3 and
+            if (reader and step < 8) or (not labels and step < 5) or (step < 3 and
                     (step == 0 or (actions and actions[-1]["role"] == "privacy"))):
                 time.sleep(3)
                 continue
@@ -192,7 +228,7 @@ def exercise(row, folder, component, pid):
                     row["playback"] = is_playing(media, pkg)
                     if row["playback"]:
                         break
-            elif sum(a["role"] == "feature" for a in actions) == 1:
+            elif sum(a["role"] == "feature" for a in actions) < (4 if reader else 2):
                 # A category or library can reveal a separate playback control.
                 continue
             break
