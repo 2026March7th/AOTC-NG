@@ -83,6 +83,11 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     Answer answer = (Answer)nb->getTrampoline(lib, "Java_org_aotc_probe_Probe_answer", "II", 0);
     CHECK(answer);
     CHECK(answer(env, cls, 3) == 12);
+    typedef jint (*Platform)(jlong);
+    Platform platform = (Platform)nb->getTrampolineWithJNICallType(
+        lib, "Java_org_aotc_probe_Probe_platform", "IJ", 2, AOTC_JNI_CRITICAL);
+    void* parse = dlsym(RTLD_DEFAULT, "atoi");
+    CHECK(platform && parse && platform((jlong)(uintptr_t)parse) == 42);
     CHECK(!nb->isNativeBridgeFunctionPointer((void*)answer));
     CHECK(nb->getTrampolineForFunctionPointer((void*)answer, "II", 2, AOTC_JNI_REGULAR) == (void*)answer);
     typedef jint (*Critical)(int, int, int, int, int, int, int, int, int);

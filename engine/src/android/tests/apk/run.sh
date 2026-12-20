@@ -145,6 +145,10 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_critical(int a, int b, int c, i
     return a + b + c + d + e + f + g + h + i;
 }
 JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_answer(JNIEnv* env, jclass cls, jint n) { return twice(n); }
+JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_platform(jlong entry) {
+    int (*parse)(const char*) = (int (*)(const char*))(uintptr_t)entry;
+    return parse("42");
+}
 C
 head -c 64 "$arm/libanswer.so" > assets/truncated.bin
 cp "$arm/libanswer.so" assets/compressed.bin

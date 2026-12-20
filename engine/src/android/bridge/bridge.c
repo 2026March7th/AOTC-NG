@@ -21,6 +21,7 @@
 #include <stdarg.h>
 #include <stdatomic.h>
 #ifdef __ANDROID__
+#include <dlfcn.h>
 #include <errno.h>
 #include <signal.h>
 #include <sys/mman.h>
@@ -266,6 +267,27 @@ static GuestFn recover_entry(uint64_t pc) {
     return entry;
 }
 
+#ifdef __ANDROID__
+/* Native libraries can pass a process-local platform function pointer
+   through shared data. Resolve exact, public entries to their existing
+   guest ABI adapters. Never jump to the supplied address or translate it. */
+static uint64_t platform_entry(uint64_t pc) {
+    Dl_info info;
+    void* address = (void*)(uintptr_t)pc;
+    if (!pc || !dladdr(address, &info) || !info.dli_fname || !info.dli_sname || info.dli_saddr != address)
+        return 0;
+    const char* path = info.dli_fname;
+    const char* file = strrchr(path, '/');
+    file = file ? file + 1 : path;
+    if (strcmp(file, "libc.so") && strcmp(file, "libm.so") && strcmp(file, "libdl.so")) return 0;
+    const HleSymbol* s = hle_find(info.dli_sname);
+    if (!s || !s->handler) return 0;
+    /* Confirm the address against our own bionic namespace as well. */
+    if (s->handler == hle_pass ? s->data != address : dlsym(RTLD_DEFAULT, s->name) != address) return 0;
+    return hle_symbol(s->name);
+}
+#endif
+
 /* a guest address with no function in the table */
 static void miss(CPU* c, u64 pc) {
     GuestFn entry = NULL;
@@ -281,8 +303,14 @@ static void miss(CPU* c, u64 pc) {
        Let an installed guest handler inspect the original PC and si_addr.
        A missing translation inside the window remains a bridge error. */
     if (pc < b.lo || pc >= b.hi) {
-        c->pc = pc;
         int saved = errno;
+        uint64_t target = platform_entry(pc);
+        errno = saved;
+        if (target >= b.exports_base && target < b.hi && compiled(target)) {
+            atomic_load_explicit(&b.table[(target - b.lo) >> 2], memory_order_acquire)(c, target);
+            return;
+        }
+        c->pc = pc;
         size_t page = (size_t)getpagesize();
         unsigned char resident;
         int unmapped = mincore((void*)(uintptr_t)(pc & ~(uint64_t)(page - 1)), page, &resident) < 0 &&
@@ -299,8 +327,20 @@ static void miss(CPU* c, u64 pc) {
     if (linker_address(pc, &name, &base, &symbol, &at))
         bdiag("NO_CODE %s+0x%llx LR=0x%llx", name, (unsigned long long)(pc - base),
               (unsigned long long)c->x[30]);
-    else
+    else {
+#ifdef __ANDROID__
+        Dl_info info;
+        if (dladdr((void*)(uintptr_t)pc, &info) && info.dli_fname) {
+            const char* slash = strrchr(info.dli_fname, '/');
+            bdiag("NO_CODE outside guest text: %s+0x%llx (%s) LR=0x%llx",
+                  slash ? slash + 1 : info.dli_fname,
+                  (unsigned long long)(pc - (uintptr_t)info.dli_fbase),
+                  info.dli_sname ? info.dli_sname : "unknown", (unsigned long long)c->x[30]);
+            abort();
+        }
+#endif
         bdiag("NO_CODE pc=0x%llx LR=0x%llx", (unsigned long long)pc, (unsigned long long)c->x[30]);
+    }
     abort();
 }
 
