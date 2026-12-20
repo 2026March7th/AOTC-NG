@@ -150,7 +150,10 @@ static void initialize_entries(void) {
     if (!android) return;
     for (size_t i = 0; i < sizeof entries / sizeof *entries; ++i) {
         entries[i].fn = dlsym(android, entries[i].name);
-        entries[i].fallback = hle_find(entries[i].name);
+        /* JNI apps use the framework thread's real looper and AssetManager
+           too. Only the desktop EGL adapter needs its synthetic window. */
+        if (!strncmp(entries[i].name, "ANativeWindow_", sizeof "ANativeWindow_" - 1))
+            entries[i].fallback = hle_find(entries[i].name);
     }
 }
 

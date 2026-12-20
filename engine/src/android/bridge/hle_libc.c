@@ -322,17 +322,8 @@ static void guest_exit(CPU* c, void* data) {
     exit((int)X(0));
 }
 
-/* ---- errno: bionic's numbers are Linux's (hle_impl.h) ---- */
-#if defined(__linux__)
-int* hle_errno_location(void) {
-    return &errno;
-}
-void hle_errno_begin(void) {}
-void hle_errno_end(void) {}
-void hle_set_errno(int linux_error) {
-    errno = linux_error;
-}
-#else
+/* A first call to __errno can itself trigger compilation. Keep the guest's
+   errno separate so compiler and log I/O cannot clobber a failed operation. */
 int* hle_errno_location(void) {
     return &t_hle_libc.error;
 }
@@ -342,14 +333,17 @@ void hle_errno_begin(void) {
 /* what the call left in the host's errno, as the guest's number. A call that succeeds may leave one, as POSIX
    allows: the guest's errno then changes, as a host call's may */
 void hle_errno_end(void) {
+#if defined(__linux__)
+    if (errno) t_hle_libc.error = errno;
+#else
     if (errno) t_hle_libc.error = -gnu_host_errno(errno);
+#endif
     errno = 0;
 }
 void hle_set_errno(int linux_error) {
     t_hle_libc.error = linux_error;
     errno = 0; /* not the host's, which hle_errno_end would take after it */
 }
-#endif
 static void errno_location(CPU* c, void* data) {
     (void)data;
     X(0) = (uint64_t)(uintptr_t)hle_errno_location();
@@ -1101,6 +1095,11 @@ static void android_log_write(CPU* c, void* data) {
     log_line(X(0), STR(1), STR(2));
     X(0) = 1;
 }
+static void android_log_buf_write(CPU* c, void* data) {
+    (void)data;
+    log_line(X(1), STR(2), STR(3));
+    X(0) = 1;
+}
 static void android_log_print(CPU* c, void* data) {
     (void)data;
     char text[4096];
@@ -1676,6 +1675,7 @@ const HleSymbol hle_libc[] = {
     {"__android_log_print", android_log_print, NULL},
     {"__android_log_vprint", android_log_vprint, NULL},
     {"__android_log_write", android_log_write, NULL},
+    {"__android_log_buf_write", android_log_buf_write, NULL},
     {"android_get_device_api_level", get_device_api_level, NULL},
     {"android_set_abort_message", set_abort_message, NULL},
     {"__system_property_get", system_property_get, NULL},

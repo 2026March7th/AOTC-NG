@@ -105,6 +105,9 @@ def exercise(row, folder):
         return "launch"
     row["opened"] = True
     pid = sh("pidof " + pkg).split()
+    if not row["cold_ms"] and pid and pid[0].isdigit() and MODE == "aotc":
+        (folder / "stack.txt").write_text(sh("debuggerd -b " + pid[0], seconds=14))
+        time.sleep(8)
     if pid and pid[0].isdigit():
         maps = sh("grep -E '(/lib/(arm64|x86_64)/|/lib[a-zA-Z0-9_.-]+.so|/recompiled.so)' /proc/" +
                   pid[0] + "/maps | awk '{print $6}' | sort -u | head -240")

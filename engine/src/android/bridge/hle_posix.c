@@ -76,6 +76,9 @@
 #if defined(__linux__)
 #include <malloc.h>
 #include <sys/eventfd.h>
+#ifdef __ANDROID__
+#include <sys/timerfd.h>
+#endif
 #include <sys/inotify.h>
 #include <sys/signalfd.h>
 #include <sys/statfs.h>
@@ -2532,6 +2535,10 @@ const HleSymbol hle_posix[] = {
     A(unlinkat, g_unlinkat), A(getpriority, g_getpriority), A(mkstemp, g_mkstemp), ABSENT_ENTRY(setsid),
 #if defined(__linux__)
     A(eventfd, g_eventfd),
+#ifdef __ANDROID__
+    /* CLOCK_*, TFD_* and struct itimerspec match between the LP64 ABIs. */
+    P(timerfd_create), P(timerfd_settime), P(timerfd_gettime),
+#endif
 #else
     ABSENT_ENTRY(eventfd),
 #endif
