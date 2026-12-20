@@ -1,15 +1,39 @@
 /* ARM64 half of the NativeActivity test. No application-specific libraries. */
 #include <android/configuration.h>
+#include <android/looper.h>
+#include <android/api-level.h>
 #include <android/native_activity.h>
+#include <errno.h>
+#include <fcntl.h>
 #include <libgen.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/timerfd.h>
+#include <unistd.h>
+
+static int never_ready(int fd, int events, void* data) { return 0; }
+
+static int check_io(ANativeActivity* activity) {
+    if (android_get_device_api_level() != activity->sdkVersion) return 0;
+    int fd = open("/proc/self/aotc-missing-file", O_RDONLY);
+    if (fd >= 0 || errno != ENOENT) return 0;
+    fd = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK | TFD_CLOEXEC);
+    if (fd < 0) return 0;
+    struct itimerspec spec = {0};
+    ALooper* loop = ALooper_forThread();
+    int ok = loop && timerfd_settime(fd, 0, &spec, NULL) == 0 &&
+             timerfd_gettime(fd, &spec) == 0 &&
+             ALooper_addFd(loop, fd, ALOOPER_POLL_CALLBACK, ALOOPER_EVENT_INPUT, never_ready, NULL) == 1 &&
+             ALooper_removeFd(loop, fd) == 1;
+    close(fd);
+    return ok;
+}
 
 static void start(ANativeActivity* activity) {
     int* state = activity->instance;
-    if (!state || *state != 1) return;
+    if (!state || *state != 1 || !check_io(activity)) return;
     char path[] = "books/one/chapter.txt";
     lldiv_t result = lldiv(-43, 7);
     if (result.quot != -6 || result.rem != -1 || strcmp(dirname(path), "books/one")) return;

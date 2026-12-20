@@ -25,7 +25,8 @@ def fetch(package, name, digest, abi):
     target = Path(abi) / (package + ".apk")
     target.parent.mkdir(exist_ok=True)
     for url in urls:
-        if subprocess.call(["curl", "-fsSL", "--proto", "=https", "--connect-timeout", "9",
+        if subprocess.call(["curl", "-fsSL", "--proto", "=https", "--connect-timeout", "15",
+                            "--retry", "2" if len(urls) == 1 else "0",
                             "--max-time", "65", "-o", str(target), url]):
             continue
         with target.open("rb") as apk:
@@ -33,7 +34,7 @@ def fetch(package, name, digest, abi):
                 continue
         with zipfile.ZipFile(target) as apk:
             abis = {f.split("/")[1] for f in apk.namelist() if f.startswith("lib/") and f.endswith(".so")}
-        if abi not in abis or (len(urls) > 1 and abis != {abi}):
+        if abis != {abi}:
             break
         print(package, abi, sorted(abis), digest, flush=True)
         return

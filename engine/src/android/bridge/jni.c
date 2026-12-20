@@ -713,8 +713,13 @@ static void vm_destroy(CPU* c, void* data) {
 static void vm_attach(CPU* c, void* data) {
     bool daemon = data != NULL;
     JNIEnv* env;
-    jint r = daemon ? (*j.vm)->AttachCurrentThreadAsDaemon(j.vm, (void**)&env, PTR(2))
-                    : (*j.vm)->AttachCurrentThread(j.vm, (void**)&env, PTR(2));
+#ifdef __ANDROID__
+    JNIEnv** out = &env;
+#else
+    void** out = (void**)&env;
+#endif
+    jint r = daemon ? (*j.vm)->AttachCurrentThreadAsDaemon(j.vm, out, PTR(2))
+                    : (*j.vm)->AttachCurrentThread(j.vm, out, PTR(2));
     if (r == JNI_OK) {
         uint64_t g = (uint64_t)(uintptr_t)guest_env(env);
         memcpy(PTR(1), &g, sizeof g);

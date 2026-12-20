@@ -53,6 +53,7 @@ benchmark() {
     adb logcat -d -v raw -s AotcTiming:I > "evidence/timing-$1.txt"
     if grep -q '^11 ' "evidence/timing-$1.txt"; then break; fi
   done
+  adb logcat -d -b crash > "evidence/crash-$1.txt"
   timeout 20 adb uninstall org.aotc.timing
 }
 benchmark native x86_64

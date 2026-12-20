@@ -31,11 +31,8 @@
 #define WINDOW_ADDRESS ((uint64_t)256 << 30)
 #define EXPORTS_SIZE  ((uint64_t)16 << 20)
 #define TABLE_BYTES   (WINDOW_SIZE / 4 * sizeof(GuestFn))
-/* One JIT step: the function reached and the functions it calls, breadth first, inside the aligned block of the
-   code window that holds it; a call out of the block goes through the dispatch table. A step depends on its entry
-   alone, never on what the process compiled before (which depends on which thread reached what first), so the same
-   entry makes the same unit in every run and the cache finds it. A later miss in the same block compiles the block's
-   functions it reaches again, at most a block's worth */
+/* Limit one compilation to the current block. Reuse published callees through
+   the dispatch table. The core cache key includes the actual function set. */
 #define JIT_BLOCK     ((uint64_t)64 << 10)
 #define JIT_STEP      65536
 /* a guest thread's stack */
@@ -129,9 +126,9 @@ static const CodeRange* range_of(uint64_t pc) {
 typedef struct {
     uint64_t lo, hi;
 } Block;
-static int outside_block(void* context, uint64_t address) {
+static int skip_callee(void* context, uint64_t address) {
     const Block* block = context;
-    return address < block->lo || address >= block->hi;
+    return address < block->lo || address >= block->hi || compiled(NULL, address);
 }
 
 static bool compile(uint64_t pc) {
@@ -154,7 +151,7 @@ static bool compile(uint64_t pc) {
     /* before the compile too: a unit that crashes the compile is the last one said */
     if (b.verbose) fprintf(stderr, "scarletnx-android: JIT 0x%llx: compiling\n", (unsigned long long)pc);
     Block block = {pc & ~(JIT_BLOCK - 1), (pc & ~(JIT_BLOCK - 1)) + JIT_BLOCK};
-    struct snx_recompiled* m = snx_recompile_from(b.recompiler, &range, 1, &pc, 1, JIT_STEP, outside_block, &block);
+    struct snx_recompiled* m = snx_recompile_from(b.recompiler, &range, 1, &pc, 1, JIT_STEP, skip_callee, &block);
     if (!m) {
         bdiag("COMPILE_FAIL pc=0x%llx range=0x%llx+0x%llx: %s", (unsigned long long)pc,
               (unsigned long long)r->address, (unsigned long long)r->size,

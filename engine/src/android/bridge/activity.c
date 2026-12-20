@@ -10,7 +10,6 @@
 #include <android/native_activity.h>
 #include <dlfcn.h>
 #include <pthread.h>
-#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -19,10 +18,6 @@ typedef struct {
     ANativeActivityCallbacks callbacks;
     ANativeActivity* host;
 } Activity;
-
-/* Native app glue runs its own event thread. Keep the real NDK handle domain
-   for the rest of this process, including any worker surviving an activity. */
-static _Atomic bool native_mode;
 
 static uint64_t dispatch(Activity* a, uint64_t fn, uint64_t arg, unsigned count) {
     if (!fn) return 0;
@@ -93,7 +88,6 @@ void bridge_activity_create(uint64_t fn, void* activity, void* saved_state, size
         .onContentRectChanged = onContentRectChanged, .onConfigurationChanged = onConfigurationChanged,
         .onLowMemory = onLowMemory
     };
-    atomic_store_explicit(&native_mode, true, memory_order_release);
     uint64_t args[] = {(uintptr_t)&a->guest, (uintptr_t)saved_state, size};
     bridge_jni_app_call_enter();
     bridge_call(fn, args, 3);
@@ -105,7 +99,6 @@ typedef struct {
     const char* name;
     enum Kind kind;
     void* fn;
-    const HleSymbol* fallback;
 } Entry;
 
 /* Only NDK functions with matching 64-bit data layouts. In particular do
@@ -140,7 +133,9 @@ static Entry entries[] = {
     F(AMotionEvent_getPressure), F(AMotionEvent_getOrientation), F(AMotionEvent_getSize), F(AMotionEvent_getAxisValue),
     F(AMotionEvent_getHistoricalX), F(AMotionEvent_getHistoricalY), F(AMotionEvent_getHistoricalPressure),
     N(ANativeWindow_acquire), N(ANativeWindow_release), N(ANativeWindow_getWidth), N(ANativeWindow_getHeight),
-    N(ANativeWindow_getFormat), N(ANativeWindow_setBuffersGeometry), N(ANativeWindow_lock), N(ANativeWindow_unlockAndPost)
+    N(ANativeWindow_getFormat), N(ANativeWindow_setBuffersTransform), N(ANativeWindow_setBuffersDataSpace),
+    N(AHardwareBuffer_allocate), N(AHardwareBuffer_acquire), N(AHardwareBuffer_release),
+    N(AHardwareBuffer_describe), N(AHardwareBuffer_lock), N(AHardwareBuffer_unlock), N(ANativeWindow_setBuffersGeometry), N(ANativeWindow_lock), N(ANativeWindow_unlockAndPost)
 };
 #undef N
 #undef F
@@ -150,19 +145,11 @@ static void initialize_entries(void) {
     if (!android) return;
     for (size_t i = 0; i < sizeof entries / sizeof *entries; ++i) {
         entries[i].fn = dlsym(android, entries[i].name);
-        /* JNI apps use the framework thread's real looper and AssetManager
-           too. Only the desktop EGL adapter needs its synthetic window. */
-        if (!strncmp(entries[i].name, "ANativeWindow_", sizeof "ANativeWindow_" - 1))
-            entries[i].fallback = hle_find(entries[i].name);
     }
 }
 
 static void call_android(CPU* c, void* data) {
     const Entry* entry = data;
-    if (!atomic_load_explicit(&native_mode, memory_order_acquire) && entry->fallback) {
-        entry->fallback->handler(c, entry->fallback->data);
-        return;
-    }
     if (entry->kind == ACTIVITY && X(0)) X(0) = (uintptr_t)((Activity*)PTR(0))->host;
     if (entry->kind == ENV && X(0)) X(0) = (uintptr_t)bridge_jni_host(X(0));
     if (entry->kind == ADD_FD || entry->kind == ATTACH_QUEUE) {

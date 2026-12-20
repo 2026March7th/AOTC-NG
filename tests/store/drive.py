@@ -14,7 +14,10 @@ OUT = Path("evidence") / MODE
 OUT.mkdir(parents=True, exist_ok=True)
 SAFE = re.compile(r"setting|options|preference|about|how to|tutorial|skip|close|dismiss|"
                   r"not now|next|got it|start|new game|easy|level 1|play|practice|search|"
-                  r"menu|more options|library|playlist|help|privacy policy|隐私政策|设置|跳过|稍后", re.I)
+                  r"menu|more options|library|playlist|help|privacy policy|隐私政策|设置|跳过|稍后|"
+                  r"navigation drawer|open navigation drawer|open menu|more|info|statistics|"
+                  r"history|favorites|albums|artists|songs|tracks|folders|new puzzle|"
+                  r"continue without an account|learn more|instructions|how to play", re.I)
 
 
 def adb(*args, seconds=12, binary=False):
@@ -61,7 +64,7 @@ def target(pkg, folder):
         if not label or len(label) > 65 or len(bounds) != 4:
             continue
         x, y, xx, yy = map(int, bounds)
-        if 0 <= x < xx <= 720 and 0 <= y < yy <= 1280:
+        if 0 <= x < xx <= 1280 and 0 <= y < yy <= 1280:
             nodes.append((label, (x+xx)//2, (y+yy)//2))
     (folder / "labels.json").write_text(json.dumps(nodes, ensure_ascii=False))
     return next((n for n in nodes if SAFE.fullmatch(n[0])), None)
@@ -105,7 +108,8 @@ def exercise(row, folder):
         return "launch"
     row["opened"] = True
     pid = sh("pidof " + pkg).split()
-    if not row["cold_ms"] and pid and pid[0].isdigit() and MODE == "aotc":
+    if (not row["cold_ms"] and pid and pid[0].isdigit() and MODE == "aotc"
+            and pkg in ("com.xs.fm", "tv.danmaku.bili", "com.sidhant.binarypuzzle")):
         (folder / "stack.txt").write_text(sh("debuggerd -b " + pid[0], seconds=14))
         time.sleep(8)
     if pid and pid[0].isdigit():
@@ -122,12 +126,13 @@ def exercise(row, folder):
     if choice is None:
         # A canvas may not expose any accessible children. Avoid the bottom
         # strip used for consent and destructive confirmation buttons.
-        choice = ("canvas", 360, 430)
+        choice = ("canvas", before.width // 2, 80 + before.height // 3)
     row["tap"] = choice
     response = sh("input tap %d %d" % tuple(choice[1:]), seconds=9)
     if response:
         row["error"] = response[:150]
         return "input"
+    row["tapped"] = True
     time.sleep(2)
     after = shot(folder / "after.png")
     row["idle_delta"] = changed_pixels(idle, before)

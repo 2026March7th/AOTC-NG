@@ -66,7 +66,7 @@ for abi in arm64-v8a x86_64; do
     arch=x86_64
     if [[ $abi = arm64-v8a ]]; then arch=aarch64; fi
     mkdir -p "lib/$abi"
-    "$tc/$arch-linux-android26-clang" -O2 -fPIC -shared render.c -o "lib/$abi/librender.so"
+    "$tc/$arch-linux-android26-clang" -O2 -fno-vectorize -fno-slp-vectorize -fPIC -shared render.c -o "lib/$abi/librender.so"
     "$bt/aapt" package -M AndroidManifest.xml -I "$jar" -F "$abi.apk"
     zip -q -0 "$abi.apk" classes.dex "lib/$abi/librender.so"
     "$bt/zipalign" -p 4 "$abi.apk" "$abi.aligned.apk"

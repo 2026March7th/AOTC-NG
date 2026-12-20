@@ -1,6 +1,7 @@
 /* x86-64 test driver. Exercise the public callbacks without modifying the device's zygote. */
 #include "native_bridge.h"
 #include <android/log.h>
+#include <android/api-level.h>
 #include <android/native_activity.h>
 #include <dlfcn.h>
 #include <jni.h>
@@ -57,7 +58,8 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
         activity_lib, "ANativeActivity_onCreate", NULL, 0);
     CHECK(create);
     ANativeActivityCallbacks callbacks = {0};
-    ANativeActivity activity = {.callbacks = &callbacks, .vm = vm, .env = env};
+    ANativeActivity activity = {.callbacks = &callbacks, .vm = vm, .env = env,
+                                .sdkVersion = android_get_device_api_level()};
     int state = 0;
     create(&activity, &state, sizeof state);
     CHECK(state == 1 && callbacks.onStart && callbacks.onDestroy);
