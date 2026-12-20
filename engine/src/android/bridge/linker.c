@@ -197,6 +197,29 @@ uint64_t linker_symbol(GuestLibrary* library, const char* name) {
     return a ? a : hle_symbol(name);
 }
 
+/* A LuaJIT guest cannot execute generated ARM64 traces in a static image.
+   After opening its libraries, select the VM's built-in interpreter via
+   luaJIT_setmode(L, 0, LUAJIT_MODE_ENGINE | LUAJIT_MODE_OFF). Both flags
+   are zero. Never mix a state from one Lua implementation with another. */
+static void open_lua_interpreted(CPU* cpu, void* data) {
+    uint64_t args[] = {cpu->x[0], 0, 0};
+    uint64_t open_libs = (uintptr_t)data;
+    GuestLibrary* vm = linker_owner(open_libs);
+    const Elf64_Sym* mode = vm ? defined(vm, "luaJIT_setmode") : NULL;
+    bridge_call(open_libs, args, 1);
+    if (mode) bridge_call(symbol_address(vm, mode), args, 3);
+}
+
+static uint64_t lua_open_import(uint64_t address) {
+    GuestLibrary* vm = linker_owner(address);
+    const Elf64_Sym* mode = vm ? defined(vm, "luaJIT_setmode") : NULL;
+    if (!mode || ELF64_ST_TYPE(mode->st_info) != STT_FUNC) return address;
+    char key[48];
+    snprintf(key, sizeof key, "<luaL_openlibs:%llx>", (unsigned long long)address);
+    uint64_t wrapper = bridge_export(key, open_lua_interpreted, (void*)(uintptr_t)address);
+    return wrapper ? wrapper : address;
+}
+
 /* an import of a library resolved: the library itself first when it is linked -Bsymbolic, the global group, then
    the HLE. A missing function becomes an export that reports it; a missing object, 0 */
 static uint64_t resolve(GuestLibrary* l, uint32_t index, bool function, char* error, size_t error_size) {
@@ -205,6 +228,8 @@ static uint64_t resolve(GuestLibrary* l, uint32_t index, bool function, char* er
     if (s->st_shndx != SHN_UNDEF && (l->symbolic || ELF64_ST_BIND(s->st_info) == STB_LOCAL))
         return symbol_address(l, s);
     uint64_t a = linker_symbol(NULL, name);
+    if (a && function && s->st_shndx == SHN_UNDEF && !strcmp(name, "luaL_openlibs"))
+        return lua_open_import(a);
     if (!a && s->st_shndx != SHN_UNDEF) a = symbol_address(l, s);
     if (!a && ELF64_ST_BIND(s->st_info) != STB_WEAK) {
         if (function || ELF64_ST_TYPE(s->st_info) == STT_FUNC || ELF64_ST_TYPE(s->st_info) == STT_NOTYPE)

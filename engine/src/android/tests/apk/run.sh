@@ -70,6 +70,13 @@ __attribute__((constructor)) static void init(void) {
     if (ok) bias = 6;
 }
 int twice(int n) { return 2 * n + bias; }
+/* Stand-in for the two exported C functions of an embedded LuaJIT VM. */
+void luaL_openlibs(int* state) { *state = 1; }
+int luaJIT_setmode(int* state, int index, int mode) {
+    if (*state != 1 || index || mode) return 0;
+    *state = 2;
+    return 1;
+}
 C
 # Exercise an ELF whose DT_STRSZ includes a non-string trailer. Keep all
 # symbol, dependency and SONAME bytes (including their terminators) intact.
@@ -87,6 +94,7 @@ static jint inspect(JNIEnv* env, jclass cls, jobject image) {
     return AndroidBitmap_unlockPixels(env, image) ? -1 : (jint)(info.width * info.height);
 }
 extern int twice(int);
+extern void luaL_openlibs(int*);
 static jint plus_one(JNIEnv* env, jclass cls, jint n) { return n + 1; }
 static jlong plus_two(JNIEnv* env, jclass cls, jlong n) { return n + 2; }
 static jdouble mixed(JNIEnv* env, jclass cls, double a, double b, double c, double d, double e,
@@ -98,6 +106,9 @@ static jdouble mixed(JNIEnv* env, jclass cls, double a, double b, double c, doub
     return sum;
 }
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
+    int state = 0;
+    luaL_openlibs(&state);
+    if (state != 2) return JNI_ERR;
     JNIEnv* env = NULL;
     if ((*vm)->GetEnv(vm, (void**)&env, JNI_VERSION_1_6) != JNI_OK || !env) return JNI_ERR;
     JNINativeMethod methods[] = {
