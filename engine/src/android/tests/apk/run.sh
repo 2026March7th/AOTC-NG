@@ -98,15 +98,18 @@ trap 'timeout 15 adb uninstall org.aotc.probe >/dev/null || true; rm -rf "$tmp"'
 for pass in cold warm; do
     echo "Testing $pass code cache"
     adb shell am force-stop org.aotc.probe
-    since="$(adb shell "date '+%m-%d %H:%M:%S.%3N'" | tr -d '\r')"
+    # Android 8 toybox prints a literal N for fractional seconds. Identify
+    # each launch explicitly so the warm check cannot reuse a cold result.
+    marker="$$-$RANDOM-$pass"
+    since="$(adb shell "date '+%m-%d %H:%M:%S'" | tr -d '\r')"
     # The probe finishes in onCreate, before there is a first frame for am -W to observe.
-    timeout 15 adb shell am start --user 0 -n org.aotc.probe/.Probe
+    timeout 15 adb shell am start --user 0 -n org.aotc.probe/.Probe --es probe_run "$marker"
     for _ in {1..30}; do
         timeout 8 adb logcat -t "$since" -s AotcProbe:I aotc-diag:I aotc-fatal:I aotc-guest:I > run.log
-        if grep -Eq 'AotcProbe.*(PASS|FAIL)' run.log; then break; fi
+        if grep -Eq "AotcProbe.*(PASS|FAIL).*run=$marker" run.log; then break; fi
         sleep 1
     done
     cat run.log
-    grep -q 'AotcProbe.*PASS arm64 result=42' run.log
+    grep -q "AotcProbe.*PASS arm64 result=42 run=$marker" run.log
     if grep -Fq '[missing]' run.log; then exit 1; fi
 done
