@@ -399,10 +399,16 @@ done
 echo "libdeflate 3 个目标符号: OK"
 
 log "链接 libaotc.so"
+# Android 8 的系统 libz 不导出 uncompress2、gzfread 和 gzfwrite。
+# 将 NDK 的静态库作为桥的私有依赖，避免在加载阶段解析这些符号。
+
 "$CC24" -shared -Wl,--strip-debug,-Bsymbolic-functions -o "$OUT/libaotc.so" \
   "$OUT/aotc.o" "$OUT/trampoline.o" "$OUT/aotc_stub.o" "$OUT/glibc_compat.o" "$FULL"/*.o \
   "$LDEF_OBJS"/*.o \
-  "$CORE_A" "$JIT_A" -lm -ldl -lz || die "链接失败"
+  "$CORE_A" "$JIT_A" -lm -ldl -Wl,--exclude-libs,libz.a,-Bstatic -lz -Wl,-Bdynamic || die "链接失败"
+if nm -D -u "$OUT/libaotc.so" | grep -E ' (uncompress2|gzfread|gzfwrite)(@|$)'; then
+  die "libaotc.so 仍依赖 Android 8 缺失的 zlib 符号"
+fi
 ls -lh "$OUT/libaotc.so"
 
 # ---------------------------------------------------------------------------
