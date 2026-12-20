@@ -60,6 +60,10 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
     if (!cls || (*env)->RegisterNatives(env, cls, methods, sizeof methods / sizeof methods[0]) != JNI_OK) return JNI_ERR;
     return (*env)->GetVersion(env);
 }
+JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_critical(int a, int b, int c, int d, int e, int f,
+                                                            int g, int h, int i) {
+    return a + b + c + d + e + f + g + h + i;
+}
 JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_answer(JNIEnv* env, jclass cls, jint n) { return twice(n); }
 C
 head -c 64 "$arm/libanswer.so" > assets/truncated.bin

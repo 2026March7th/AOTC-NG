@@ -722,6 +722,15 @@ bool bridge_run_handler(CPU* c) {
     return c->pc == b.sigreturn;
 }
 
+bool bridge_is_guest_code(uint64_t address) {
+    if ((address & 3) || address < b.lo || address >= b.exports_base) return false;
+    pthread_mutex_lock(&b.lock);
+    const CodeRange* range = range_of(address);
+    bool code = range && !range->suspended;
+    pthread_mutex_unlock(&b.lock);
+    return code;
+}
+
 void bridge_prepare(uint64_t address) {
     if (address < b.lo || address >= b.exports_base || compiled(NULL, address)) return;
     pthread_mutex_lock(&b.lock);

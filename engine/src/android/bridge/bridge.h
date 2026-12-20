@@ -52,6 +52,7 @@ uint64_t bridge_sigreturn(void);
 uint64_t bridge_guest_of_host(uintptr_t host);
 bool bridge_run_handler(CPU* c);
 void bridge_prepare(uint64_t address);
+bool bridge_is_guest_code(uint64_t address);
 
 /* the calling thread's guest stack: its lowest address and its size */
 void bridge_stack(uint64_t* base, size_t* size);

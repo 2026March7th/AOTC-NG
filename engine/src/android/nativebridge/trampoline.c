@@ -53,7 +53,9 @@ uint64_t aotc_dispatch_c(AotcFrame* f) {
     if (shorty == &looper_tag) return bridge_call(f->guest_fn, f->gpr, 3);
     CPU* c = bridge_cpu();
     JNIEnv* env = (JNIEnv*)(uintptr_t)f->gpr[0];
-    if (shorty && *shorty && !aotc_ensure_jni(NULL, env)) return 0;
+    bool critical = shorty && *shorty == '!';
+    if (critical) ++shorty;
+    if (!critical && shorty && *shorty && !aotc_ensure_jni(NULL, env)) return 0;
 
     uint64_t saved[32];
     memcpy(saved, c->x, sizeof saved);
@@ -61,15 +63,17 @@ uint64_t aotc_dispatch_c(AotcFrame* f) {
     memcpy(saved_v, c->v, sizeof saved_v);
 
     /* x0 = guest JNIEnv (host env in rdi), x1 = self/jclass (rsi) */
-    c->x[0] = bridge_jni_env(env);
-    c->x[1] = f->gpr[1];
+    if (!critical) {
+        c->x[0] = bridge_jni_env(env);
+        c->x[1] = f->gpr[1];
+    }
 
     /* SysV spills integers after six registers, AAPCS64 after eight.
        Both spill floating point after eight. Spills of both classes share
        one ordered sequence in each ABI. ART limits the signature to 255 slots. */
     uint64_t stack[256];
     const uint64_t* spill = (const uint64_t*)f->entry_rsp + 1;
-    unsigned nx = 2, nv = 0, ns = 0, gi = 2;
+    unsigned nx = critical ? 0 : 2, nv = 0, ns = 0, gi = nx;
     for (const char* p = shorty && *shorty ? shorty + 1 : ""; *p; ++p) {
         uint64_t v;
         if (*p == 'F' || *p == 'D') {
@@ -207,18 +211,33 @@ static void* allocate_stub(uint64_t guest_fn, const char* shorty,
 
 /* Code pages are immutable once published. An interned shorty and function
    identify a trampoline for the lifetime of this process. */
+typedef struct Stub {
+    uint64_t fn;
+    const char* shorty;
+    void* body;
+    void* entry;
+    struct Stub* next;
+} Stub;
+static pthread_mutex_t stub_lock = PTHREAD_MUTEX_INITIALIZER;
+static Stub* stubs[1024];
+
+/* Only used when ART identifies an already wrapped registration as CriticalNative. */
+uint64_t aotc_stub_target(const void* entry) {
+    uint64_t target = 0;
+    pthread_mutex_lock(&stub_lock);
+    for (size_t i = 0; !target && i < 1024; ++i)
+        for (Stub* p = stubs[i]; p; p = p->next)
+            if (p->entry == entry && p->body == &aotc_stub) {
+                target = p->fn;
+                break;
+            }
+    pthread_mutex_unlock(&stub_lock);
+    return target;
+}
+
 static void* make_stub_trampoline(uint64_t fn, const char* shorty, void* body) {
-    typedef struct Stub {
-        uint64_t fn;
-        const char* shorty;
-        void* body;
-        void* entry;
-        struct Stub* next;
-    } Stub;
-    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-    static Stub* buckets[1024];
-    Stub** bucket = &buckets[(fn >> 2) & 1023];
-    pthread_mutex_lock(&lock);
+    Stub** bucket = &stubs[(fn >> 2) & 1023];
+    pthread_mutex_lock(&stub_lock);
     Stub* p = *bucket;
     while (p && (p->fn != fn || p->shorty != shorty || p->body != body)) p = p->next;
     if (!p && (p = malloc(sizeof *p))) {
@@ -226,7 +245,7 @@ static void* make_stub_trampoline(uint64_t fn, const char* shorty, void* body) {
         if (p->entry) *bucket = p;
         else { free(p); p = NULL; }
     }
-    pthread_mutex_unlock(&lock);
+    pthread_mutex_unlock(&stub_lock);
     return p ? p->entry : NULL;
 }
 

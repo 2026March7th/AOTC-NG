@@ -1,4 +1,4 @@
-/* Android NativeBridge v3. ART owns JNI_OnLoad and supplies the class loader. */
+/* Android NativeBridge v8. ART owns JNI_OnLoad and supplies the class loader. */
 #include <dlfcn.h>
 #include <jni.h>
 #include <pthread.h>
@@ -150,8 +150,18 @@ static void* nb_load_library(const char* path, int flag) {
     /* ART invokes JNI_OnLoad with the right class loader via nb_get_trampoline. */
     return lib;
 }
-static void* nb_get_trampoline(void* handle, const char* name,
-                               const char* shorty, uint32_t len) {
+/* CriticalNative passes only primitive arguments, without JNIEnv and jclass. */
+static const char* signature(const char* shorty, uint32_t len, AotcJniCallType type) {
+    if (shorty && !len) len = (uint32_t)strlen(shorty);
+    if (type != AOTC_JNI_CRITICAL) return aotc_save_shorty(shorty, len);
+    char marked[256] = {'!'};
+    if (!shorty || !len || len >= sizeof marked) return NULL;
+    memcpy(marked + 1, shorty, len);
+    return aotc_save_shorty(marked, len + 1);
+}
+
+static void* nb_typed_trampoline(void* handle, const char* name, const char* shorty, uint32_t len,
+                                 AotcJniCallType type) {
     if (!handle || !name) return NULL;
     GuestLibrary* lib = (GuestLibrary*)handle;
     bool vm_callback = !strcmp(name, "JNI_OnLoad") || !strcmp(name, "JNI_OnUnload");
@@ -188,8 +198,7 @@ static void* nb_get_trampoline(void* handle, const char* name,
      * shorty itself IS NUL-terminated (ArtMethod::GetShorty()); recover its
      * real length so argument conversion is not silently disabled.  Save a
      * persistent copy: ART's buffer may not outlive this call. */
-    if (shorty && len == 0) len = (uint32_t)strlen(shorty);
-    const char* saved = aotc_save_shorty(shorty, len);
+    const char* saved = signature(shorty, len, type);
     if (!saved) {
         seterr("invalid or unavailable JNI signature");
         return NULL;
@@ -206,6 +215,24 @@ static void* nb_get_trampoline(void* handle, const char* name,
     }
     return aotc_make_trampoline(name, fn, saved);
 }
+static void* nb_get_trampoline(void* handle, const char* name, const char* shorty, uint32_t len) {
+    return nb_typed_trampoline(handle, name, shorty, len, AOTC_JNI_REGULAR);
+}
+
+static bool nb_guest_pointer(const void* method) {
+    return atomic_load_explicit(&g_started, memory_order_acquire) && bridge_is_guest_code((uintptr_t)method);
+}
+
+/* ART may request this for every method in a bridged class loader, including
+   host methods and the x86-64 stubs already supplied by jni_register_natives. */
+static void* nb_pointer_trampoline(const void* method, const char* shorty, uint32_t len, AotcJniCallType type) {
+    uint64_t fn = nb_guest_pointer(method) ? (uintptr_t)method : 0;
+    if (!fn && type == AOTC_JNI_CRITICAL) fn = aotc_stub_target(method);
+    if (!fn) return (void*)method;
+    const char* saved = signature(shorty, len, type);
+    return saved ? aotc_make_trampoline("", fn, saved) : NULL;
+}
+
 static bool nb_is_supported(const char* path) {
     bool ok = linker_is_supported(path);
     idiag("SUPPORT", "ret=%d %s", ok, path ? path : "(null)");
@@ -217,11 +244,7 @@ static const struct NativeBridgeRuntimeValues* nb_get_app_env(const char* instru
     (void)instruction_set;
     return &env;
 }
-/* NativeBridgeItf declares version 3 (NAMESPACE_VERSION); callbacks beyond v3
- * (getVendorNamespace/getExportedNamespace/preZygoteFork) are NULL.  Accept only
- * versions we actually provide -- claiming v4+ would make ART call unimplemented
- * callbacks.  AOSP's load-time check passes 3. */
-static bool nb_is_compatible(uint32_t v) { return v != 0 && v <= 3; }
+static bool nb_is_compatible(uint32_t v) { return v != 0 && v <= 8; }
 static NativeBridgeSignalHandlerFn nb_get_signal_handler(int signal) { (void)signal; return NULL; }
 static int nb_unload_library(void* handle) { if (!handle) return -1; return 0; }
 static const char* nb_get_error(void) { return g_error; }
@@ -252,12 +275,18 @@ static void* nb_load_ext(const char* path, int flag, struct native_bridge_namesp
     (void)ns; return nb_load_library(path, flag);
 }
 static struct native_bridge_namespace_t* nb_get_vendor_ns(void) { return (struct native_bridge_namespace_t*)1; }
+static struct native_bridge_namespace_t* nb_exported_ns(const char* name) {
+    return name && *name ? nb_get_vendor_ns() : NULL;
+}
+/* Compilation is synchronous. No compiler worker needs draining before fork. */
+static void nb_pre_fork(void) {}
 __attribute__((visibility("default")))
 const char* aotc_cache_dir(void) { return g_cache_dir; }
 __attribute__((visibility("default")))
 const NativeBridgeCallbacks NativeBridgeItf = {
-    3, nb_initialize, nb_load_library, nb_get_trampoline, nb_is_supported,
+    8, nb_initialize, nb_load_library, nb_get_trampoline, nb_is_supported,
     nb_get_app_env, nb_is_compatible, nb_get_signal_handler, nb_unload_library,
     nb_get_error, nb_is_path_supported, nb_init_ns, nb_create_ns, nb_link_ns,
-    nb_load_ext, nb_get_vendor_ns, NULL, NULL
+    nb_load_ext, nb_get_vendor_ns, nb_exported_ns, nb_pre_fork,
+    nb_typed_trampoline, nb_pointer_trampoline, nb_guest_pointer
 };

@@ -5,6 +5,7 @@
 #include <stdbool.h>
 #include <jni.h>
 bool aotc_ensure_jni(JavaVM* vm, JNIEnv* env);
+uint64_t aotc_stub_target(const void* entry);
 void* aotc_make_looper_trampoline(uint64_t guest_fn);
 void* aotc_make_trampoline(const char* name, uint64_t guest_fn, const char* shorty);
 /* JNI_OnLoad(JavaVM*, void*) trampoline: ART passes the host JavaVM* as the
