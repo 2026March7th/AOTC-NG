@@ -6,6 +6,7 @@
 #include "android/bridge/hle_impl.h"
 #include "android/bridge/hle_signal.h"
 #include "android/bridge/host.h"
+#include "android/bridge/linker.h"
 #include "common/cpu/aarch64/a64_decoder.h"
 #include "common/cpu/recompiler/mach/native.h"
 #include "common/cpu/recompiler/snx_recompiler.h"
@@ -52,7 +53,10 @@ typedef struct {
 /* The fault handler walks compiled modules without taking the JIT lock.
    Publish a fully initialized node, never a reallocating array. */
 typedef struct Module {
-    struct snx_recompiled* code;
+    const uint64_t* addresses;
+    const _Atomic GuestFn* functions;
+    size_t count;
+    struct snx_recompiled* code; /* owns the descriptor for the life of the process */
     struct Module* next;
 } Module;
 
@@ -108,6 +112,11 @@ static _Thread_local Thread* t_thread;
 
 #include "android/bridge/log.h"
 #define bdiag(...) aotc_logf(6, "aotc-fatal", NULL, __VA_ARGS__)
+/* The Android adapter in scripts/recompiler.patch returns sparse entry tables.
+   Only the bridge's dispatch table is needed for snx_recompile_from modules. */
+void aotc_sparse(struct snx_recompiler*);
+size_t aotc_entries(const struct snx_recompiled*, const uint64_t**, const _Atomic GuestFn**);
+
 /* ---- the JIT ---- */
 
 static int compiled(void* context, uint64_t address) {
@@ -147,7 +156,7 @@ static bool compile(uint64_t pc) {
         range.code = (const void*)(uintptr_t)start;
         range.size = r->address + r->size - start < most ? (size_t)(r->address + r->size - start) : most;
     }
-    double started = snx_seconds();
+    double started = b.verbose ? snx_seconds() : 0;
     /* before the compile too: a unit that crashes the compile is the last one said */
     if (b.verbose) fprintf(stderr, "scarletnx-android: JIT 0x%llx: compiling\n", (unsigned long long)pc);
     Block block = {pc & ~(JIT_BLOCK - 1), (pc & ~(JIT_BLOCK - 1)) + JIT_BLOCK};
@@ -160,14 +169,17 @@ static bool compile(uint64_t pc) {
     }
     uint64_t lo, hi;
     snx_recompiled_range(m, &lo, &hi);
-    for (uint64_t a = lo; a < hi; a += 4) {
-        GuestFn f = snx_recompiled_function(m, a);
-        if (f) atomic_store_explicit(&b.table[(a - b.lo) >> 2], f, memory_order_release);
-    }
     Module* module = snx_alloc(sizeof *module);
     module->code = m;
+    module->count = aotc_entries(m, &module->addresses, &module->functions);
     module->next = atomic_load_explicit(&b.modules, memory_order_relaxed);
     atomic_store_explicit(&b.modules, module, memory_order_release);
+    for (size_t i = 0; i < module->count; ++i) {
+        uint64_t a = module->addresses[i];
+        if (a < lo || a >= hi || (a & 3)) continue;
+        GuestFn f = atomic_load_explicit(&module->functions[i], memory_order_relaxed);
+        if (f) atomic_store_explicit(&b.table[(a - b.lo) >> 2], f, memory_order_release);
+    }
     if (b.verbose)
         fprintf(stderr, "scarletnx-android: JIT 0x%llx: 0x%llx-0x%llx, %.2f s\n", (unsigned long long)pc,
                 (unsigned long long)lo, (unsigned long long)hi, snx_seconds() - started);
@@ -198,15 +210,23 @@ static void undef(CPU* c, u64 pc, u32 word) {
     abort();
 }
 static void guest_brk(CPU* c, u64 pc, u32 imm) {
-    bdiag("GUEST_BRK #%u at 0x%llx (guest abort)", (unsigned)imm, (unsigned long long)pc);
-    (void)c;
+    const char *name, *symbol;
+    uint64_t base, at;
+    if (linker_address(pc, &name, &base, &symbol, &at))
+        bdiag("GUEST_BRK #%u at %s+0x%llx LR=0x%llx", (unsigned)imm, name,
+              (unsigned long long)(pc - base), (unsigned long long)c->x[30]);
+    else bdiag("GUEST_BRK #%u at 0x%llx", (unsigned)imm, (unsigned long long)pc);
     abort();
 }
-/* a system call the guest makes itself, not through libc: none is answered yet */
+/* Linux AArch64 passes the number in x8 and returns raw negative errors.
+   Use the guest kernel, never a host syscall number or libc errno. */
 static void svc(CPU* c, u32 imm) {
-    fprintf(stderr, "scarletnx-android: system call %llu (svc #%u) at 0x%llx: not answered\n",
-            (unsigned long long)c->x[8], (unsigned)imm, (unsigned long long)c->pc - 4);
-    c->x[0] = (u64)-38; /* -ENOSYS */
+    (void)imm;
+    const uint64_t args[6] = {c->x[0], c->x[1], c->x[2], c->x[3], c->x[4], c->x[5]};
+    int parked = signals_park(c);
+    c->x[0] = (u64)hle_kernel_syscall((long)c->x[8], args, c, NULL);
+    signals_unpark(parked);
+    signals_check(c);
 }
 
 /* ---- exports ---- */
@@ -317,6 +337,7 @@ bool bridge_init(const char* cache, char* error, size_t error_size) {
         snx_recompiler_free(recompiler);
         return false;
     }
+    aotc_sparse(recompiler);
     b.recompiler = recompiler;
     b.window = w;
     b.table = t;
@@ -527,10 +548,9 @@ uint64_t bridge_guest_of_host(uintptr_t host) {
     uintptr_t best = 0;
     uint64_t guest = 0;
     for (Module* m = atomic_load_explicit(&b.modules, memory_order_acquire); m; m = m->next) {
-        uint64_t lo, hi;
-        snx_recompiled_range(m->code, &lo, &hi);
-        for (uint64_t a = lo; a < hi; a += 4) {
-            uintptr_t f = (uintptr_t)snx_recompiled_function(m->code, a);
+        for (size_t i = 0; i < m->count; ++i) {
+            uint64_t a = m->addresses[i];
+            uintptr_t f = (uintptr_t)atomic_load_explicit(&m->functions[i], memory_order_relaxed);
             if (f && f <= host && f > best) {
                 best = f;
                 guest = a;

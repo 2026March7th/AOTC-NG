@@ -1,0 +1,9 @@
+repeat	mode	package	version	status	abi	loaded	mapped	cold_ms	display_ms	opened	target	tapped	same_process	idle_delta	tap_delta	restart_ms
+store-0	aotc	com.xs.fm	6.8.6.32	crash-log	arm64-v8a	True	-	3821	3821	-		-	-	-	-	-
+store-0	aotc	tv.danmaku.bili	9.24.0	observed	arm64-v8a	True	True	3444	3444	True	Guest Mode Privacy Policy	True	True	0.0	0.76559	-
+store-0	ndk	com.xs.fm	6.8.6.32	unchanged	arm64-v8a	False	True	2438	2438	True	canvas	True	True	0.0	0.0	-
+store-0	ndk	tv.danmaku.bili	9.24.0	observed	arm64-v8a	False	True	1938	1938	True	Guest Mode Privacy Policy	True	True	0.0	0.76559	-
+store-1	aotc	com.xs.fm	6.8.6.32	crash-log	arm64-v8a	True	-	3553	3553	-		-	-	-	-	-
+store-1	aotc	tv.danmaku.bili	9.24.0	observed	arm64-v8a	True	True	3726	3726	True	Guest Mode Privacy Policy	True	True	0.0	0.76559	-
+store-1	ndk	com.xs.fm	6.8.6.32	unchanged	arm64-v8a	False	True	1929	1929	True	canvas	True	True	0.0	0.0	-
+store-1	ndk	tv.danmaku.bili	9.24.0	observed	arm64-v8a	False	True	1865	1865	True	Guest Mode Privacy Policy	True	True	0.0	0.76559	-

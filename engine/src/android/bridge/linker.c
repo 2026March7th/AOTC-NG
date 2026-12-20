@@ -34,6 +34,11 @@
 #define R_AARCH64_TLS_DTPREL64 1029
 #define R_AARCH64_TLSDESC      1031
 #endif
+/* LLD --use-android-relr-tags, used by Android 9/10 binaries. */
+#ifndef DT_ANDROID_RELR
+#define DT_ANDROID_RELR 0x6fffe000
+#define DT_ANDROID_RELRSZ 0x6fffe001
+#endif
 #ifndef DT_RELR
 #define DT_RELR   36
 #define DT_RELRSZ 35
@@ -652,7 +657,9 @@ static GuestLibrary* load_file(const char* path, const LibraryFile* file, char* 
         case DT_PLTRELSZ: jmprel_size = v; break;
         case DT_ANDROID_RELA: packed = (const unsigned char*)(uintptr_t)p; break;
         case DT_ANDROID_RELASZ: packed_size = v; break;
+        case DT_ANDROID_RELR:
         case DT_RELR: relr = (const uint64_t*)(uintptr_t)p; break;
+        case DT_ANDROID_RELRSZ:
         case DT_RELRSZ: relr_size = v; break;
         case DT_INIT: init = p; break;
         case DT_INIT_ARRAY: init_array = p; break;

@@ -53,22 +53,24 @@ def read_results(folder):
 def summarize(records):
     for mode in sorted({m for m, _ in records}):
         rows = [r for (m, _), r in records.items() if m == mode]
-        confirmed = [r for r in rows if r["status"] in STABLE and r.get("cold_ms") and r.get("same_process")]
+        live = [r for r in rows if r["status"] in STABLE and r.get("same_process") and r.get("tapped")]
+        confirmed = [r for r in live if r.get("display_ms")]
         print(mode, len(rows), dict(Counter(r["status"] for r in rows)))
         for key in ("abi", "cold_ms", "display_ms", "opened", "tapped", "loaded"):
             print(key, sum(bool(r.get(key)) for r in rows), end="  ")
-        print("\nforeground with launch time", len(confirmed),
+        print("\nstable", len(live), "with first frame", len(confirmed),
               "changed", sum(r["status"] == "observed" for r in confirmed))
         if mode == "aotc":
             loaded = [r for r in confirmed if r.get("loaded")]
-            print("with load record", len(loaded), "changed", sum(r["status"] == "observed" for r in loaded))
+            print("stable with load", sum(bool(r.get("loaded")) for r in live),
+                  "with load and first frame", len(loaded), "changed", sum(r["status"] == "observed" for r in loaded))
         else:
-            for metric in ("cold_ms", "restart_ms"):
+            for metric in ("display_ms", "cold_ms", "restart_ms"):
                 pairs = []
-                for ref in confirmed:
+                for ref in live:
                     run = records.get(("aotc", ref["package"]))
                     if (run and run["version"] == ref["version"] and run["status"] in STABLE
-                            and run.get("loaded") and run.get("cold_ms") and run.get("same_process")
+                            and run.get("loaded") and run.get("tapped") and run.get("same_process")
                             and run.get(metric) and ref.get(metric)):
                         pairs.append((run[metric], ref[metric]))
                 if pairs:

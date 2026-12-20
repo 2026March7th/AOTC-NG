@@ -1,0 +1,73 @@
+--- a/library.c
++++ b/library.c
+@@ -15,2 +15,5 @@
+ #include "common/cpu/recompiler/snx_recompiler.h"
++#if defined(__powerpc64__) || (defined(__ANDROID__) && defined(__x86_64__))
++#define SNX_OBJECT_ARENA 1
++#endif
+ #include "common/cpu/recompiler/codegen.h"
+@@ -73,2 +76,3 @@
+ struct snx_recompiler {
++    int sparse;
+     char opt;
+@@ -611,2 +615,10 @@
+     }
++    /* snx_recompile_from has no private views. The bridge owns the only
++       dispatch table used for these modules and consumes the sparse entries. */
++    if (r->sparse && !m->view_count) {
++        m->entry_addresses = d->addresses;
++        m->entry_functions = (const _Atomic GuestFn*)d->functions;
++        m->entry_count = (size_t)d->count;
++        return 0;
++    }
+     size_t slots = (size_t)((m->code_hi - m->code_lo + 3) / 4);
+@@ -833,2 +845,4 @@
+              "be.objs" /* the module's objects (arena_load), in the byte order they were made for */
++#elif defined(__ANDROID__) && defined(__x86_64__)
++             "x64.objs"
+ #elif defined(__powerpc64__)
+@@ -844,3 +858,3 @@
+ }
+-#if !defined(__powerpc64__) /* (load_cached_objects there) */
++#if !defined(SNX_OBJECT_ARENA)
+ /* the cached module at path, loaded; nonzero when there is none or it can't be loaded (then it is made again) */
+@@ -877,3 +891,3 @@
+ 
+-#if defined(__powerpc64__)
++#if defined(SNX_OBJECT_ARENA)
+ /* The module's objects (its descriptor and units, not the runtime library), loaded into the recompiler's arena: made
+@@ -899,5 +913,6 @@
+     }
++    if (load_descriptor(r, m, (const Descriptor*)(uintptr_t)address)) return -1;
+     m->arena_owner = r;
+     ++r->arena_modules;
+-    return load_descriptor(r, m, (const Descriptor*)(uintptr_t)address);
++    return 0;
+ }
+@@ -913,3 +928,3 @@
+     if (rc) {
+-        free(m->dispatch);
++        if (m->dispatch) free((void**)m->dispatch - 1);
+         m->dispatch = NULL;
+@@ -945,3 +960,3 @@
+         cached = cache_path(r, codegen);
+-#if defined(__powerpc64__)
++#if defined(SNX_OBJECT_ARENA)
+         if (!load_cached_objects(r, m, cached)) {
+@@ -1039,3 +1054,3 @@
+     exports[0] = DESCRIPTOR_SYMBOL;
+-#if defined(__powerpc64__)
++#if defined(SNX_OBJECT_ARENA)
+     /* into the arena instead of a module file of its own (arena_load): the cache keeps the objects */
+@@ -1363,2 +1378,11 @@
+     if (code_hi) *code_hi = m->code_hi;
++}
++
++void aotc_sparse(struct snx_recompiler* r) { r->sparse = 1; }
++
++size_t aotc_entries(const struct snx_recompiled* m, const uint64_t** addresses,
++                    const _Atomic GuestFn** functions) {
++    *addresses = m->entry_addresses;
++    *functions = m->entry_functions;
++    return m->entry_count;
+ }

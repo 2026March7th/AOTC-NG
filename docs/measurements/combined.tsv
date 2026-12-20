@@ -1,0 +1,302 @@
+mode	package	version	status	abi	loaded	mapped	cold_ms	display_ms	opened	target	tapped	same_process	idle_delta	tap_delta	restart_ms
+aotc	alt.nainapps.sharepaste.fdroid	2024.12.20	observed	arm64-v8a	False	False	716	716	True	More options	True	True	0.0	0.17692	-
+aotc	app.fluffy	4.7.3	launch	arm64-v8a	False	-	1100	-	-		-	-	-	-	-
+aotc	app.soundcenter.player	1.3.0	crash-log	arm64-v8a	True	-	-	-	-		-	-	-	-	-
+aotc	bengtsson.net.svampkompass	1.0.2	lost-focus	arm64-v8a	True	-	-	-	True		-	-	-	-	-
+aotc	ch.ulys.k19player	1.0.0	unchanged	arm64-v8a	True	True	-	-	True	canvas	True	True	0.0	0.0	-
+aotc	co.prestosole.clima	3.3.0	unchanged	arm64-v8a	True	True	-	-	True	canvas	True	True	0.0	0.0	-
+aotc	com.adilhanney.ricochlime	1.14.0	crash-log	arm64-v8a	True	-	-	-	-		-	-	-	-	-
+aotc	com.ammar.wallflow	2.5.0	observed	arm64-v8a	False	False	618	618	True	Search	True	True	0.0	0.68064	-
+aotc	com.amrdeveloper.turtle	2.0.14	observed	arm64-v8a	True	True	888	888	True	Options	True	True	0.0	0.00395	-
+aotc	com.andsi.airlyrics	1.2.11	observed	arm64-v8a	False	False	617	617	True	Settings	True	True	0.0	0.14778	-
+aotc	com.aradia.audiobook	4.0.0	observed	arm64-v8a	True	True	-	20904	True	canvas	True	True	0.0	0.03092	-
+aotc	com.arcom.life_rpg	0.5.1	unchanged	arm64-v8a	True	True	-	28310	True	canvas	True	True	0.00146	0.00174	-
+aotc	com.aryanyadav.mylexicon	1.4.0	observed	arm64-v8a	True	True	-	22323	True	Search	True	True	0.0	0.1204	-
+aotc	com.avizitrx.sunrise.signal	3.0.1	observed	arm64-v8a	True	True	-	21767	True	canvas	True	True	0.0	0.27504	-
+aotc	com.brokenpip3.fatto	1.2.0	crash-log	arm64-v8a	True	-	-	-	-		-	-	-	-	-
+aotc	com.brouken.player	0.217	observed	arm64-v8a	False	False	695	695	True	canvas	True	True	0.0	0.44075	792
+aotc	com.chrbayer.mathe_trainer	2.16.0	observed	arm64-v8a	True	True	-	15084	True	canvas	True	True	0.0	0.4319	-
+aotc	com.cloudbasepredictor	1.8.1	observed	arm64-v8a	True	True	5303	5303	True	Favorites	True	True	0.0	0.30184	-
+aotc	com.demizo.daily_you	3.11.1	observed	arm64-v8a	True	True	-	16300	True	Skip	True	True	0.0	0.45962	15129
+aotc	com.dn0ne.lotus	1.2.0	observed	arm64-v8a	True	True	803	803	True	Get started	True	True	0.0	0.12094	774
+aotc	com.filestech.notes_tech	3.6.0	no-screenshot	arm64-v8a	True	True	634	634	True	Notes Tech splash screen. Tap the screen to continue	True	True	-	-	-
+aotc	com.fitforge.fitforge	2.1.0	unchanged	arm64-v8a	True	True	-	23827	True	canvas	True	True	0.0	0.0	-
+aotc	com.fpuellen.simplyscored	0.1.11	unchanged	arm64-v8a	True	True	-	22298	True	canvas	True	True	0.0	0.0	-
+aotc	com.gdf.hema_timer	1.1.23	unchanged	arm64-v8a	True	True	-	23478	True	Dismiss	True	True	0.0	0.0	-
+aotc	com.github.handewo.neon	0.5.1	observed	arm64-v8a	False	False	736	736	True	canvas	True	True	0.0	0.24031	713
+aotc	com.github.stsaz.phiola	2.16	unchanged	arm64-v8a	True	True	1453	1453	True	Play	True	True	0.0	0.0	-
+aotc	com.gitlab.mudlej.MjPdfReader	3.2.2	observed	arm64-v8a	True	True	1455	1455	True	Next	True	True	0.0	0.2006	-
+aotc	com.gmail.blandilyte.silverdict	1.5.0	observed	arm64-v8a	True	True	621	621	True	canvas	True	True	0.0	0.78053	-
+aotc	com.goltzkiste.guessaday	2.4.0	observed	arm64-v8a	True	True	-	22388	True	Statistics	True	True	0.0	0.04605	-
+aotc	com.gpa.calculator.gpa_calculator	1.0.5	unchanged	arm64-v8a	True	True	-	14609	True	canvas	True	True	0.0	0.0	-
+aotc	com.illusionman1212.lyricsgrabbr	1.1.1	unchanged	arm64-v8a	False	False	756	756	True	canvas	True	True	0.0	0.0	-
+aotc	com.jherkenhoff.qalculate	0.2.3	unchanged	arm64-v8a	True	True	6545	6545	True	canvas	True	True	0.00013	0.00013	4789
+aotc	com.kaii.photos	v2.1.4	left-app	arm64-v8a	False	False	733	733	True	canvas	True	True	0.0	0.70958	-
+aotc	com.legbehindneck.wudict	3.7.12	unchanged	arm64-v8a	False	False	707	707	True	canvas	True	True	0.0	0.0	-
+aotc	com.likhithpraveenk.sudoku	1.2.0	unchanged	arm64-v8a	True	True	-	22141	True	New Game	True	True	0.0	0.0	-
+aotc	com.maelchiotti.localmaterialnotes	2.3.0	unchanged	arm64-v8a	True	True	-	-	True	canvas	True	True	0.0	0.0	-
+aotc	com.mv.qtlab	1.0.3	observed	arm64-v8a	True	True	-	22862	True	canvas	True	True	0.00041	0.02032	-
+aotc	com.nesbox.tic	1.01.00	unchanged	arm64-v8a	True	True	794	794	True	canvas	True	True	0.00276	0.00029	-
+aotc	com.nkls.nekovideo	1.13.0	observed	arm64-v8a	False	False	1114	1114	True	Options	True	True	0.0	0.75242	-
+aotc	com.nooto.app	0.3.0	unchanged	arm64-v8a	True	True	696	696	True	canvas	True	True	0.0	0.0	-
+aotc	com.nyxkn.meditation	1.5.0	unchanged	arm64-v8a	True	True	-	-	True	BEGIN	True	True	0.0	0.0	-
+aotc	com.polonio.duwave	2.1.1	crash-log	arm64-v8a	False	-	729	-	-		-	-	-	-	-
+aotc	com.ragheb.neumorphic_calculator	1.0.3	observed	arm64-v8a	True	True	-	23449	True	canvas	True	True	0.0155	0.22368	-
+aotc	com.resurrect.flac_r	0.6.2	observed	arm64-v8a	True	True	-	19723	True	Get Started	True	True	0.0	0.19638	-
+aotc	com.resurrect.lrc_r	0.3.8	observed	arm64-v8a	True	True	-	19414	True	Get Started	True	True	0.0	0.06163	13166
+aotc	com.safrone.trackexploder	1.1.15	unchanged	arm64-v8a	True	True	1379	1379	True	canvas	True	True	0.0	0.0	-
+aotc	com.sidhant.arrowescape	1.0.15	observed	arm64-v8a	True	True	-	16807	True	Play (canvas)	True	True	0.00171	0.4811	9224
+aotc	com.sidhant.binarypuzzle	1.0.2	observed	arm64-v8a	True	True	-	15462	True	Play	True	True	0.0	0.499	9298
+aotc	com.sidhant.blockblast	1.0.7	observed	arm64-v8a	True	True	-	20005	True	START GAME	True	True	0.0	0.00502	-
+aotc	com.sidhant.blocksort	1.0.1	observed	arm64-v8a	True	True	-	16279	True	Play	True	True	0.0	0.18029	-
+aotc	com.sidhant.bubbleshooter	1.0.1	observed	arm64-v8a	True	True	-	21680	True	START GAME	True	True	0.0	0.37661	-
+aotc	com.sidhant.colorbook	1.0.0	observed	arm64-v8a	True	True	-	19582	True	canvas	True	True	0.0	0.22202	14786
+aotc	com.sidhant.colorgram	1.0.5	observed	arm64-v8a	True	True	-	16016	True	PLAY	True	True	0.0	0.31779	-
+aotc	com.sidhant.colorstack	1.0.0	observed	arm64-v8a	True	True	-	15654	True	Play	True	True	0.0	0.2135	-
+aotc	com.sidhant.dailycrossword	1.0.2	observed	arm64-v8a	True	True	-	13531	True	STATISTICS	True	True	0.0	0.70299	-
+aotc	com.sidhant.echotiles	1.0.2	observed	arm64-v8a	True	True	-	17372	True	How to play	True	True	0.0	0.17656	9196
+aotc	com.sidhant.einsteinriddle	1.0.4	unchanged	arm64-v8a	True	True	-	32796	True	canvas	True	True	0.04377	0.01268	-
+aotc	com.sidhant.findwords	1.0.1	observed	arm64-v8a	True	True	-	16519	True	PLAY	True	True	0.0	0.51713	-
+aotc	com.sidhant.flow	1.0.0	observed	arm64-v8a	True	True	-	22166	True	Play	True	True	0.0	0.18817	-
+aotc	com.sidhant.goose	1.0.0	observed	arm64-v8a	True	True	-	12225	True	canvas	True	True	0.04576	0.94618	-
+aotc	com.sidhant.huesort	1.0.4	observed	arm64-v8a	True	True	-	22374	True	Play	True	True	0.0	0.68808	-
+aotc	com.sidhant.huespill	1.0.2	unchanged	arm64-v8a	True	True	-	39952	True	canvas	True	True	0.0	0.0	-
+aotc	com.sidhant.jigsaw	1.0.2	observed	arm64-v8a	True	True	-	16495	True	Next	True	True	0.0	0.09662	-
+aotc	com.sidhant.kakuro	1.0.0	observed	arm64-v8a	True	True	-	20001	True	Play	True	True	0.0	0.29933	-
+aotc	com.sidhant.learnmath	1.0.5	observed	arm64-v8a	True	True	-	16515	True	Play	True	True	0.0	0.3411	-
+aotc	com.sidhant.match3	1.0.18	observed	arm64-v8a	True	True	-	15888	True	Play	True	True	0.00661	0.29558	-
+aotc	com.sidhant.matrixpuzzle	1.0.4	observed	arm64-v8a	True	True	-	22369	True	Play	True	True	0.0	0.44759	-
+aotc	com.sidhant.mistycube	1.0.0	observed	arm64-v8a	True	True	-	15191	True	PLAY	True	True	0.00338	0.22001	-
+aotc	com.sidhant.nonogram	1.0.10	observed	arm64-v8a	True	True	-	15525	True	PLAY	True	True	0.0	0.15181	-
+aotc	com.sidhant.oneline	1.0.0	unchanged	arm64-v8a	True	True	-	35779	True	Play	True	True	0.0	0.0	-
+aotc	com.sidhant.periodictable	1.0.4	observed	arm64-v8a	True	True	-	21034	True	canvas	True	True	0.0	0.1419	-
+aotc	com.sidhant.pipes	1.0.1	observed	arm64-v8a	True	True	-	15113	True	Play	True	True	0.0	0.45664	-
+aotc	com.sidhant.puzzle	2.0.8	observed	arm64-v8a	True	True	-	31978	True	SETTINGS	True	True	0.0	0.1221	-
+aotc	com.sidhant.queens	1.0.12	observed	arm64-v8a	True	True	-	13729	True	START GAME	True	True	0.0	0.51931	-
+aotc	com.sidhant.runny	1.0.0	observed	arm64-v8a	True	True	-	13070	True	canvas	True	True	0.14204	0.24872	-
+aotc	com.sidhant.screwjam	1.0.9	observed	arm64-v8a	True	True	-	16005	True	LEVELS	True	True	0.0	0.68201	-
+aotc	com.sidhant.shikaku	1.0.3	observed	arm64-v8a	True	True	-	16419	True	Play	True	True	0.0	0.17794	-
+aotc	com.sidhant.slitherlink	1.0.0	observed	arm64-v8a	True	True	-	14702	True	Play	True	True	0.0	0.194	-
+aotc	com.sidhant.tents	1.0.5	observed	arm64-v8a	True	True	-	17183	True	Play	True	True	0.0	0.17594	-
+aotc	com.sidhant.triplematch	1.0.0	observed	arm64-v8a	True	True	-	23177	True	START GAME	True	True	0.0	0.25957	-
+aotc	com.sidhant.watersort	1.0.26	unchanged	arm64-v8a	True	True	-	18144	True	Dismiss	True	True	0.0	0.0	-
+aotc	com.takasu.motivational_app.direct	2.0.11	observed	arm64-v8a	True	True	-	20021	True	More	True	True	0.00016	0.01354	-
+aotc	com.thomas.pedot.gitlalchemy	1.10.1	unchanged	arm64-v8a	True	True	1015	1015	True	canvas	True	True	0.0	0.0	-
+aotc	com.tracker.momentum	1.0.1	unchanged	arm64-v8a	True	True	-	23607	True	canvas	True	True	0.0	0.0	-
+aotc	com.trebuchetdynamics.fractal.forge	1.1.135	unchanged	arm64-v8a	True	True	-	-	True	Settings	True	True	0.0	0.0	-
+aotc	com.treig.peace_break	1.0.0	observed	arm64-v8a	True	True	-	22636	True	START	True	True	0.00233	0.15116	-
+aotc	com.vagujhelyigergely.calculatorm3	1.8.2	observed	arm64-v8a	False	False	1016	1016	True	History	True	True	0.0	0.87216	-
+aotc	com.vicolo.chrono	0.6.0	unchanged	arm64-v8a	True	True	-	-	True	canvas	True	True	0.0	0.0	-
+aotc	com.wuxialearn.wuxialearn	1.4.7	observed	arm64-v8a	True	True	-	11350	True	canvas	True	True	0.0	0.99712	-
+aotc	com.xs.fm	6.8.6.32	crash-log	arm64-v8a	True	-	2928	2928	-		-	-	-	-	-
+aotc	com.zaifears.locreminder	2.2.0	unchanged	arm64-v8a	True	True	-	10960	True	canvas	True	True	0.0	0.0	-
+aotc	de.happybuers.rechenzettel	0.1.91	unchanged	arm64-v8a	True	True	-	27646	True	Start	True	True	0.0	0.0	-
+aotc	de.monocles.translator	1.5	unchanged	arm64-v8a	False	False	358	358	True	canvas	True	True	0.0	0.0	-
+aotc	de.nucleus.foss_warn	1.1.1	unchanged	arm64-v8a	True	True	-	24853	True	canvas	True	True	0.0	0.0	-
+aotc	de.radiozeit.freiesradio.fdroid	1.0.4	unchanged	arm64-v8a	True	True	-	-	True	canvas	True	True	0.0	0.0	-
+aotc	de.tnmgl.ntodotxt	0.21.1	unchanged	arm64-v8a	True	True	-	15083	True	canvas	True	True	0.0	0.0	-
+aotc	de.uwrplan.app	1.8.0	observed	arm64-v8a	True	True	-	31529	True	canvas	True	True	0.0	0.95631	-
+aotc	dev.encgallery	4.1	no-screenshot	arm64-v8a	False	False	930	930	True	Next	True	True	-	-	-
+aotc	dev.henriquecouto.calsync	1.11.1	unchanged	arm64-v8a	True	True	-	18540	True	canvas	True	True	0.0	0.0	-
+aotc	dev.librenotes.app	1.7.5	observed	arm64-v8a	True	True	-	11697	True	Got it	True	True	0.0	0.64063	-
+aotc	dev.obfusk.sokobang	0.2.5	crash-log	arm64-v8a	True	True	691	691	True	canvas	True	False	0.00216	0.00017	-
+aotc	eu.artectrex.bunny	6.0	observed	arm64-v8a	False	False	627	627	True	More options	True	True	0.0	0.03967	-
+aotc	fr.rvier.planetxt	2.5.0	unchanged	arm64-v8a	True	True	-	19339	True	Dismiss	True	True	0.0	0.0	-
+aotc	futuristicgoo.emotic	0.1.11	unchanged	arm64-v8a	True	True	-	-	True	canvas	True	True	0.0	0.0	-
+aotc	io.ahxxm.ic	9.0	unchanged	arm64-v8a	False	False	516	516	True	canvas	True	True	0.0	0.0	567
+aotc	io.github.Prestgg.oxu	1.1.1	observed	arm64-v8a	False	False	476	476	True	canvas	True	True	0.0	0.06589	-
+aotc	io.github.freewatermark.mobileapp	1.1.4	unchanged	arm64-v8a	True	True	-	-	True	canvas	True	True	0.0	0.0	-
+aotc	io.github.mgdx.rouelibre	1.6.1	observed	arm64-v8a	False	False	359	359	True	Skip	True	True	0.0	0.22444	379
+aotc	io.github.micw.openphotoframe	1.12.1	unchanged	arm64-v8a	True	True	-	-	True	canvas	True	True	0.0	0.0	-
+aotc	io.github.pastthepixels.freepaint	1.2.0	observed	arm64-v8a	False	False	883	883	True	More options	True	True	0.0	0.07565	-
+aotc	io.github.sak.read.it.later	0.1.104	unchanged	arm64-v8a	True	True	688	688	True	canvas	True	True	0.0	0.0	-
+aotc	io.github.vendelin8.elements	1.0.0	unchanged	arm64-v8a	True	True	-	-	True	canvas	True	True	0.0	0.0	-
+aotc	io.gitlab.carsten_scholtes.parti	1.0.0	unchanged	arm64-v8a	True	True	-	-	True	canvas	True	True	0.0	0.0	-
+aotc	io.gitlab.derjosef.jigsaw	1.3.0	unchanged	arm64-v8a	True	True	-	36467	True	canvas	True	True	0.0	0.0	-
+aotc	io.gitlab.libre_librivox_listener	3.3.0	unchanged	arm64-v8a	True	True	-	21188	True	canvas	True	True	0.0	0.0	-
+aotc	io.loopstring.readme	1.1.1	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+aotc	net.drawpile	2.3.1	unchanged	arm64-v8a	True	True	1525	1525	True	canvas	True	True	0.0	0.0	1793
+aotc	net.retiolus.exhale	0.3.1	unchanged	arm64-v8a	True	True	-	-	True	canvas	True	True	0.0	0.0	-
+aotc	net.retiolus.ganxet	0.1.2	observed	arm64-v8a	True	True	-	23996	True	Start	True	True	0.0	0.65025	-
+aotc	net.sourceforge.kid3	3.10.2	launch	arm64-v8a	True	-	1719	1719	-		-	-	-	-	-
+aotc	net.timelegend.chaka.viewer.app	1.27.1a.29	launch	arm64-v8a	False	-	1237	-	-		-	-	-	-	-
+aotc	org.c3lingo.audio	1.1.0	unchanged	arm64-v8a	False	False	807	807	True	canvas	True	True	0.0	0.0	-
+aotc	org.dianqk.ruslin	0.1.2-beta.3	crash-log	arm64-v8a	True	-	-	-	-		-	-	-	-	-
+aotc	org.eu.mumulhl.ciyue	2.4.0	unchanged	arm64-v8a	True	True	-	-	True	canvas	True	True	0.0	0.0	-
+aotc	org.mlm.renamite	0.3.16	crash-log	arm64-v8a	True	-	-	-	-		-	-	-	-	-
+aotc	org.mlm.yadaw	0.11.6	crash-log	arm64-v8a	True	-	-	-	-		-	-	-	-	-
+aotc	org.moire.opensudoku	5.0.4	unchanged	arm64-v8a	False	False	695	695	True	canvas	True	True	0.0	0.0	-
+aotc	org.opensgolf.game	0.9.19	crash-log	arm64-v8a	True	True	1514	1514	True		-	-	-	-	-
+aotc	org.scrib.transcriber	0.38	observed	arm64-v8a	False	False	500	500	True	About	True	True	0.0	0.42455	-
+aotc	pro.kwiatek.tune_tangler	1.7.5	unchanged	arm64-v8a	True	True	-	-	True	canvas	True	True	0.0	0.0	-
+aotc	red.pictionary_generator	1.1.8	observed	arm64-v8a	True	True	-	23410	True	Easy	True	True	0.0	0.03509	-
+aotc	ru.lksh.beret	2.0.0	unchanged	arm64-v8a	True	True	-	-	True	canvas	True	True	0.0	0.0	-
+aotc	sh.fieldsmith.app	0.19.0	unchanged	arm64-v8a	True	True	830	830	True	canvas	True	True	0.0	0.0	-
+aotc	studio.coldstream.artificial_koi	1.2.0	observed	arm64-v8a	True	True	-	16558	True	Settings	True	True	0.0	0.90108	-
+aotc	studio.germaz.lorien	0.7.5	unchanged	arm64-v8a	True	True	21345	21345	True	canvas	True	True	0.0	0.0	-
+aotc	tech.brianrayburn.csv_editor	1.0.0	unchanged	arm64-v8a	True	True	-	19855	True	canvas	True	True	0.0	0.0	-
+aotc	tv.danmaku.bili	9.24.0	observed	arm64-v8a	True	True	3444	3444	True	Guest Mode Privacy Policy	True	True	0.0	0.76559	-
+aotc	universe.constellation.orion.viewer	0.97.8	observed	arm64-v8a	False	False	1296	1296	True	NOT NOW	True	True	0.0	0.99999	984
+native	co.prestosole.clima	3.3.0	unchanged	x86_64	False	False	518	518	True	canvas	True	True	0.0	0.0	605
+native	com.adilhanney.ricochlime	1.14.0	observed	x86_64	False	False	1183	1183	True	Play	True	True	0.0	0.94112	691
+native	com.brouken.player	0.217	observed	x86_64	False	False	1282	1282	True	canvas	True	True	0.0	0.44075	722
+native	com.demizo.daily_you	3.11.1	observed	x86_64	False	True	1560	1560	True	Skip	True	True	0.0	0.4589	1325
+native	com.dn0ne.lotus	1.2.0	observed	x86_64	False	False	845	845	True	Get started	True	True	0.0	0.12094	678
+native	com.filestech.notes_tech	3.6.0	no-screenshot	x86_64	False	False	731	731	True	Notes Tech splash screen. Tap the screen to continue	True	True	-	-	-
+native	com.github.handewo.neon	0.5.1	observed	x86_64	False	False	1401	1401	True	canvas	True	True	0.0	0.24031	812
+native	com.jherkenhoff.qalculate	0.2.3	unchanged	x86_64	False	False	3467	3467	True	canvas	True	True	0.0	0.0	3092
+native	com.maelchiotti.localmaterialnotes	2.3.0	unchanged	x86_64	False	True	1699	1699	True	Dismiss	True	True	0.0	0.0	1740
+native	com.ragheb.neumorphic_calculator	1.0.3	observed	x86_64	False	True	2729	2729	True	canvas	True	True	0.00347	0.21133	2253
+native	com.resurrect.lrc_r	0.3.8	observed	x86_64	False	False	1072	1072	True	Get Started	True	True	0.0	0.06163	1209
+native	com.sidhant.arrowescape	1.0.15	observed	x86_64	False	False	2559	2559	True	Play (canvas)	True	True	1e-05	0.48139	1850
+native	com.sidhant.binarypuzzle	1.0.2	observed	x86_64	False	True	1592	1592	True	Play	True	True	0.0	0.499	1233
+native	com.sidhant.colorbook	1.0.0	observed	x86_64	False	True	1492	1492	True	canvas	True	True	0.0	0.22202	1548
+native	com.sidhant.echotiles	1.0.2	observed	x86_64	False	True	968	968	True	How to play	True	True	0.0	0.17656	836
+native	com.sidhant.puzzle	2.0.8	observed	x86_64	False	True	1291	1291	True	SETTINGS	True	True	0.0	0.1221	1205
+native	com.trebuchetdynamics.fractal.forge	1.1.135	observed	x86_64	False	True	527	527	True	Settings	True	True	0.1162	0.49362	536
+native	com.vicolo.chrono	0.6.0	unchanged	x86_64	False	True	2516	2516	True	canvas	True	True	0.0	0.0	1549
+native	futuristicgoo.emotic	0.1.11	unchanged	x86_64	False	True	633	633	True	canvas	True	True	0.0012	0.00092	802
+native	io.ahxxm.ic	9.0	unchanged	x86_64	False	False	556	556	True	canvas	True	True	0.0	0.0	563
+native	io.github.mgdx.rouelibre	1.6.1	observed	x86_64	False	False	341	341	True	Skip	True	True	0.0	0.22444	382
+native	io.github.micw.openphotoframe	1.12.1	observed	x86_64	False	False	775	775	True	canvas	True	True	0.0	0.07097	681
+native	net.drawpile	2.3.1	unchanged	x86_64	False	True	464	464	True	canvas	True	True	0.0	0.0	329
+native	pro.kwiatek.tune_tangler	1.7.5	unchanged	x86_64	False	False	2066	2066	True	canvas	True	True	0.0	0.0	2020
+native	universe.constellation.orion.viewer	0.97.8	observed	x86_64	False	False	1720	1720	True	NOT NOW	True	True	0.0	0.99999	1156
+ndk	alt.nainapps.sharepaste.fdroid	2024.12.20	observed	arm64-v8a	False	False	932	932	True	More options	True	True	0.0	0.17692	-
+ndk	app.fluffy	4.7.3	launch	arm64-v8a	False	-	1219	-	-		-	-	-	-	-
+ndk	app.soundcenter.player	1.3.0	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	bengtsson.net.svampkompass	1.0.2	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	ch.ulys.k19player	1.0.0	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	co.prestosole.clima	3.3.0	crash-log	arm64-v8a	False	-	1216	1216	-		-	-	-	-	-
+ndk	com.adilhanney.ricochlime	1.14.0	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.ammar.wallflow	2.5.0	observed	arm64-v8a	False	False	694	694	True	Search	True	True	0.0	0.68064	-
+ndk	com.amrdeveloper.turtle	2.0.14	crash-log	arm64-v8a	False	-	1151	1151	-		-	-	-	-	-
+ndk	com.andsi.airlyrics	1.2.11	observed	arm64-v8a	False	False	747	747	True	Settings	True	True	0.0	0.14778	-
+ndk	com.aradia.audiobook	4.0.0	observed	arm64-v8a	False	False	3238	3238	True	canvas	True	True	0.0	0.03092	-
+ndk	com.arcom.life_rpg	0.5.1	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.aryanyadav.mylexicon	1.4.0	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.avizitrx.sunrise.signal	3.0.1	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.brokenpip3.fatto	1.2.0	observed	arm64-v8a	False	False	1195	1195	True	Settings	True	True	0.0	0.10287	-
+ndk	com.brouken.player	0.217	observed	arm64-v8a	False	False	1013	1013	True	canvas	True	True	0.0	0.44075	868
+ndk	com.chrbayer.mathe_trainer	2.16.0	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.cloudbasepredictor	1.8.1	observed	arm64-v8a	False	False	1989	1989	True	Favorites	True	True	0.0	0.30184	-
+ndk	com.demizo.daily_you	3.11.1	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.dn0ne.lotus	1.2.0	observed	arm64-v8a	False	False	771	771	True	Get started	True	True	0.0	0.12094	742
+ndk	com.filestech.notes_tech	3.6.0	no-screenshot	arm64-v8a	False	False	691	691	True	Notes Tech splash screen. Tap the screen to continue	True	True	-	-	-
+ndk	com.fitforge.fitforge	2.1.0	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.fpuellen.simplyscored	0.1.11	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.gdf.hema_timer	1.1.23	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.github.handewo.neon	0.5.1	observed	arm64-v8a	False	False	860	860	True	canvas	True	True	0.0	0.24031	864
+ndk	com.github.stsaz.phiola	2.16	unchanged	arm64-v8a	False	False	1694	1694	True	Play	True	True	0.0	0.0	-
+ndk	com.gitlab.mudlej.MjPdfReader	3.2.2	observed	arm64-v8a	False	True	1524	1524	True	Next	True	True	0.0	0.2006	-
+ndk	com.gmail.blandilyte.silverdict	1.5.0	crash-log	arm64-v8a	False	-	490	490	-		-	-	-	-	-
+ndk	com.goltzkiste.guessaday	2.4.0	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.gpa.calculator.gpa_calculator	1.0.5	unchanged	arm64-v8a	False	False	2035	2035	True	canvas	True	True	0.0	0.0	-
+ndk	com.illusionman1212.lyricsgrabbr	1.1.1	unchanged	arm64-v8a	False	False	880	880	True	canvas	True	True	0.0	0.0	-
+ndk	com.jherkenhoff.qalculate	0.2.3	unchanged	arm64-v8a	False	False	2564	2564	True	canvas	True	True	0.00013	0.0	2490
+ndk	com.kaii.photos	v2.1.4	left-app	arm64-v8a	False	False	789	789	True	canvas	True	True	0.0	0.70958	-
+ndk	com.legbehindneck.wudict	3.7.12	unchanged	arm64-v8a	False	False	793	793	True	canvas	True	True	0.0	0.0	-
+ndk	com.likhithpraveenk.sudoku	1.2.0	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.maelchiotti.localmaterialnotes	2.3.0	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.mv.qtlab	1.0.3	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.nesbox.tic	1.01.00	unchanged	arm64-v8a	False	False	528	528	True	canvas	True	True	0.00048	0.00077	-
+ndk	com.nkls.nekovideo	1.13.0	observed	arm64-v8a	False	False	893	893	True	Options	True	True	0.0	0.75242	-
+ndk	com.nooto.app	0.3.0	unchanged	arm64-v8a	False	False	428	428	True	canvas	True	True	0.0	0.0	-
+ndk	com.nyxkn.meditation	1.5.0	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.polonio.duwave	2.1.1	crash-log	arm64-v8a	False	-	873	-	-		-	-	-	-	-
+ndk	com.ragheb.neumorphic_calculator	1.0.3	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.resurrect.flac_r	0.6.2	crash-log	arm64-v8a	False	-	2842	2842	-		-	-	-	-	-
+ndk	com.resurrect.lrc_r	0.3.8	crash-log	arm64-v8a	False	-	2781	2781	-		-	-	-	-	-
+ndk	com.safrone.trackexploder	1.1.15	unchanged	arm64-v8a	False	False	746	746	True	canvas	True	True	0.0	0.0	-
+ndk	com.sidhant.arrowescape	1.0.15	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.sidhant.binarypuzzle	1.0.2	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.sidhant.blockblast	1.0.7	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.sidhant.blocksort	1.0.1	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.sidhant.bubbleshooter	1.0.1	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.sidhant.colorbook	1.0.0	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.sidhant.colorgram	1.0.5	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.sidhant.colorstack	1.0.0	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.sidhant.dailycrossword	1.0.2	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.sidhant.echotiles	1.0.2	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.sidhant.einsteinriddle	1.0.4	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.sidhant.findwords	1.0.1	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.sidhant.flow	1.0.0	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.sidhant.goose	1.0.0	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.sidhant.huesort	1.0.4	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.sidhant.huespill	1.0.2	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.sidhant.jigsaw	1.0.2	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.sidhant.kakuro	1.0.0	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.sidhant.learnmath	1.0.5	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.sidhant.match3	1.0.18	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.sidhant.matrixpuzzle	1.0.4	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.sidhant.mistycube	1.0.0	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.sidhant.nonogram	1.0.10	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.sidhant.oneline	1.0.0	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.sidhant.periodictable	1.0.4	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.sidhant.pipes	1.0.1	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.sidhant.puzzle	2.0.8	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.sidhant.queens	1.0.12	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.sidhant.runny	1.0.0	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.sidhant.screwjam	1.0.9	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.sidhant.shikaku	1.0.3	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.sidhant.slitherlink	1.0.0	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.sidhant.tents	1.0.5	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.sidhant.triplematch	1.0.0	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.sidhant.watersort	1.0.26	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.takasu.motivational_app.direct	2.0.11	observed	arm64-v8a	False	False	2697	2697	True	More	True	True	0.0	0.0134	-
+ndk	com.thomas.pedot.gitlalchemy	1.10.1	unchanged	arm64-v8a	False	False	802	802	True	canvas	True	True	0.0	0.0	-
+ndk	com.tracker.momentum	1.0.1	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.trebuchetdynamics.fractal.forge	1.1.135	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.treig.peace_break	1.0.0	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.vagujhelyigergely.calculatorm3	1.8.2	observed	arm64-v8a	False	False	1136	1136	True	History	True	True	0.0	0.87216	-
+ndk	com.vicolo.chrono	0.6.0	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	com.wuxialearn.wuxialearn	1.4.7	observed	arm64-v8a	False	True	1851	1851	True	canvas	True	True	0.0	0.99712	-
+ndk	com.xs.fm	6.8.6.32	unchanged	arm64-v8a	False	True	1903	1903	True	canvas	True	True	0.0	0.0	-
+ndk	com.zaifears.locreminder	2.2.0	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	de.happybuers.rechenzettel	0.1.91	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	de.monocles.translator	1.5	unchanged	arm64-v8a	False	False	431	431	True	canvas	True	True	0.0	0.0	-
+ndk	de.nucleus.foss_warn	1.1.1	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	de.radiozeit.freiesradio.fdroid	1.0.4	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	de.tnmgl.ntodotxt	0.21.1	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	de.uwrplan.app	1.8.0	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	dev.encgallery	4.1	no-screenshot	arm64-v8a	False	False	933	933	True	Next	True	True	-	-	-
+ndk	dev.henriquecouto.calsync	1.11.1	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	dev.librenotes.app	1.7.5	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	dev.obfusk.sokobang	0.2.5	unchanged	arm64-v8a	False	True	907	907	True	canvas	True	True	0.00271	0.00127	-
+ndk	eu.artectrex.bunny	6.0	observed	arm64-v8a	False	False	776	776	True	More options	True	True	0.0	0.03967	-
+ndk	fr.rvier.planetxt	2.5.0	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	futuristicgoo.emotic	0.1.11	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	io.ahxxm.ic	9.0	unchanged	arm64-v8a	False	False	733	733	True	canvas	True	True	0.0	0.0	626
+ndk	io.github.Prestgg.oxu	1.1.1	observed	arm64-v8a	False	False	550	550	True	canvas	True	True	0.0	0.06589	-
+ndk	io.github.freewatermark.mobileapp	1.1.4	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	io.github.mgdx.rouelibre	1.6.1	observed	arm64-v8a	False	False	462	462	True	Skip	True	True	0.0	0.22444	370
+ndk	io.github.micw.openphotoframe	1.12.1	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	io.github.pastthepixels.freepaint	1.2.0	observed	arm64-v8a	False	False	748	748	True	More options	True	True	0.0	0.07565	-
+ndk	io.github.sak.read.it.later	0.1.104	unchanged	arm64-v8a	False	False	535	535	True	canvas	True	True	0.0	0.0	-
+ndk	io.github.vendelin8.elements	1.0.0	unchanged	arm64-v8a	False	True	4174	4174	True	canvas	True	True	0.0	0.0	-
+ndk	io.gitlab.carsten_scholtes.parti	1.0.0	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	io.gitlab.derjosef.jigsaw	1.3.0	launch	arm64-v8a	False	-	7940	7940	-		-	-	-	-	-
+ndk	io.gitlab.libre_librivox_listener	3.3.0	unchanged	arm64-v8a	False	False	2852	2852	True	canvas	True	True	0.0	0.0	-
+ndk	io.loopstring.readme	1.1.1	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	net.drawpile	2.3.1	crash-log	arm64-v8a	False	-	552	552	-		-	-	-	-	-
+ndk	net.retiolus.exhale	0.3.1	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	net.retiolus.ganxet	0.1.2	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	net.sourceforge.kid3	3.10.2	launch	arm64-v8a	False	-	744	744	-		-	-	-	-	-
+ndk	net.timelegend.chaka.viewer.app	1.27.1a.29	launch	arm64-v8a	False	-	1414	-	-		-	-	-	-	-
+ndk	org.c3lingo.audio	1.1.0	unchanged	arm64-v8a	False	False	861	861	True	canvas	True	True	0.0	0.0	-
+ndk	org.dianqk.ruslin	0.1.2-beta.3	observed	arm64-v8a	False	False	2824	2824	True	Menu	True	True	0.0	0.21859	-
+ndk	org.eu.mumulhl.ciyue	2.4.0	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	org.mlm.renamite	0.3.16	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	org.mlm.yadaw	0.11.6	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	org.moire.opensudoku	5.0.4	unchanged	arm64-v8a	False	False	714	714	True	canvas	True	True	0.0	0.0	-
+ndk	org.opensgolf.game	0.9.19	unchanged	arm64-v8a	False	True	1161	1161	True	canvas	True	True	0.0	0.0	-
+ndk	org.scrib.transcriber	0.38	observed	arm64-v8a	False	False	634	634	True	About	True	True	0.0	0.42455	-
+ndk	pro.kwiatek.tune_tangler	1.7.5	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	red.pictionary_generator	1.1.8	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	ru.lksh.beret	2.0.0	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	sh.fieldsmith.app	0.19.0	unchanged	arm64-v8a	False	True	832	832	True	canvas	True	True	0.0	0.0	-
+ndk	studio.coldstream.artificial_koi	1.2.0	crash-log	arm64-v8a	False	-	-	-	-		-	-	-	-	-
+ndk	studio.germaz.lorien	0.7.5	unchanged	arm64-v8a	False	True	8305	8305	True	canvas	True	True	0.0	0.0	-
+ndk	tech.brianrayburn.csv_editor	1.0.0	unchanged	arm64-v8a	False	False	2723	2723	True	canvas	True	True	0.0	0.0	-
+ndk	tv.danmaku.bili	9.24.0	observed	arm64-v8a	False	True	1938	1938	True	Guest Mode Privacy Policy	True	True	0.0	0.76559	-
+ndk	universe.constellation.orion.viewer	0.97.8	observed	arm64-v8a	False	False	1218	1218	True	NOT NOW	True	True	0.0	0.99999	1283

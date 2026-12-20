@@ -19,7 +19,7 @@ cd "$tmp"
     "$here/probe.c" -ldl -llog -o "$host/libprobe.so"
 cc=("$tc/aarch64-linux-android26-clang" -fPIC -shared -O2 "-Wl,-z,max-page-size=16384")
 "${cc[@]}" -fno-builtin "$here/activity.c" -landroid -o "$arm/libactivity.so"
-"${cc[@]}" -Wl,-soname,libsibling.so -x c - -o "$arm/libsibling.so" <<'C'
+"${cc[@]}" -Wl,--pack-dyn-relocs=relr,--use-android-relr-tags,-soname,libsibling.so -x c - -o "$arm/libsibling.so" <<'C'
 static int bias;
 __attribute__((constructor)) static void init(void) { bias = 6; }
 int twice(int n) { return 2 * n + bias; }

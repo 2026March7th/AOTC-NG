@@ -31,7 +31,17 @@ static int check_pipe(void) {
     return ok;
 }
 
+static long raw_syscall(long number) {
+    register long id __asm__("x8") = number;
+    register long result __asm__("x0");
+    __asm__ volatile("svc #0" : "=r"(result) : "r"(id) : "memory", "cc");
+    return result;
+}
+
 static int check_io(ANativeActivity* activity) {
+    errno = ERANGE;
+    if (raw_syscall(-1) != -ENOSYS || errno != ERANGE ||
+        raw_syscall(172) != getpid() || raw_syscall(178) != gettid()) return 0;
     if (!check_pipe()) return 0;
     char path[1024];
     int length = snprintf(path, sizeof path, "%s/io-XXXXXX", activity->internalDataPath);
