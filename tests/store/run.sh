@@ -62,6 +62,7 @@ benchmark() {
     adb logcat -t "$since" -v raw -s AotcTiming:I > "evidence/timing-$1.txt"
     if grep -q '^11 ' "evidence/timing-$1.txt"; then break; fi
   done
+  adb logcat -t "$since" -v raw -s AotcCpu:I > "evidence/cpu-$1.txt"
   adb logcat -t "$since" -b crash > "evidence/crash-$1.txt"
   adb logcat -t "$since" -s aotc-diag aotc-fatal AndroidRuntime > "evidence/bench-$1.log"
   timeout 20 adb uninstall org.aotc.timing

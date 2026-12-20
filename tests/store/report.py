@@ -45,6 +45,14 @@ def timings(shard):
             ns = median(r[2] for r in rows[2:])
             print(shard.name, mode, "elapsed median ms", round(ns / 1e6, 4),
                   "time/native", round(ns / median(r[2] for r in trials["native"][2:]), 3))
+            cpu = shard / f"cpu-{mode}.txt"
+            if cpu.exists():
+                samples = first_trial(cpu.read_text())
+                if [r[:2] for r in samples] != [r[:2] for r in rows]:
+                    print(cpu, "incomplete or inconsistent")
+                else:
+                    print(shard.name, mode, "thread CPU median ms",
+                          round(median(r[2] for r in samples[2:]) / 1e6, 4))
 
 
 def read_results(folder, restart=0):
