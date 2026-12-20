@@ -197,6 +197,29 @@ uint64_t linker_symbol(GuestLibrary* library, const char* name) {
     return a ? a : hle_symbol(name);
 }
 
+/* A LuaJIT guest cannot execute generated ARM64 traces in a static image.
+   After opening its libraries, select the VM's built-in interpreter via
+   luaJIT_setmode(L, 0, LUAJIT_MODE_ENGINE | LUAJIT_MODE_OFF). Both flags
+   are zero. Never mix a state from one Lua implementation with another. */
+static void open_lua_interpreted(CPU* cpu, void* data) {
+    uint64_t args[] = {cpu->x[0], 0, 0};
+    uint64_t open_libs = (uintptr_t)data;
+    GuestLibrary* vm = linker_owner(open_libs);
+    const Elf64_Sym* mode = vm ? defined(vm, "luaJIT_setmode") : NULL;
+    bridge_call(open_libs, args, 1);
+    if (mode) bridge_call(symbol_address(vm, mode), args, 3);
+}
+
+static uint64_t lua_open_import(uint64_t address) {
+    GuestLibrary* vm = linker_owner(address);
+    const Elf64_Sym* mode = vm ? defined(vm, "luaJIT_setmode") : NULL;
+    if (!mode || ELF64_ST_TYPE(mode->st_info) != STT_FUNC) return address;
+    char key[48];
+    snprintf(key, sizeof key, "<luaL_openlibs:%llx>", (unsigned long long)address);
+    uint64_t wrapper = bridge_export(key, open_lua_interpreted, (void*)(uintptr_t)address);
+    return wrapper ? wrapper : address;
+}
+
 /* an import of a library resolved: the library itself first when it is linked -Bsymbolic, the global group, then
    the HLE. A missing function becomes an export that reports it; a missing object, 0 */
 static uint64_t resolve(GuestLibrary* l, uint32_t index, bool function, char* error, size_t error_size) {
@@ -205,6 +228,8 @@ static uint64_t resolve(GuestLibrary* l, uint32_t index, bool function, char* er
     if (s->st_shndx != SHN_UNDEF && (l->symbolic || ELF64_ST_BIND(s->st_info) == STB_LOCAL))
         return symbol_address(l, s);
     uint64_t a = linker_symbol(NULL, name);
+    if (a && function && s->st_shndx == SHN_UNDEF && !strcmp(name, "luaL_openlibs"))
+        return lua_open_import(a);
     if (!a && s->st_shndx != SHN_UNDEF) a = symbol_address(l, s);
     if (!a && ELF64_ST_BIND(s->st_info) != STB_WEAK) {
         if (function || ELF64_ST_TYPE(s->st_info) == STT_FUNC || ELF64_ST_TYPE(s->st_info) == STT_NOTYPE)
@@ -300,6 +325,10 @@ typedef struct {
     char* error;
     size_t error_size;
     bool failed;
+    uint64_t* targets;
+    size_t count, capacity;
+    struct Resolver { uint64_t slot, fn; } *resolvers;
+    size_t resolver_count;
 } Relocating;
 
 static void store64(uint64_t at, uint64_t value) {
@@ -314,7 +343,11 @@ static bool contains(const GuestLibrary* l, uint64_t at, size_t size) {
    final nonempty GNU bucket ends at a chain word with its low bit set. */
 static bool symbol_tables(GuestLibrary* l) {
     if (!l->strings_size || !contains(l, (uintptr_t)l->strings, l->strings_size) ||
-        l->strings[l->strings_size - 1] || !l->symbols || ((uintptr_t)l->symbols & 7)) return false;
+        !l->symbols || ((uintptr_t)l->symbols & 7)) return false;
+    /* Some producers include non-string padding in DT_STRSZ. Retain only
+       the terminated prefix, so every accepted offset has a bounded NUL. */
+    while (l->strings_size && l->strings[l->strings_size - 1]) --l->strings_size;
+    if (!l->strings_size) return false;
     size_t count = 0;
     if (l->hash) {
         const uint32_t* h = l->hash;
@@ -347,35 +380,89 @@ static bool symbol_tables(GuestLibrary* l) {
     return true;
 }
 
-/* Only statically identifiable roots are eligible. Keep a bounded startup
-   cost even when a library exports thousands of JNI methods. */
-static void prepare_entries(GuestLibrary* l, const Elf64_Phdr* ph, uint64_t init,
-                            uint64_t pre, size_t pre_size, uint64_t array, size_t size) {
-    uint64_t roots[BRIDGE_ENTRY_LIMIT];
-    size_t count = 0;
-    if (init) roots[count++] = init;
-    const Elf64_Sym* onload = defined(l, "JNI_OnLoad");
-    if (onload) roots[count++] = symbol_address(l, onload);
-    for (unsigned pass = 0; pass < 2; ++pass) {
-        uint64_t start = pass ? array : pre;
-        size_t bytes = pass ? size : pre_size;
-        for (size_t off = 0; off < bytes && count < BRIDGE_ENTRY_LIMIT; off += 8) {
-            uint64_t f;
-            memcpy(&f, (const void*)(uintptr_t)(start + off), 8);
-            if (f && f != UINT64_MAX) roots[count++] = f;
-        }
+/* A relocated pointer can be the sole reference to a stripped callback,
+   such as a RegisterNatives entry, a vtable member or an init array. */
+static void add_target(Relocating* r, uint64_t fn) {
+    if ((fn & 3) || !contains(r->l, fn, 4)) return;
+    if (r->count == r->capacity) {
+        r->capacity = r->capacity ? r->capacity * 2 : 128;
+        r->targets = snx_realloc(r->targets, r->capacity * sizeof *r->targets);
     }
-    for (size_t i = 1; i < l->symbol_count && count < BRIDGE_ENTRY_LIMIT; ++i) {
+    r->targets[r->count++] = fn;
+}
+
+static void array_targets(Relocating* r, uint64_t at, size_t bytes) {
+    for (size_t off = 0; off < bytes; off += 8) {
+        uint64_t fn;
+        memcpy(&fn, (const void*)(uintptr_t)(at + off), sizeof fn);
+        add_target(r, fn);
+    }
+}
+
+/* Android lld's .eh_frame_hdr v1: pcrel sdata4, udata4 count and
+   datarel sdata4 table. Other encodings do not supply hints. */
+static void unwind_targets(Relocating* r, const Elf64_Phdr* hdr) {
+    uint64_t base = r->l->base + hdr->p_vaddr;
+    const unsigned char* p = (const unsigned char*)(uintptr_t)base;
+    if (hdr->p_filesz < 12 || !contains(r->l, base, hdr->p_filesz) ||
+        memcmp(p, "\x01\x1b\x03\x3b", 4)) return;
+    uint32_t count;
+    memcpy(&count, p + 8, 4);
+    if (count > (hdr->p_filesz - 12) / 8) return;
+    for (size_t i = 0; i < count; ++i) {
+        int32_t delta;
+        memcpy(&delta, p + 12 + 8 * i, 4);
+        add_target(r, base + (int64_t)delta);
+    }
+}
+
+static bool prepare_entries(Relocating* r, const Elf64_Phdr* ph, uint64_t init,
+                            uint64_t pre, size_t pre_size, uint64_t array, size_t size) {
+    GuestLibrary* l = r->l;
+    add_target(r, init);
+    array_targets(r, pre, pre_size);
+    array_targets(r, array, size);
+    for (size_t i = 1; i < l->symbol_count; ++i) {
         const Elf64_Sym* s = &l->symbols[i];
-        if (s->st_shndx == SHN_UNDEF || ELF64_ST_TYPE(s->st_info) != STT_FUNC ||
-            s->st_name >= l->strings_size) continue;
-        const char* name = l->strings + s->st_name;
-        if (!strncmp(name, "Java_", 5) || !strcmp(name, "ANativeActivity_onCreate"))
-            roots[count++] = symbol_address(l, s);
+        unsigned type = ELF64_ST_TYPE(s->st_info);
+        if (s->st_shndx != SHN_UNDEF && (type == STT_FUNC || type == STT_GNU_IFUNC))
+            add_target(r, symbol_address(l, s));
     }
     for (size_t i = 0; i < l->phnum; ++i)
-        if (ph[i].p_type == PT_LOAD && (ph[i].p_flags & (PF_X | PF_R | PF_W)) == (PF_X | PF_R))
-            bridge_precompile(l->base + ph[i].p_vaddr, roots, count);
+        if (ph[i].p_type == 0x6474e550 /* PT_GNU_EH_FRAME */) unwind_targets(r, &ph[i]);
+
+    uint64_t* roots = r->count ? snx_alloc(r->count * sizeof *roots) : NULL;
+    bool ok = true;
+    for (size_t i = 0; i < l->phnum && ok; ++i) {
+        if (ph[i].p_type != PT_LOAD || !(ph[i].p_flags & PF_X) || !ph[i].p_memsz) continue;
+        uint64_t at = l->base + ph[i].p_vaddr;
+        size_t length = (ph[i].p_memsz + 3) & ~(size_t)3;
+        if ((at & 3) || !contains(l, at, length)) {
+            snprintf(r->error, r->error_size, "%s: invalid code range", l->name);
+            ok = false;
+            break;
+        }
+        size_t n = 0;
+        for (size_t j = 0; j < r->count; ++j)
+            if (r->targets[j] - at < length) roots[n++] = r->targets[j];
+        bridge_add_code(at, length);
+        /* lld commonly puts switch tables in an earlier read-only LOAD.
+           Include that prefix as data, never as executable text. Exclude
+           writable segments and any preceding executable mapping. */
+        uint64_t begin = at;
+        for (size_t j = 0; j < l->phnum; ++j) {
+            if (ph[j].p_type != PT_LOAD || ph[j].p_vaddr >= ph[i].p_vaddr) continue;
+            if ((ph[j].p_flags & (PF_X | PF_W)) || ph[j].p_memsz > ph[i].p_vaddr - ph[j].p_vaddr) {
+                begin = at;
+                break;
+            }
+            uint64_t start = l->base + ph[j].p_vaddr;
+            if (start < begin) begin = start;
+        }
+        ok = bridge_precompile(at, at - begin, roots, n, r->error, r->error_size);
+    }
+    free(roots);
+    return ok;
 }
 
 static void apply(Relocating* r, uint64_t offset, uint64_t info, int64_t addend) {
@@ -391,19 +478,26 @@ static void apply(Relocating* r, uint64_t offset, uint64_t info, int64_t addend)
         return;
     }
     switch (type) {
-    case R_AARCH64_RELATIVE: store64(at, l->base + (uint64_t)addend); break;
+    case R_AARCH64_RELATIVE:
+        store64(at, l->base + (uint64_t)addend);
+        add_target(r, l->base + (uint64_t)addend);
+        break;
     case R_AARCH64_GLOB_DAT:
     case R_AARCH64_JUMP_SLOT:
     case R_AARCH64_ABS64: {
         uint64_t s = resolve(l, sym, type == R_AARCH64_JUMP_SLOT, r->error, r->error_size);
         if (!s && r->error[0]) r->failed = true;
         store64(at, s ? s + (uint64_t)addend : 0);
+        if (s) add_target(r, s + (uint64_t)addend);
         break;
     }
     case R_AARCH64_IRELATIVE: {
-        /* the resolver, a guest function, picks the implementation (by the CPU's features, which it reads itself) */
-        uint64_t args[1] = {0};
-        store64(at, bridge_call(l->base + (uint64_t)addend, args, 1));
+        /* Calling a resolver before the static module is ready would enter
+           untranslated code. Preparation must not run guest code at all. */
+        uint64_t fn = l->base + (uint64_t)addend;
+        add_target(r, fn);
+        r->resolvers = snx_realloc(r->resolvers, (r->resolver_count + 1) * sizeof *r->resolvers);
+        r->resolvers[r->resolver_count++] = (struct Resolver){at, fn};
         break;
     }
     case R_AARCH64_TLSDESC:
@@ -490,7 +584,8 @@ invalid:
 }
 
 /* A direct entry sets the cursor. Each following bitmap describes 63 words. */
-static bool apply_relr(GuestLibrary* l, const uint64_t* relr, size_t count) {
+static bool apply_relr(Relocating* r, const uint64_t* relr, size_t count) {
+    GuestLibrary* l = r->l;
     uint64_t where = 0;
     for (size_t i = 0; i < count; ++i) {
         uint64_t e = relr[i];
@@ -504,6 +599,7 @@ static bool apply_relr(GuestLibrary* l, const uint64_t* relr, size_t count) {
             uint64_t v;
             memcpy(&v, (const void*)(uintptr_t)at, 8);
             store64(at, v + l->base);
+            add_target(r, v + l->base);
             bits &= bits - 1;
         }
         where += bitmap ? 63 * 8 : 8;
@@ -791,7 +887,9 @@ static GuestLibrary* load_file(const char* path, const LibraryFile* file, char* 
         return NULL;
     }
     if (!symbol_tables(l) || soname >= l->strings_size) {
-        snprintf(error, error_size, "\"%s\": no symbol table", path);
+        snprintf(error, error_size, "\"%s\": invalid dynamic symbol or string table", path);
+        free(l->path);
+        free(l);
         return NULL;
     }
 
@@ -816,32 +914,35 @@ static GuestLibrary* load_file(const char* path, const LibraryFile* file, char* 
     *tail = l;
 
     error[0] = 0;
-    Relocating r = {l, error, error_size, false};
+    Relocating r = {.l = l, .error = error, .error_size = error_size};
     if (packed) apply_packed(&r, packed, packed_size);
-    if (!r.failed && relr && !apply_relr(l, relr, relr_size / 8)) {
+    if (!r.failed && relr && !apply_relr(&r, relr, relr_size / 8)) {
         snprintf(error, error_size, "%s: invalid RELR entry", l->name);
         r.failed = true;
     }
     if (rela) apply_rela(&r, rela, rela_size / sizeof *rela);
     if (jmprel) apply_rela(&r, jmprel, jmprel_size / sizeof *jmprel);
+    if (!r.failed)
+        r.failed = !prepare_entries(&r, ph, init, preinit_array, preinit_size, init_array, init_size);
+    free(r.targets);
+    if (!r.failed && !bridge_preparing()) {
+        const uint64_t args[] = {0};
+        for (size_t i = 0; i < r.resolver_count; ++i)
+            store64(r.resolvers[i].slot, bridge_call(r.resolvers[i].fn, args, 1));
+    }
+    free(r.resolvers);
     if (r.failed) {
-        /* out of the global group again: a library that did not load has no symbols to give (its code is not
-           the JIT's, and its constructors did not run) */
-        for (GuestLibrary** at = &g.first; *at; at = &(*at)->next)
-            if (*at == l) {
-                *at = l->next;
-                break;
-            }
+        *tail = NULL;
+        bridge_invalidate(l->start, l->size);
         return NULL;
     }
 
-    /* the segments' protections, and their code for the JIT */
+    /* Final permissions follow relocation, including any IRELATIVE stores. */
     for (unsigned i = 0; i < eh.e_phnum; ++i) {
         if (ph[i].p_type != PT_LOAD) continue;
         uint64_t s = (l->base + ph[i].p_vaddr) & ~(uint64_t)0xfff;
         uint64_t e = (l->base + ph[i].p_vaddr + ph[i].p_memsz + 0xfff) & ~(uint64_t)0xfff;
         plat_mem_protect((void*)(uintptr_t)s, e - s, access_of(ph[i].p_flags));
-        if (ph[i].p_flags & PF_X) bridge_add_code(l->base + ph[i].p_vaddr, (ph[i].p_memsz + 3) & ~(uint64_t)3);
     }
     for (unsigned i = 0; i < eh.e_phnum; ++i)
         if (ph[i].p_type == PT_GNU_RELRO) {
@@ -850,7 +951,7 @@ static GuestLibrary* load_file(const char* path, const LibraryFile* file, char* 
             if (e > s) plat_mem_protect((void*)(uintptr_t)s, e - s, HOST_READ);
         }
 
-    prepare_entries(l, ph, init, preinit_array, preinit_size, init_array, init_size);
+    if (bridge_preparing()) return l;
 
     /* its constructors, as bionic runs them: DT_PREINIT_ARRAY (an executable's), DT_INIT, then DT_INIT_ARRAY. Each
        gets argc, argv and envp, which a library's seldom reads */

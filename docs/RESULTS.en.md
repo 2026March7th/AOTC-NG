@@ -1,6 +1,6 @@
 # Android 11 results for the previous bridge
 
-See [Android 16 QPR2 and 17](ANDROID16-17.en.md) for the current build.
+See [static translation results](STATIC-AOT.en.md) for this version.
 
 [中文](RESULTS.md) · English · [Per-package records](measurements/arena.tsv) · [Reproduction](../tests/store/README.md)
 

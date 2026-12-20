@@ -7,13 +7,15 @@
 #include <jni.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <inttypes.h>
 
 #define CHECK(test) do { if (!(test)) { \
     __android_log_print(ANDROID_LOG_ERROR, "AotcProbe", "FAIL %s (%s)", #test, entry); \
     goto done; \
 } } while (0)
 
-JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, jstring apk, jstring cache) {
+JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, jstring apk, jstring cache, jint phase) {
     const char* path = (*env)->GetStringUTFChars(env, apk, NULL);
     const char* dir = (*env)->GetStringUTFChars(env, cache, NULL);
     int result = -1;
@@ -24,7 +26,21 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     CHECK(nb && nb->version == 8 && nb->isCompatibleWith(3) && nb->isCompatibleWith(8));
     CHECK(!nb->isCompatibleWith(9) && !nb->isCompatibleWith(0));
     setenv("AOTC_CACHE", dir, 1);
-    CHECK(nb->initialize(NULL, dir, "x86_64"));
+    void (*stats)(uint64_t*, uint64_t*, uint64_t*, uint64_t*) = dlsym(bridge, "aotc_translation_stats");
+    CHECK(stats);
+    uint64_t builds, hits, misses, runs;
+    if (phase == 3) unsetenv("AOTC_MODE");
+    else setenv("AOTC_MODE", phase == 1 ? "prepare" : "load-only", 1);
+    bool started = nb->initialize(NULL, dir, "x86_64");
+    if (phase == 0) {
+        CHECK(!started && strstr(nb->getError(), "static object missing"));
+        stats(&builds, &hits, &misses, &runs);
+        CHECK(!builds && !hits && !misses && !runs);
+        result = 0;
+        goto done;
+    }
+    if (!started) __android_log_print(ANDROID_LOG_ERROR, "AotcProbe", "%s", nb->getError());
+    CHECK(started);
     CHECK(!nb->isPathSupported("/product/app/WebView.apk!/lib/x86_64"));
     CHECK(nb->isPathSupported("/data/app/a/base.apk!/lib/arm64-v8a:/system/lib64"));
     CHECK(nb->isPathSupported("/data/app/a/lib/arm64"));
@@ -44,6 +60,16 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     if (!lib) __android_log_print(ANDROID_LOG_ERROR, "AotcProbe", "%s", nb->getError());
     CHECK(lib);
     CHECK(nb->loadLibrary(entry, RTLD_NOW) == lib);
+    if (phase == 1) {
+        CHECK(!nb->getTrampoline(lib, "JNI_OnLoad", NULL, 0));
+        snprintf(entry, sizeof entry, "%s!/lib/arm64-v8a/libactivity.so", path);
+        CHECK(nb->loadLibrary(entry, RTLD_NOW));
+        stats(&builds, &hits, &misses, &runs);
+        __android_log_print(ANDROID_LOG_INFO, "AotcProbe", "prepare builds=%" PRIu64 " guest=%" PRIu64, builds, runs);
+        CHECK(builds >= 4 && !hits && !misses && !runs);
+        result = 1;
+        goto done;
+    }
     JavaVM* vm = NULL;
     CHECK((*env)->GetJavaVM(env, &vm) == JNI_OK);
     typedef jint (*OnLoad)(JavaVM*, void*);
@@ -80,6 +106,10 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     CHECK(state == 2);
     callbacks.onDestroy(&activity);
     CHECK(state == 3 && !activity.instance);
+    stats(&builds, &hits, &misses, &runs);
+    __android_log_print(ANDROID_LOG_INFO, "AotcProbe", "phase=%d builds=%" PRIu64 " hits=%" PRIu64
+                        " misses=%" PRIu64 " guest=%" PRIu64, phase, builds, hits, misses, runs);
+    CHECK(!builds && hits >= 4 && !misses && runs);
     result = answer(env, cls, 18);
 done:
     (*env)->ReleaseStringUTFChars(env, apk, path);

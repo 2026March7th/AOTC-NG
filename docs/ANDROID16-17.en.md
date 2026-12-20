@@ -1,5 +1,7 @@
 # ARM64 results on Android 16 QPR2 and 17
 
+> Archived measurements of the earlier on-demand bridge. See [static translation results](STATIC-AOT.en.md) for this version.
+
 [中文](ANDROID16-17.md) · English · [Packages](measurements/yingyongbao.tsv) · [Media and JNI](measurements/media-jni.tsv) · [Timings](measurements/timings-16-17.tsv)
 
 **Summary**　Among 136 matched installations, 39 AOTC apps and 74 NDK Translation apps resumed in the same process after Home with no observed crash or ANR. The bridge remains experimental.

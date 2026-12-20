@@ -1,0 +1,9 @@
+mode	package	version	status	abi	loaded	mapped	cold_ms	display_ms	opened	target	tapped	same_process	idle_delta	tap_delta	restart_ms	action	new_labels	removed_labels	back_sent	back_delta	restored	assertion	move	api	shard	aot_ready	privacy	guest	feature	feature_changed	background	resumed	playback	controls	crash	anr	backend_calls	object_hits	dispatch_entries	translation_ms	missing_imports	bridge_errors
+aotc	com.xs.fm	6.8.6.32	crash-log	arm64-v8a	True	False	7705	7705	True	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-0	18262	-	-	-	-	-	-	-	-	True	False	15	0	656731	10703.7		NO_CODE
+aotc	com.xs.fm	6.8.6.32	crash-log	arm64-v8a	True	-	10672	10672	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-1	50521	-	-	-	-	-	-	-	-	True	False	18	0	1503109	9344.8		NO_CODE
+aotc	tv.danmaku.bili	9.24.0	anr	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-0	37261	-	-	-	-	-	-	-	-	False	True	10	0	1078094	5978.2		-
+aotc	tv.danmaku.bili	9.24.0	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-1	51440	-	-	-	-	-	-	-	-	True	False	12	0	1435931	13176.1		NO_CODE libijkffmpeg.so+0x5c38f0
+ndk	com.xs.fm	6.8.6.32	resume-failed	arm64-v8a	False	True	6385	6385	True	同意	True	True	-	-	-	click	-	-	-	-	-	-	-	36	store-0	0	True	-	-	-	True	False	-	同意	False	False	-	-	-	-		-
+ndk	com.xs.fm	6.8.6.32	lost-focus	arm64-v8a	False	True	6345	6345	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-1	0	True	-	-	-	-	-	-	同意	False	False	-	-	-	-		-
+ndk	tv.danmaku.bili	9.24.0	tap-only	arm64-v8a	False	True	5882	5882	True	Accept	True	True	-	-	-	click	-	-	-	-	-	-	-	36	store-0	0	True	-	-	-	True	True	-	Accept	False	False	-	-	-	-		-
+ndk	tv.danmaku.bili	9.24.0	anr	arm64-v8a	False	True	3343	3343	True	Accept	True	False	-	-	-	click	-	-	-	-	-	-	-	37	store-1	0	True	-	-	-	False	False	-	Accept	False	True	-	-	-	-		-

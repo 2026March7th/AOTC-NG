@@ -20,6 +20,17 @@ sha256sum out/libaotc.so out/prebuilt.zip
 
 The manual [prebuilt workflow](../.github/workflows/prebuilt.yml) runs the build, emulator probe and static checks. Its `full-prebuilt` artifact contains `prebuilt.zip`. The archive includes the new bridge, the checked-in guest files, device scripts and a fresh manifest. Guest binaries are copied, not rebuilt. Local packaging leaves the checkout untouched. Verify the unpacked directory with `sha256sum -c SHA256SUMS`.
 
+## Preparing objects before launch
+
+Use `out/aotc-prepare` (packaged as `bin/aotc-prepare`) on Android x86-64, under the same non-root UID as the consumer. Use an existing private directory with mode 0700 and absolute paths.
+
+```sh
+"$TOOLS/aotc-prepare" "$TOOLS/libaotc.so" "$CACHE" \
+  "$APK!/lib/arm64-v8a/libexample.so"
+```
+
+The helper also accepts extracted files. Supply top-level libraries in runtime load order. Dependencies are resolved automatically. Expect `guest=0` on preparation and cache hits on the second run. Set `AOTC_MODE=load-only` and the same `AOTC_CACHE` before initializing NativeBridge in another process. Third-party APKs require integration with their host for this step. The system bridge defaults to static compilation at library load.
+
 ## Verification
 
 The first two commands check library routing and exercise install and rollback in a temporary directory. The APK probe requires JDK 17, Android SDK platform 34, Build Tools 34.0.0, `zip` and one running x86-64 test emulator. Set `ANDROID_HOME` and put `adb` on PATH. Use `prebuilt/libaotc.so` in the last command to test the bundled binary.
@@ -30,10 +41,11 @@ bash tests/device-fixture.sh
 bash engine/src/android/tests/apk/run.sh out/libaotc.so
 ```
 
-The script installs `org.aotc.probe`, calls NativeBridge directly, then uninstalls the APK. Expect `PASS arm64 result=42` on both cold and warm cache runs.
+The probe starts four processes. An empty cache must fail in `load-only` mode. `prepare` must save objects with zero guest executions. The next `load-only` and default runs must each produce `PASS arm64 result=42` with zero backend calls and zero dispatch misses. The APK is uninstalled afterward.
 
 - Loading and calls cover APK validation, sibling constructors, Android RELR relocations, overloaded JNI methods, v8 trampoline reuse, nine CriticalNative integer arguments, 25 mixed arguments, bitmap pixel access and NativeActivity callbacks.
 - Runtime checks exercise property callbacks, the device API level, raw ARM64 system calls, thread cleanup, wide strings, formatting, file errors, timerfd, eventfd, ppoll and the looper.
-- The dynamic code test alternates write and execute permissions, appends functions, and changes the first function's result from 42 to 43. The adjacent function must still return 42.
+- The static test calls 256 hidden functions through relocated pointers without unwind table hints. The dynamic test checks that an anonymous executable mapping is rejected with `EACCES`.
+- The timerfd tests verify creation, setting, reading and errors through `syscall`. Raw `svc` must return negative error numbers and preserve libc `errno`.
 
 Run the [store application tests](../tests/store/README.md) to exercise the system bridge. See the [README](../README.en.md) for device scripts and ROM properties.

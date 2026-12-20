@@ -1,4 +1,4 @@
-"""Fetch only the verified, original Tencent URLs for one offline test shard."""
+"""Fetch only the verified, original Tencent URLs for one test shard."""
 from concurrent.futures import ThreadPoolExecutor
 import csv
 import hashlib

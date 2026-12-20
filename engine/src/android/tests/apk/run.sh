@@ -14,16 +14,73 @@ host=lib/x86_64
 arm=lib/arm64-v8a
 mkdir -p "$tmp/$arm" "$tmp/$host" "$tmp/assets"
 cp "${1:?path to libaotc.so}" "$tmp/$host/libaotc.so"
+if [[ -f "$(dirname "$1")/aotc-prepare" ]]; then cp "$(dirname "$1")/aotc-prepare" "$tmp/"; fi
 cd "$tmp"
 "$tc/x86_64-linux-android26-clang" -shared -fPIC -I"$here/../../nativebridge" \
     "$here/probe.c" -ldl -llog -o "$host/libprobe.so"
 cc=("$tc/aarch64-linux-android26-clang" -fPIC -shared -O2 "-Wl,-z,max-page-size=16384")
 "${cc[@]}" -fno-builtin "$here/activity.c" -landroid -o "$arm/libactivity.so"
-"${cc[@]}" -Wl,--pack-dyn-relocs=relr,--use-android-relr-tags,-soname,libsibling.so -x c - -o "$arm/libsibling.so" <<'C'
+# Hidden function pointers in RELR data must work without export names,
+# unwind tables, or a first-call compiler. Exceed the old 128-root limit.
+{
+    for i in {0..255}; do printf 'static int f%d(void) { return %d; }\n' "$i" "$i"; done
+    printf 'static int (*volatile functions[])(void) = {'
+    printf 'f%d,' {0..255}
+    printf '};\n'
+} > callbacks.inc
+"${cc[@]}" -fno-unwind-tables -fno-asynchronous-unwind-tables -Wl,--no-eh-frame-hdr \
+    -Wl,--pack-dyn-relocs=relr,--use-android-relr-tags,-soname,libsibling.so -x c - -o "$arm/libsibling.so" <<'C'
+#include "callbacks.inc"
+#include <ctype.h>
+#include <ifaddrs.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <time.h>
+#include <regex.h>
+#include <string.h>
+#include <sys/uio.h>
+#include <unistd.h>
+#include <wchar.h>
+#include <wctype.h>
 static int bias;
-__attribute__((constructor)) static void init(void) { bias = 6; }
+__attribute__((constructor)) static void init(void) {
+    for (int i = 0; i < 256; ++i)
+        if (functions[i]() != i) return;
+    regex_t pattern;
+    regmatch_t match[2];
+    if (regcomp(&pattern, "^arm([0-9]+)$", REG_EXTENDED)) return;
+    int ok = !regexec(&pattern, "arm64", 2, match, 0) && match[1].rm_so == 3 && match[1].rm_eo == 5 &&
+             regexec(&pattern, "x86", 2, match, 0) == REG_NOMATCH;
+    regfree(&pattern);
+    if (!ok || getgroups(0, NULL) < 0 || !iswspace(btowc(' ')) || wctob(L'Z') != 'Z' ||
+        !iswctype(L'A', wctype("alpha"))) return;
+    struct tm epoch = {.tm_year = 70, .tm_mday = 1};
+    if (timegm(&epoch) || epoch.tm_wday != 4) return;
+    if (!IN6_IS_ADDR_UNSPECIFIED(&in6addr_any) || !IN6_IS_ADDR_LOOPBACK(&in6addr_loopback)) return;
+    struct addrinfo hint = {.ai_flags = AI_NUMERICHOST}, *out = NULL;
+    if (getaddrinfo("192.0.2.1", NULL, &hint, &out) || !out) return;
+    freeaddrinfo(out);
+    int fd[2];
+    char buf[4] = {0};
+    struct iovec v[] = {{"a", 1}, {"ot", 2}};
+    if (pipe(fd)) return;
+    ok = writev(fd[1], v, 2) == 3 && read(fd[0], buf, 3) == 3 && !strcmp(buf, "aot");
+    close(fd[0]);
+    close(fd[1]);
+    if (ok) bias = 6;
+}
 int twice(int n) { return 2 * n + bias; }
+/* Stand-in for the two exported C functions of an embedded LuaJIT VM. */
+void luaL_openlibs(int* state) { *state = 1; }
+int luaJIT_setmode(int* state, int index, int mode) {
+    if (*state != 1 || index || mode) return 0;
+    *state = 2;
+    return 1;
+}
 C
+# Exercise an ELF whose DT_STRSZ includes a non-string trailer. Keep all
+# symbol, dependency and SONAME bytes (including their terminators) intact.
+python3 "$here/pad_dynstr.py" "$arm/libsibling.so"
 "${cc[@]}" -Wl,-soname,libanswer.so -x c - -L"$arm" -lsibling -ljnigraphics -o "$arm/libanswer.so" <<'C'
 #include <jni.h>
 #include <stdint.h>
@@ -37,6 +94,7 @@ static jint inspect(JNIEnv* env, jclass cls, jobject image) {
     return AndroidBitmap_unlockPixels(env, image) ? -1 : (jint)(info.width * info.height);
 }
 extern int twice(int);
+extern void luaL_openlibs(int*);
 static jint plus_one(JNIEnv* env, jclass cls, jint n) { return n + 1; }
 static jlong plus_two(JNIEnv* env, jclass cls, jlong n) { return n + 2; }
 static jdouble mixed(JNIEnv* env, jclass cls, double a, double b, double c, double d, double e,
@@ -48,6 +106,9 @@ static jdouble mixed(JNIEnv* env, jclass cls, double a, double b, double c, doub
     return sum;
 }
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
+    int state = 0;
+    luaL_openlibs(&state);
+    if (state != 2) return JNI_ERR;
     JNIEnv* env = NULL;
     if ((*vm)->GetEnv(vm, (void**)&env, JNI_VERSION_1_6) != JNI_OK || !env) return JNI_ERR;
     JNINativeMethod methods[] = {
@@ -92,10 +153,23 @@ if [[ $(adb shell getprop ro.build.version.sdk) -ge 36 ]]; then
         sleep 2
     done
 fi
+# The CLI uses its own shell-owned cache, separate from the app probe.
+if [[ -f aotc-prepare ]]; then
+    remote="/data/local/tmp/aotc-probe-$$-$RANDOM"
+    adb shell "mkdir -m 700 $remote && mkdir -m 700 $remote/cache"
+    adb push aotc-prepare "$host/libaotc.so" probe.apk "$remote/"
+    adb shell "chmod 700 $remote/aotc-prepare"
+    for expected in "builds=4 hits=0" "builds=0 hits=4"; do
+        adb shell "$remote/aotc-prepare $remote/libaotc.so $remote/cache $remote/probe.apk!/lib/arm64-v8a/libanswer.so $remote/probe.apk!/lib/arm64-v8a/libactivity.so" | tee cli.log
+        grep -F "$expected misses=0 guest=0" cli.log
+    done
+    adb shell "rm -rf $remote"
+fi
 timeout 60 adb install --no-incremental probe.apk
 timeout 10 adb shell pm path org.aotc.probe | grep -F base.apk
 trap 'timeout 15 adb uninstall org.aotc.probe >/dev/null || true; rm -rf "$tmp"' EXIT
-for pass in cold warm; do
+phase=0
+for pass in missing prepare load-only default; do
     echo "Testing $pass code cache"
     adb shell am force-stop org.aotc.probe
     # Android 8 toybox prints a literal N for fractional seconds. Identify
@@ -103,13 +177,16 @@ for pass in cold warm; do
     marker="$$-$RANDOM-$pass"
     since="$(adb shell "date '+%m-%d %H:%M:%S.000'" | tr -d '\r')"
     # The probe finishes in onCreate, before there is a first frame for am -W to observe.
-    timeout 15 adb shell am start --user 0 -n org.aotc.probe/.Probe --es probe_run "$marker"
+    timeout 15 adb shell am start --user 0 -n org.aotc.probe/.Probe --es probe_run "$marker" --ei phase "$phase"
     for _ in {1..30}; do
         timeout 8 adb logcat -t "$since" -s AotcProbe:I aotc-diag:I aotc-fatal:I aotc-guest:I > run.log
         if grep -Eq "AotcProbe.*(PASS|FAIL).*run=$marker" run.log; then break; fi
         sleep 1
     done
     cat run.log
-    grep -q "AotcProbe.*PASS arm64 result=42 run=$marker" run.log
+    expected="arm64 result=42"
+    if ((phase < 2)); then expected="phase=$phase"; fi
+    grep -q "AotcProbe.*PASS $expected run=$marker" run.log
+    phase=$((phase + 1))
     if grep -Fq '[missing]' run.log; then exit 1; fi
 done

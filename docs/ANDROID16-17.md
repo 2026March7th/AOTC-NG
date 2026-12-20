@@ -1,5 +1,7 @@
 # Android 16 QPR2 和 17 的 ARM64 实测
 
+> 历史记录，使用仍有按需编译的旧桥。当前版本见[静态翻译实测](STATIC-AOT.md)。
+
 中文 · [English](ANDROID16-17.en.md) · [逐包记录](measurements/yingyongbao.tsv) · [补充测试](measurements/media-jni.tsv) · [原始计时](measurements/timings-16-17.tsv)
 
 **结论**　136 个同包、同系统、同版本对照中，按 Home 后回到同一进程且没有检测到崩溃或 ANR 的，AOTC 有 39 个，NDK Translation 有 74 个。当前版本仍适合开发测试，尚未达到日常使用目标。

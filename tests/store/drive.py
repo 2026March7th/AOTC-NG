@@ -1,4 +1,4 @@
-"""Drive original APKs inside a clean, offline test AVD. Report failures as data."""
+"""Drive original APKs inside a clean test AVD. Report failures as data."""
 import json
 import os
 from pathlib import Path
@@ -169,9 +169,13 @@ def foreground(pkg):
     return (" " + pkg + "/") in top
 
 
+def is_qq_run():
+    return os.getenv("AOTC_QQ") == "1" or os.getenv("AOTC_QQ_OFFLINE") == "1"
+
+
 def launch(component, folder, tag):
     intent = ("-a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 "
-              if os.getenv("AOTC_QQ_OFFLINE") == "1" else "")
+              if is_qq_run() else "")
     output = sh("am start -W " + intent + "-n " + component, seconds=24)
     (folder / (tag + ".txt")).write_text(output)
     match = re.search(r"TotalTime:\s+(\d+)", output)
@@ -203,15 +207,16 @@ def puzzle_move(pkg, folder, nodes):
                                       for label, x, y in moved)
 
 
-def exercise(row, folder):
+def exercise(row, folder, restart=False):
     pkg = row["package"]
     apk = Path(ABI) / (pkg + ".apk")
     if not apk.exists():
         return "unavailable"
-    install = adb("install", "--no-incremental", "--abi", ABI, str(apk), seconds=110)
-    if "Success" not in install:
-        row["error"] = install[-180:]
-        return "install"
+    if not restart:
+        install = adb("install", "--no-incremental", "--abi", ABI, str(apk), seconds=110)
+        if "Success" not in install:
+            row["error"] = install[-180:]
+            return "install"
     abi = sh("dumpsys package " + pkg + " | grep primaryCpuAbi=")
     if "primaryCpuAbi=" + ABI not in abi.split():
         row["error"] = abi[:120]
@@ -224,14 +229,15 @@ def exercise(row, folder):
     component = "'" + component + "'"
     adb("logcat", "-b", "main", "-b", "system", "-b", "crash", "-c")
     row["since"] = sh("date '+%m-%d %H:%M:%S.%3N'")
-    row["cold_ms"] = launch(component, folder, "cold")
+    tag = "restart" if restart else "cold"
+    elapsed = row[tag + "_ms"] = launch(component, folder, tag)
     time.sleep(4 if pkg in ("com.xs.fm", "tv.danmaku.bili") else 2)
     if not foreground(pkg):
         return "launch"
     row["opened"] = True
     pid = sh("pidof " + pkg).split()
     row["pids"] = [p for p in pid if p.isdigit()]
-    if not row["cold_ms"]:
+    if not elapsed:
         # Android 11's am start -W may stop waiting at ten seconds. Preserve
         # that timeout, then give the app another chance to draw before input.
         deadline = time.monotonic() + 24
@@ -250,11 +256,11 @@ def exercise(row, folder):
                   pid[0] + "/maps | awk '{print $6}' | sort -u | head -240")
         (folder / "libraries.txt").write_text(maps)
         row["mapped"] = bool(re.search(r"/lib/(arm64|x86_64)/|/recompiled\.so", maps))
-    if os.getenv("AOTC_QQ_OFFLINE") == "1":
+    if is_qq_run():
         import yingyongbao
         return yingyongbao.exercise(row, folder, component, pid)
     choice = target(pkg, folder)
-    if not choice and not row["cold_ms"] and not (folder / "labels.json").exists() and foreground(pkg):
+    if not choice and not elapsed and not (folder / "labels.json").exists() and foreground(pkg):
         choice = target(pkg, folder)
     if not foreground(pkg):
         return "lost-focus"
@@ -371,12 +377,31 @@ def exercise(row, folder):
     return "observed" if row["changed"] else "unchanged"
 
 
-def run(pkg, version, paired):
-    folder = OUT / pkg
-    folder.mkdir(exist_ok=True)
+def translation_metrics(log):
+    # Each count is cumulative within its process. The HLE bootstrap is not
+    # proof that the application loaded a guest library.
+    latest = {}
+    for line in log.splitlines():
+        match = re.match(r"\S+\s+\S+\s+(\d+)\s+.*\[AOT\] ready=(\d+) roots=(\d+) "
+                         r"entries=(\d+) builds=(\d+) hits=(\d+) ms=([\d.]+)", line)
+        if not match:
+            continue
+        pid, ready, roots, entries, builds, hits, ms = match.groups()
+        row = latest.setdefault(pid, dict(builds=0, hits=0, ready=0, roots=0, entries=0, ms=0))
+        row.update(builds=int(builds), hits=int(hits))
+        for key, value in (("ready", ready), ("roots", roots), ("entries", entries)):
+            row[key] += int(value)
+        row["ms"] += float(ms)
+    return latest
+
+
+def run(pkg, version, paired, attempt=0, repeats=0):
+    out = OUT.parent / f"restart-{attempt}" / MODE if attempt else OUT
+    folder = out / pkg
+    folder.mkdir(parents=True, exist_ok=True)
     row = dict(package=pkg, version=version, mode=MODE, paired=paired)
     try:
-        row["status"] = exercise(row, folder)
+        row["status"] = exercise(row, folder, restart=bool(attempt))
     except Exception as exc:
         row.update(status="driver-error", error=str(exc)[:180])
     if "since" in row:
@@ -396,22 +421,31 @@ def run(pkg, version, paired):
             r"Displayed |aotc-(diag|jni|fatal|debug|guest)|Fatal signal|F DEBUG|ANR in |AndroidRuntime|UnsatisfiedLinkError|"
             r"linker :|cannot locate symbol|dlopen failed|NativeBridge|chromium|[Cc]ronet|[Ff]atal error|panicked at|RustStdoutStderr", line)]
         (folder / "events.txt").write_text("\n".join(matches[:300]+matches[300:][-100:]))
+        row["translation"] = translation_metrics(owned)
+        row["missing"] = sorted(set(re.findall(r"\[missing\] (\S+)", owned)))
+        row["failures"] = [line[:360] for line in owned.splitlines()
+                           if "aotc-fatal" in line or "[LOAD] FAIL" in line][:20]
         row["aot_ready"] = sum(map(int, re.findall(r"\[AOT\] ready=(\d+)", owned)))
         row["loaded"] = "[LOAD] OK " in owned or any(
             "[LOAD] OK " in line and pkg in line for line in log.splitlines())
+        row["anr"] = bool(re.search(r"ANR in " + name, log))
+        row["crash"] = bool(re.search(r"aotc-fatal|FATAL EXCEPTION|Fatal signal \d+", owned)
+                            or re.search(r"(?:>>> |AndroidRuntime: Process: )" + name, log))
         if not log or log == "TIMEOUT" or log.startswith("ADB failed"):
             row["status"] = "missing-log"
-        elif ("ANR in " + pkg) in log:
+        elif row["anr"]:
             row["status"] = "anr"
-        elif (re.search(r"aotc-fatal|FATAL EXCEPTION|Fatal signal \d+", owned)
-              or re.search(r"(?:>>> |AndroidRuntime: Process: )" + name, log)):
+        elif row["crash"]:
             row["status"] = "crash-log"
+    again = bool(row.get("abi")) and attempt < repeats
     if row["status"] != "unavailable":
         sh("am force-stop " + pkg)
-        adb("uninstall", pkg, seconds=22)
-    with (OUT / "results.jsonl").open("a") as out:
-        print(json.dumps(row, ensure_ascii=False), file=out)
-    print(MODE, pkg, row["status"], row.get("cold_ms"), flush=True)
+        if not again:
+            adb("uninstall", pkg, seconds=22)
+    with (out / "results.jsonl").open("a") as log_file:
+        print(json.dumps(row, ensure_ascii=False), file=log_file)
+    print(MODE, pkg, row["status"], row.get("restart_ms" if attempt else "cold_ms"), flush=True)
+    return again
 
 
 if __name__ == "__main__":
@@ -422,4 +456,9 @@ if __name__ == "__main__":
     for line in Path("selection.tsv").read_text().splitlines():
         package, version, native = line.split("\t")
         if MODE != "native" or native == "True":
-            run(package, version, native == "True")
+            repeats = int(os.environ.get("AOTC_QQ_RESTARTS", "0")) if is_qq_run() else 0
+            if not 0 <= repeats <= 2:
+                raise ValueError("AOTC_QQ_RESTARTS must be 0, 1 or 2")
+            for attempt in range(repeats + 1):
+                if not run(package, version, native == "True", attempt, repeats):
+                    break

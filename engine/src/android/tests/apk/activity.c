@@ -6,6 +6,7 @@
 #include <android/native_activity.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <fnmatch.h>
 #include <libgen.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -13,6 +14,8 @@
 #include <string.h>
 #include <pthread.h>
 #include <poll.h>
+#include <signal.h>
+#include <sys/ucontext.h>
 #include <sys/eventfd.h>
 #include <sys/statfs.h>
 #include <sys/system_properties.h>
@@ -44,6 +47,27 @@ static long raw_syscall(long number) {
     register long result __asm__("x0");
     __asm__ volatile("svc #0" : "=r"(result) : "r"(id) : "memory", "cc");
     return result;
+}
+
+static long raw_timerfd(long clock, long flags) {
+    register long id __asm__("x8") = 85;
+    register long result __asm__("x0") = clock;
+    register long mode __asm__("x1") = flags;
+    __asm__ volatile("svc #0" : "+r"(result) : "r"(id), "r"(mode) : "memory", "cc");
+    return result;
+}
+
+static int check_timer_syscalls(void) {
+    errno = ERANGE;
+    if (raw_timerfd(-1, 0) != -EINVAL || errno != ERANGE) return 0;
+    if (syscall(85, -1, 0) != -1 || errno != EINVAL) return 0;
+    long fd = syscall(85, CLOCK_MONOTONIC, TFD_NONBLOCK | TFD_CLOEXEC);
+    if (fd < 0) return 0;
+    struct itimerspec spec = {.it_value.tv_sec = 60}, observed = {0};
+    int ok = !syscall(86, fd, 0, &spec, NULL) && !syscall(87, fd, &observed) &&
+             observed.it_value.tv_sec > 0 && observed.it_value.tv_sec <= 60;
+    close((int)fd);
+    return ok;
 }
 
 static void increment(void* arg) { ++*(int*)arg; }
@@ -88,12 +112,108 @@ static int check_runtime(void) {
     return ok;
 }
 
+/* Indirect destinations after a return and a conditional branch.
+   No relocation names the individual cases. */
+extern int hidden_switch(unsigned index);
+extern int link_offset(void);
+extern int table_switch(unsigned index);
+__asm__(".text\n"
+        ".p2align 2\n"
+        ".pushsection .rodata\n"
+        ".p2align 1\n"
+        ".Lcases: .hword 0, 2\n"
+        ".fill 94, 2, 0\n"
+        ".hword 3\n"
+        ".popsection\n"
+        ".hidden table_switch\n"
+        "table_switch:\n"
+        "mov w12, w0\n"
+        "cmp w0, #96\n"
+        "b.hi 2f\n"
+        "mov w13, w12\n"
+        "adrp x9, .Lcases\n"
+        "add x9, x9, :lo12:.Lcases\n"
+        "adr x10, 1f\n"
+        "ldrh w11, [x9, x13, lsl #1]\n"
+        "add x10, x10, x11, lsl #2\n"
+        "mov w0, #41\n"
+        "br x10\n"
+        "1: mov w0, #40\n"
+        "ret\n"
+        "mov w0, #42\n"
+        "add w0, w0, #1\n"
+        "ret\n"
+        "2: mov w0, #0\n"
+        "ret\n"
+        ".hidden link_offset\n"
+        "link_offset:\n"
+        "mov x9, x30\n"
+        "bl 1f\n"
+        "mov x1, x0\n"
+        "add x1, x1, #24\n"
+        "br x1\n"
+        "1: mov x0, x30\n"
+        "ret\n"
+        "mov w0, #0\n"
+        "mov w0, #42\n"
+        "mov x30, x9\n"
+        "ret\n"
+        ".hidden hidden_switch\n"
+        "hidden_switch:\n"
+        "adr x8, 1f\n"
+        "add x8, x8, x0, lsl #3\n"
+        "br x8\n"
+        "1: mov w0, #39\n"
+        "ret\n"
+        "mov w0, #40\n"
+        "ret\n"
+        "mov w0, #41\n"
+        "cbz w0, 2f\n"
+        "mov w0, #42\n"
+        "2: ret\n");
+
+/* A guest fetch from a non-executable data page must reach its signal
+   handler, without starting a compiler or executing host bytes. */
+static volatile sig_atomic_t caught_fetch;
+static void fetch_fault(int signo, siginfo_t* info, void* context) {
+    ucontext_t* uc = context;
+    caught_fetch = signo == SIGSEGV && info->si_code == SEGV_ACCERR &&
+                   (uintptr_t)info->si_addr == uc->uc_mcontext.pc;
+    uc->uc_mcontext.pc = uc->uc_mcontext.regs[30];
+}
+
+static int check_fetch_fault(void) {
+    struct sigaction action = {.sa_sigaction = fetch_fault, .sa_flags = SA_SIGINFO}, saved;
+    if (sigaction(SIGSEGV, &action, &saved)) return 0;
+    void* page = mmap(NULL, 4096, PROT_READ, MAP_ANONYMOUS | MAP_PRIVATE, -1, 0);
+    caught_fetch = 0;
+    if (page != MAP_FAILED) {
+        ((void (*)(void))page)();
+        munmap(page, 4096);
+    }
+    return !sigaction(SIGSEGV, &saved, NULL) && caught_fetch;
+}
+
+/* Aliases keep the test independent of compiler fortify rewrites. */
+extern int checked_print(char*, int, size_t, const char*, ...) __asm__("__sprintf_chk");
+extern int checked_limit(char*, size_t, int, size_t, const char*, ...) __asm__("__snprintf_chk");
+
 static int check_io(ANativeActivity* activity) {
+    if (!check_fetch_fault()) return 0;
+    if (table_switch(0) != 40 || table_switch(1) != 43 || table_switch(96) != 42 || table_switch(97) != 0) return 0;
+    if (link_offset() != 42) return 0;
+    if (hidden_switch(0) != 39 || hidden_switch(1) != 40 || hidden_switch(3) != 42) return 0;
+    if (!check_timer_syscalls()) return 0;
     errno = ERANGE;
     if (raw_syscall(-1) != -ENOSYS || errno != ERANGE ||
         raw_syscall(172) != getpid() || raw_syscall(178) != gettid()) return 0;
     if (!check_pipe() || !check_runtime()) return 0;
     char buf[650], *text = NULL;
+    if (checked_print(buf, 0, sizeof buf, "%s-%d%d%d%d", "arm", 6, 4, 2, 1) != 8 ||
+        strcmp(buf, "arm-6421") || memmem(buf, 8, "642", 3) != buf + 4 ||
+        fnmatch("arm-64??", buf, 0) || !fnmatch("arm-65*", buf, 0)) return 0;
+    if (checked_limit(buf, 4, 0, sizeof buf, "%d%d%d%d", 1, 2, 3, 4) != 4 ||
+        strcmp(buf, "123")) return 0;
     if (snprintf(buf, sizeof buf, "%*.*s:%hhd", 620, 3, "abcd", -2) != 623 ||
         strcmp(buf + 617, "abc:-2") || snprintf(NULL, 0, "%0600u", 7u) != 600) return 0;
     int written = asprintf(&text, "A%cB%u", 0, 42u);
@@ -134,27 +254,20 @@ static void start(ANativeActivity* activity) {
     char path[] = "books/one/chapter.txt";
     lldiv_t result = lldiv(-43, 7);
     if (result.quot != -6 || result.rem != -1 || strcmp(dirname(path), "books/one")) return;
-    /* JIT-style code generation with an advisory address near guest text.
-       The host only ever needs read access to these AArch64 instructions. */
+    /* The static bridge must report unsupported executable mappings before
+       a VM attempts to branch into an untranslated anonymous page. */
     size_t size = 65536;
-    void* hint = (void*)(((uintptr_t)start & ~(size - 1)) - (16u << 20));
-    void* mem = mmap(hint, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    void* mem = mmap(NULL, size, PROT_READ | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (mem != MAP_FAILED) {
+        munmap(mem, size);
+        return;
+    }
+    if (errno != EACCES) return;
+    mem = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (mem == MAP_FAILED) return;
-    const uint32_t code[] = {0x52800540, 0xd65f03c0}; /* mov w0, #42; ret */
-    memcpy(mem, code, sizeof code);
-    int (*volatile invoke)(void) = mem;
-    int (*volatile appended)(void) = (int (*)(void))((char*)mem + 64);
-    for (int i = 0; i < 16; ++i) {
-        if (mprotect(mem, size, PROT_READ | PROT_EXEC) || invoke() != 42 ||
-            mprotect(mem, size, PROT_READ | PROT_WRITE)) goto unmap;
-        memcpy((char*)mem + 64 + i * sizeof code, code, sizeof code);
-    }
-    if (!mprotect(mem, size, PROT_READ | PROT_EXEC) && appended() == 42 &&
-        !mprotect(mem, size, PROT_READ | PROT_WRITE)) {
-        *(uint32_t*)mem = 0x52800560; /* replace with mov w0, #43 */
-        if (!mprotect(mem, size, PROT_READ | PROT_EXEC) && invoke() == 43 && appended() == 42) *state = 2;
-    }
-unmap:
+    *(volatile int*)mem = 42;
+    if (mprotect(mem, size, PROT_READ | PROT_EXEC) == -1 && errno == EACCES &&
+        !mprotect(mem, size, PROT_READ) && *(volatile int*)mem == 42) *state = 2;
     munmap(mem, size);
 }
 

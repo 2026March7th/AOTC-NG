@@ -15,6 +15,9 @@
 #include "common/utilities/ascii.h"
 #include "gnuabi/kernel/kernel.h"
 #include <ctype.h>
+#ifdef __ANDROID__
+#include <fnmatch.h>
+#endif
 #include <pthread.h>
 #include <errno.h>
 #if defined(__linux__)
@@ -330,8 +333,7 @@ static void guest_exit(CPU* c, void* data) {
     exit((int)X(0));
 }
 
-/* A first call to __errno can itself trigger compilation. Keep the guest's
-   errno separate so compiler and log I/O cannot clobber a failed operation. */
+/* Keep the guest's errno separate from bridge calls and diagnostic I/O. */
 int* hle_errno_location(void) {
     return &t_hle_libc.error;
 }
@@ -665,12 +667,13 @@ static void g_vsnprintf(CPU* c, void* data) {
     args_from_va_list(&a, X(3));
     X(0) = (uint64_t)(int64_t)guest_format(PTR(0), X(1), STR(2), &a);
 }
-/* __vsnprintf_chk(buf, size, flags, slen, fmt, va) */
-static void g_vsnprintf_chk(CPU* c, void* data) {
-    (void)data;
-    if (X(1) > X(3)) fortify_fail("vsnprintf");
+/* The checked entry points differ only in the source of the arguments.
+   buf, size, flags, object_size, fmt, ... or va_list */
+static void g_snprintf_chk(CPU* c, void* va) {
+    if (X(1) > X(3)) fortify_fail(va ? "vsnprintf" : "snprintf");
     GuestArgs a;
-    args_from_va_list(&a, X(5));
+    if (va) args_from_va_list(&a, X(5));
+    else args_from_registers(&a, c, 5, 0);
     X(0) = (uint64_t)(int64_t)guest_format(PTR(0), X(1), STR(4), &a);
 }
 static void g_sprintf(CPU* c, void* data) {
@@ -685,13 +688,13 @@ static void g_vsprintf(CPU* c, void* data) {
     args_from_va_list(&a, X(2));
     X(0) = (uint64_t)(int64_t)guest_format(PTR(0), SIZE_MAX, STR(1), &a);
 }
-/* __vsprintf_chk(buf, flags, slen, fmt, va) */
-static void g_vsprintf_chk(CPU* c, void* data) {
-    (void)data;
+/* buf, flags, object_size, fmt, ... or va_list */
+static void g_sprintf_chk(CPU* c, void* va) {
     GuestArgs a;
-    args_from_va_list(&a, X(4));
+    if (va) args_from_va_list(&a, X(4));
+    else args_from_registers(&a, c, 4, 0);
     int n = guest_format(PTR(0), X(2), STR(3), &a);
-    if ((uint64_t)n >= X(2)) fortify_fail("vsprintf");
+    if (n >= 0 && (uint64_t)n >= X(2)) fortify_fail(va ? "vsprintf" : "sprintf");
     X(0) = (uint64_t)(int64_t)n;
 }
 static void g_asprintf(CPU* c, void* data) {
@@ -1734,8 +1737,10 @@ const HleSymbol hle_libc[] = {
     {"__pread64_chk", pread_chk, NULL},
     {"__FD_SET_chk", fd_set_chk, NULL},
     {"__FD_ISSET_chk", fd_isset_chk, NULL},
-    {"__vsnprintf_chk", g_vsnprintf_chk, NULL},
-    {"__vsprintf_chk", g_vsprintf_chk, NULL},
+    {"__snprintf_chk", g_snprintf_chk, NULL},
+    {"__vsnprintf_chk", g_snprintf_chk, (void*)1},
+    {"__sprintf_chk", g_sprintf_chk, NULL},
+    {"__vsprintf_chk", g_sprintf_chk, (void*)1},
     /* printf and scanf */
     {"snprintf", g_snprintf, NULL},
     {"vsnprintf", g_vsnprintf, NULL},
@@ -1772,6 +1777,9 @@ const HleSymbol hle_libc[] = {
     {"malloc_usable_size", g_malloc_usable_size, NULL},
 #endif
     /* strings */
+#ifdef __ANDROID__
+    P(memmem), P(fnmatch),
+#endif
     P(memchr), P(memcmp), P(memcpy), P(memmove), P(memset), P(strcasecmp), P(strcat), P(strchr), P(strcmp),
     P(strcoll), P(strcpy), P(strcspn), P(strdup), P(strlen), P(strnlen), {"strerror", g_strerror, NULL}, P(strncasecmp), P(strncat), P(strncmp),
     {"strerror_l", g_strerror, NULL}, {"__gnu_strerror_r", gnu_strerror_r, NULL},
@@ -1790,6 +1798,9 @@ const HleSymbol hle_libc[] = {
     /* bionic uses 32-bit wchar_t on both 64-bit architectures. */
     P(wcscat), P(wcsncat), P(wcscpy), P(wcsncpy), P(wcschr), P(wcsrchr), P(wcsstr),
     P(wcscmp), P(wcsncmp), P(wcsnlen), P(wmemset), P(wmemmove),
+#ifdef __ANDROID__
+    P(btowc), P(wctob), P(wctype), P(iswctype), P(iswspace), P(strlcat),
+#endif
     P(wcslen), P(wmemchr), P(wmemcmp), P(wmemcpy), P(mbrlen), P(mbrtowc), P(mbsnrtowcs), P(mbsrtowcs), P(mbtowc),
     P(wcrtomb), P(wcsnrtombs), P(towlower), PH(iswlower_l, iswlower), P(mbstowcs), P(wcstombs),
 #else

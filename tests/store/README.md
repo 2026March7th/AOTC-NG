@@ -6,12 +6,20 @@ Run the workflow manually on GitHub Actions. Each shard starts its own Google AP
 
 ## 应用宝 · YingYongBao
 
-- `yingyongbao.tsv` 包含 137 个新包，和 `apps.tsv` 按包名去重。来源是 `https://a.app.qq.com/o/simple.jsp?pkgname=<package>` 的 `apkUrl64`。采集时核对商店文件名中的摘要，用 `aapt` 比较包名和版本，运行 `apksigner verify --print-certs` 记录签名证书。`cert` 是证书指纹。复测时校验整个 APK 的 SHA-256 和唯一原生目录 `arm64-v8a`，安装后再检查系统的 ABI 选择。
+- `yingyongbao.tsv` 固定 290 个应用宝原包。前 139 个是原样本（含番茄畅听和哔哩哔哩），后 151 个是新增样本。每个包都记录了版本、文件摘要和签名证书指纹。使用应用宝详情页的 `apkUrl64`，下载时核对整个文件的 SHA-256 和唯一原生目录 `arm64-v8a`，安装后核对 Android 选择的 ABI。`cert` 是采集时用 `apksigner verify --print-certs` 读出的证书 SHA-256。
 - 偶数组用 SDK 镜像 36.1，奇数组用 37.0。每个包只分配到一个系统。通常使用同一份 APK 先测系统自带 NDK Translation，再切换为预构建的 AOTC。Edge 在两轮 NDK 对照时都出现模拟器失联，因此单独分配到第 17 组，只运行 AOTC。用 `mount.txt` 和 `props.txt` 确认桥文件和系统版本。缺少分组、记录或安装包均不算通过。
 - `offline_dialogs` 默认关闭。只在无外网的临时模拟器启用。驱动要求前台包名、焦点和控件标签匹配，避开年龄、监护人、登录和支付操作。权限对话框只尝试系统的拒绝按钮。`controls` 按顺序列出实际点击。`privacy`、`guest` 和 `feature` 分开记录。`feature-observed` 要求功能点击前后至少 2% 的像素发生变化，按 Home 后同一进程恢复到前台，并且未发现崩溃或 ANR。动画、离线页和错误弹窗都能造成画面变化，业务成功还要单独确认。
-- `aot_ready` 汇总目标进程日志中在 ELF 构造器之前已编译的入口数，和 `loaded` 分开。它不代表该应用所有函数均已编译，也不能证明某个函数实际执行过。
+- `translation_ms` 是进程内各次静态对象查找、生成、加载和发布的累计观测耗时，包含桥自身的启动模块。`backend_calls` 和 `object_hits` 按进程取最后一次计数再相加。`aot_ready` 只统计已发布的已知入口。应用库加载另看 `loaded`。多进程日志可能不完整，入口数不能用作静态翻译覆盖率。`anr` 和 `crash` 独立记录，二者可以同时发生。
 
-Select `yingyongbao` for the pinned Tencent-only set. Even shards run SDK image 36.1 and odd shards run 37.0. Each package is assigned to one image. Edge gets a separate AOTC-only AVD after two emulator disconnects during the stock run. The other shards test both bridges. The downloader checks the whole APK digest and the sole native ABI. The installer checks the selected ABI. Keep `offline_dialogs` off unless testing ordinary privacy prompts in a disposable offline AVD. The driver separates privacy, guest and feature clicks. `feature-observed` requires a screen change of at least 2% and the same process returning after Home with no detected crash or ANR. Inspect the evidence for actual feature completion. `aot_ready` counts statically prepared entry points.
+Select `yingyongbao` for 290 Tencent packages, including 151 new single-ABI APKs. The workflow uses isolated offline containers. In a separately provisioned test container, `AOTC_QQ=1` selects the same UI driver without assuming offline connectivity. Even shards run SDK image 36.1 and odd shards run 37.0. Each package is assigned to one image. Edge gets a separate AOTC-only AVD after two emulator disconnects during the stock run. The other shards test both bridges. The downloader checks the whole APK digest and the sole native ABI. The installer checks the selected ABI. Keep `offline_dialogs` off unless testing ordinary privacy prompts in a disposable offline AVD. The driver separates privacy, guest and feature clicks. `feature-observed` requires a screen change of at least 2% and the same process returning after Home with no detected crash or ANR. Inspect the evidence for actual feature completion. `aot_ready` counts statically prepared entry points.
+
+功能页可能还需第二次点击才能播放。驱动最多选择两次功能控件，点击播放后分三次检查 `dumpsys media_session`。`playback` 只表示在同一个会话里看到目标包及播放中状态，不能证明音画输出正常。`bridge_errors` 保留桥接错误类别及可用的库偏移。汇总按运行模式、包名和系统 API 去重。
+
+The driver can follow a category with a second feature click. It checks up to three media session snapshots after a play action. `playback` requires the target package and playing state within one session. It cannot verify rendered frames or audible output. Results are unique per mode, package and Android API. `bridge_errors` lists bridge diagnostics with ELF offsets where available.
+
+保留数据复测可为应用宝驱动设置 `AOTC_QQ_RESTARTS=1` 或 `2`。每次强停后直接重启，保留应用数据和对象缓存。首次启动记录不变。复测单独保存在 `evidence/restart-1/` 和 `evidence/restart-2/`，最后一次结束后卸载。此时 `restart_ms` 是保留数据重启的等待时间，不能代替首次启动结果。
+
+Set `AOTC_QQ_RESTARTS` to 1 or 2 to restart each installed app after a force-stop. The driver keeps data and compiled objects, stores separate records under `evidence/restart-1/` and `evidence/restart-2/`, and uninstalls after the last attempt. Only the initial run has a `cold_ms` measurement.
 
 ## Android 11 · Inputs and actions
 
@@ -27,6 +35,8 @@ Select `yingyongbao` for the pinned Tencent-only set. Even shards run SDK image 
 
 ```bash
 python3 tests/store/report.py evidence --tsv results.tsv
+# 仅汇总第一次保留数据重启。Only when AOTC_QQ_RESTARTS was enabled.
+python3 tests/store/report.py evidence --restart 1 --tsv restart-1.tsv
 ```
 
 `observed` 表示操作后同一进程仍在前台，变化像素比例超过 0.2% 且超过空闲变化的 1.5 倍。`unchanged` 表示未观察到足够变化。操作后稳定要求有前后截图、同一进程仍在前台，且未检测到目标包的崩溃或 ANR。`display_ms` 来自 ActivityTaskManager 的 Displayed 日志，即使 `am start` 超时也可能存在。`no-screenshot` 表示屏幕受保护，只尝试已确认的入口控件。动画、提示框和网络错误页也会改变画面。要认定功能通过，还需检查截图和应用特有的断言。

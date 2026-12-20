@@ -38,7 +38,7 @@ if printf '%s' "$BASE" | LC_ALL=C grep -q '[^ -~]'; then
     [ -d "$BASE/gfx-deps" ] && cp -a "$BASE/gfx-deps" "$WORK/"
     cp "$(cd "$(dirname "$0")" && pwd)/$(basename "$0")" "$WORK/rebuild_official_engine.sh"
     chmod +x "$WORK/rebuild_official_engine.sh"
-    cp "$SCRIPT_DIR/graphics_api.py" "$SCRIPT_DIR/recompiler.patch" "$WORK/"
+    cp "$SCRIPT_DIR/graphics_api.py" "$SCRIPT_DIR/recompiler.patch" "$SCRIPT_DIR/codegen.patch" "$WORK/"
     AOTC_ORIG_BASE="$BASE" exec bash "$WORK/rebuild_official_engine.sh" "$WORK"
   fi
 fi
@@ -161,7 +161,7 @@ GCC_LIBDIR=$(dirname "$(gcc -print-file-name=libstdc++.so)" 2>/dev/null)
 [ -d "$GCC_LIBDIR" ] || GCC_LIBDIR=$(dirname "$(find /usr/lib/gcc -name 'libstdc++.so' 2>/dev/null | head -1)")
 echo "libstdc++ dir: $GCC_LIBDIR"
 # SNX_TOOLS_ONLY=ON + 关闭全部 runtime → 跳过 SDL/FFmpeg/Vulkan 等重依赖，
-# 只配置 recompiler 工具链。build.ninja 仍含 snx_recompiler_core/jit target。
+# 只配置 recompiler 工具链。build.ninja 仍含 snx_recompiler_core target。
 cmake -S "$SRC" -B "$BUILD" -G Ninja \
   -DCMAKE_BUILD_TYPE=RelWithDebInfo \
   -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
@@ -176,14 +176,9 @@ cmake -S "$SRC" -B "$BUILD" -G Ninja \
 echo "configure 完成，检查 build.ninja:"
 ls -la "$BUILD/build.ninja"
 
-log "4. 编译 recompiler jit target（产出 libsnx_recompiler_jit.a）"
-cmake --build "$BUILD" --target snx_recompiler_jit -j"${AOTC_JOBS:-4}" > "$BASE/build-jit.log" 2>&1 \
-  || { tail -40 "$BASE/build-jit.log"; die "jit target 构建失败"; }
-JIT_A="$BUILD/recompiler/libsnx_recompiler_jit.a"
-# 兼容查找（不同 cmake 版本产物层级可能不同）
-[ -f "$JIT_A" ] || JIT_A="$(find "$BUILD" -name 'libsnx_recompiler_jit.a' | head -1)"
-[ -f "$JIT_A" ] || die "找不到 libsnx_recompiler_jit.a"
-echo "jit.a: $JIT_A ($(stat -c%s "$JIT_A") bytes)"
+log "4. Generate the static recompiler core and decoder tables"
+cmake --build "$BUILD" --target snx_recompiler_core -j"${AOTC_JOBS:-4}" > "$BASE/build-core.log" 2>&1 \
+  || { tail -40 "$BASE/build-core.log"; die "recompiler core build failed"; }
 
 log "5. 用 NDK 重编 recompiler core（33 个 .o，改 TLS 模型）→ ar 打包"
 # rebuild_core_android.py：从 build.ninja 提取 core target 的编译命令，换 NDK clang
@@ -211,7 +206,7 @@ while i < len(lines):
         builds[o] = {"src": src, "attrs": attrs}; i = j; continue
     i += 1
 print("found", len(builds), "core objects", flush=True)
-EXTRA = "-fPIC -ftls-model=global-dynamic -Wno-error -Wno-unused-parameter"
+EXTRA = "-fPIC -ffunction-sections -fdata-sections -ftls-model=global-dynamic -Wno-error -Wno-unused-parameter"
 def compile_core(item):
     o, info = item
     a = info["attrs"]
@@ -256,7 +251,7 @@ INC=(
 )
 # VK_NO_PROTOTYPES: 官方 Android bridge 用 volk 动态加载宿主 Vulkan，
 # 不静态链接 libvulkan.so（设备 GPU 驱动在运行时提供）。
-COMMON=(-std=gnu2x -O2 -fPIC -w -D_GNU_SOURCE -Dfar=aotc_far_unused -DJNI_VERSION_21=JNI_VERSION_1_6
+COMMON=(-std=gnu2x -O2 -fPIC -ffunction-sections -fdata-sections -w -D_GNU_SOURCE -Dfar=aotc_far_unused -DJNI_VERSION_21=JNI_VERSION_1_6
         -DVK_NO_PROTOTYPES -D__ANDROID_API__=26 -ftls-model=global-dynamic "${INC[@]}" -include "$PRELUDE")
 OK=0; FAIL=0
 comp(){ local src=$1 tag=$2
@@ -265,8 +260,9 @@ comp(){ local src=$1 tag=$2
   else echo "FAIL $(basename $src): $(head -1 "$FULL/$tag.o.err")"; FAIL=$((FAIL+1)); fi
 }
 # A. recompiler base
+patch --batch --fuzz=0 -o "$NB/codegen.c" src/common/cpu/recompiler/codegen.c < "$SCRIPT_DIR/codegen.patch"
 for f in src/common/utilities/base.c src/common/cpu/aarch64/a64_decoder.c \
-         src/common/cpu/recompiler/codegen.c src/common/runtime/cas128.c; do comp "$f" "base_$(basename $f .c)"; done
+         "$NB/codegen.c" src/common/runtime/cas128.c; do comp "$f" "base_$(basename $f .c)"; done
 # B. common
 for f in src/common/utilities/common.c src/common/utilities/zip.c src/common/utilities/process.c \
          src/common/utilities/ini_lines.c src/common/utilities/config_file.c \
@@ -280,9 +276,8 @@ for f in src/common/network/net.c src/common/network/net_dns.c src/common/networ
          src/common/network/net_iface.c src/common/network/net_icmp.c; do comp "$f" "net_$(basename $f .c)"; done
 # E. gnuabi kernel
 for f in src/gnuabi/kernel/*.c; do comp "$f" "k2_$(basename $f .c)"; done
-# F. arm32
-for f in src/android/bridge/arm32.c src/android/bridge/arm32_libc.c src/android/bridge/arm32_jni.c \
-         src/android/bridge/arm32_posix.c src/android/bridge/arm32_thread.c src/android/bridge/arm32_shim.c; do comp "$f" "a32_$(basename $f .c)"; done
+# Only the ARM64 NativeBridge is exposed. Desktop JNI and AArch32
+# entry points are discarded by section GC at the final link.
 # G. 编译同步后的 HLE 索引、图形表和 Android NDK 入口。
 python3 "$SCRIPT_DIR/graphics_api.py" "$SYS" > "$NB/gfx_abi.inc"
 comp src/android/bridge/hle.c hle_full
@@ -333,16 +328,16 @@ if "$CC24" "${COMMON_GP[@]}" -include "$PREBUILT/android_prelude_renamed.h" \
      -c src/glslc/emit.c -o "$FULL/glslc_emit.o" 2>"$FULL/glslc_emit.o.err"; then
   OK=$((OK+1))
 else echo "FAIL emit: $(head -1 "$FULL/glslc_emit.o.err")"; FAIL=$((FAIL+1)); fi
-# H. ARM helpers
-ARMC=(-std=gnu2x -O2 -fPIC -w -D_GNU_SOURCE -Dfar=aotc_far_unused -D I=I -D__ANDROID_API__=26 -ftls-model=global-dynamic "${INC[@]}")
-for f in src/common/cpu/arm/a32.c src/common/cpu/arm/thumb.c; do
-  "$CC24" "${ARMC[@]}" -c "$f" -o "$FULL/armhlp_$(basename $f .c).o" 2>"$FULL/a.err" \
-    && OK=$((OK+1)) || { echo "FAIL $(basename $f)"; FAIL=$((FAIL+1)); }
+# The shared backend also refers to ARM/Thumb decoders. Only include
+# decoder tables and profile rules, never the ARM dynamic executor.
+for name in a32 thumb vector_decode profile; do
+  "$CC24" -std=gnu2x -O2 -fPIC -ffunction-sections -w -D_GNU_SOURCE -Dfar=aotc_far_unused -D I=I \
+    -D__ANDROID_API__=26 -ftls-model=global-dynamic "${INC[@]}" -c "src/common/cpu/arm/$name.c" \
+    -o "$FULL/decoder_$name.o" || die "ARM decoder $name"
 done
-for f in src/common/cpu/arm/*.c src/common/cpu/aarch64/cpu_helpers.c src/common/utilities/c_locale.c; do
-  case "$f" in */a32.c|*/thumb.c) continue ;; esac
-  comp "$f" "armhlp_$(basename "$f" .c)"
-done
+# H. AArch64 runtime helpers
+comp src/common/cpu/aarch64/cpu_helpers.c armhlp_cpu_helpers
+comp src/common/utilities/c_locale.c armhlp_c_locale
 comp src/common/runtime/linux_signal.c lsig_linux_signal
 # H3. recompiler API + runtime
 # Build the Android loader in a scratch file. Keep the pinned checkout intact.
@@ -403,10 +398,16 @@ log "链接 libaotc.so"
 # 将 NDK 的静态库作为桥的私有依赖，避免在加载阶段解析这些符号。
 
 # Check all imports against the lowest supported platform while linking.
-"$CC26" -shared -Wl,-z,defs,--strip-debug,-Bsymbolic-functions -o "$OUT/libaotc.so" \
+cat > "$NB/bridge.map" <<'MAP'
+{
+  global: NativeBridgeItf; aotc_translation_stats;
+  local: *;
+};
+MAP
+"$CC26" -shared -Wl,-z,defs,--strip-debug,-Bsymbolic-functions,--gc-sections,--version-script="$NB/bridge.map" -o "$OUT/libaotc.so" \
   "$OUT/aotc.o" "$OUT/trampoline.o" "$OUT/aotc_stub.o" "$OUT/glibc_compat.o" "$FULL"/*.o \
   "$LDEF_OBJS"/*.o \
-  "$CORE_A" "$JIT_A" -lm -ldl -Wl,--exclude-libs,libz.a,-Bstatic -lz -Wl,-Bdynamic || die "链接失败"
+  "$CORE_A" -lm -ldl -llog -Wl,--exclude-libs,libz.a,-Bstatic -lz -Wl,-Bdynamic || die "链接失败"
 if nm -D -u "$OUT/libaotc.so" | grep -E ' (uncompress2|gzfread|gzfwrite)(@|$)'; then
   die "libaotc.so 仍依赖 Android 8 缺失的 zlib 符号"
 fi
@@ -425,18 +426,18 @@ if grep -Fq 'libz.so' <<<"$NEEDED"; then
 else
   ok "zlib 私有静态链接"
 fi
-for lib in libc.so libm.so libdl.so; do echo "$NEEDED" | grep -q "$lib" && ok "依赖 $lib" || bad "缺依赖 $lib"; done
+for lib in libc.so libm.so libdl.so liblog.so; do echo "$NEEDED" | grep -q "$lib" && ok "依赖 $lib" || bad "缺依赖 $lib"; done
 COREU=$(nm -D --undefined-only "$SO" 2>/dev/null | grep -cE ' (snx_|hle_|arm32_|plat_|gles|snxa|libdeflate_)' || true)
 [ "${COREU:-0}" -eq 0 ] && ok "引擎内部符号 0 undefined（含 libdeflate）" || bad "$COREU 个引擎符号未解析"
-# 关键回归检查：libdeflate 的 3 个符号必须在 so 内已定义、且不在 UND 列表
-# 注意：脚本 set -o pipefail，禁止 echo|grep -q（SIGPIPE 会误报），用 case 匹配
-SO_DEFM=$(nm -D --defined-only "$SO" 2>/dev/null)
-for s in libdeflate_alloc_decompressor libdeflate_deflate_decompress libdeflate_free_decompressor; do
-  case "$SO_DEFM" in
-    *" T $s"*) ok "已定义 $s" ;;
-    *) bad "未定义 $s（dlopen 会失败）" ;;
-  esac
-done
+# Section GC may omit unreferenced ZIP routines. The input objects were
+# checked above and -z defs rejects references without a definition.
+SO_DEFM=$(nm --defined-only "$SO")
+if grep -Eq ' (snx_jit_(service_|wait)|snx_recompile_from|snx_codegen_analyze_from|snx_arm_exec_)' <<<"$SO_DEFM"; then
+  bad "runtime code generator linked into the ARM64 bridge"
+else
+  ok "no ARM64 incremental or lazy compilation backend"
+fi
+grep -Eq ' [Tt] snx_recompile_ranges$' <<<"$SO_DEFM" && ok "static range compiler" || bad "missing static compiler"
 LDEFUND=$(nm -D --undefined-only "$SO" 2>/dev/null | grep -c 'libdeflate_' || true)
 [ "${LDEFUND:-0}" -eq 0 ] && ok "libdeflate 无残留 UND" || bad "$LDEFUND 个 libdeflate 符号仍 undefined"
 # 9 个图形 HLE 已编入：抽查 gles2 的入口符号必须在 so 内定义。

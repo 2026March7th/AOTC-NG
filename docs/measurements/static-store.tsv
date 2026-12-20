@@ -1,0 +1,291 @@
+mode	package	version	status	abi	loaded	mapped	cold_ms	display_ms	opened	target	tapped	same_process	idle_delta	tap_delta	restart_ms	action	new_labels	removed_labels	back_sent	back_delta	restored	assertion	move	api	shard	aot_ready	privacy	guest	feature	feature_changed	background	resumed	playback	controls	crash	anr	backend_calls	object_hits	dispatch_entries	translation_ms	missing_imports	bridge_errors
+aotc	cn.beekee.zhongtong	7.0.4	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-11	314	-	-	-	-	-	-	-	-	True	False	2	0	9157	396.7	_Znwm	-
+aotc	cn.cntvnews	10.15.0	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-8	3	-	-	-	-	-	-	-	-	True	False	1	0	7	2.1		-
+aotc	cn.com.yunma.school.app	7.9.5	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-12	3	-	-	-	-	-	-	-	-	True	False	1	0	7	6.2		-
+aotc	cn.damai	9.0.41	no-control	arm64-v8a	True	False	2239	2239	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	37	store-13	317	-	-	-	-	True	True	-	-	False	False	2	0	33863	325.2		-
+aotc	cn.etouch.ecalendar	10.1.10	crash-log	arm64-v8a	True	False	1429	1429	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-14	5559	True	-	-	-	-	-	-	同意	True	False	9	2	170065	2632.6		NO_CODE libsgcore.so+0x9404
+aotc	cn.kuwo.player	12.2.8.0	no-control	arm64-v8a	True	False	5479	5479	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	37	store-15	27304	-	-	-	-	True	True	-	-	False	False	8	0	1046632	4195.8		-
+aotc	cn.ledongli.ldl	10.16.0	crash-log	arm64-v8a	True	False	1577	1577	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-0	5183	True	-	-	-	-	-	-	同意	True	False	3	0	185375	1778.5		NO_CODE libmain.so+0x147170
+aotc	cn.missevan	6.8.4	unavailable	-	-	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-1	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-
+aotc	cn.nubia.bbs	5.2.4	no-control	arm64-v8a	True	False	2278	2278	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	36	store-2	2829	-	-	-	-	True	True	-	-	False	False	3	0	129705	809.2		-
+aotc	cn.samsclub.app	5.0.158	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-3	3	-	-	-	-	-	-	-	-	True	False	1	0	7	4.8		-
+aotc	cn.suanya.zhixing	10.27.4	crash-log	arm64-v8a	True	False	1892	1892	True	同意并继续	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-4	3612	True	-	-	-	-	-	-	同意并继续	True	False	6	0	462313	2096.7	__sprintf_chk	-
+aotc	cn.wenyu.bodian	6.0.8	crash-log	arm64-v8a	True	-	16523	16523	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-5	69191	-	-	-	-	-	-	-	-	True	False	26	0	4217512	15213.9		NO_CODE libflutter.so+0x62387c
+aotc	cn.wps.moffice_eng	26.12.1	crash-log	arm64-v8a	True	False	3121	3121	True	Agree	True	True	-	-	-	click	-	-	-	-	-	-	-	36	store-4	62780	True	-	-	-	True	True	-	Agree	True	False	14	33	1512063	5229.6	__sprintf_chk,memmem	-
+aotc	cn.wps.yun	3.15.5	tap-only	arm64-v8a	True	False	2368	2368	True	同意	True	True	-	-	-	click	-	-	-	-	-	-	-	36	store-6	4753	True	-	-	-	True	True	-	同意	False	False	6	0	250713	1193.5		-
+aotc	cn.xiaochuankeji.tieba	7.5.10	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-7	9440	-	-	-	-	-	-	-	-	True	False	4	0	336863	1055.3		NO_CODE libwcdb.so+0x7f2cc
+aotc	cn.xiaochuankeji.zuiyouLite	2.99.415	no-control	arm64-v8a	True	False	2644	2644	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	36	store-8	24	-	-	-	-	True	True	-	-	False	False	2	0	696	11.9		-
+aotc	cn.xuexi.android	2.76.0	no-control	arm64-v8a	False	-	1166	1166	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	37	store-9	6	-	-	-	-	True	True	-	-	False	False	1	1	14	3.0		-
+aotc	cn.yonghui.hyd	12.12.0.5	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-10	3	-	-	-	-	-	-	-	-	True	False	1	0	7	6.0		-
+aotc	com.MobileTicket	5.9.6.8	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-11	3	-	-	-	-	-	-	-	-	True	False	1	0	7	27.0		-
+aotc	com.UCMobile	19.3.4.1570	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-7	3473	-	-	-	-	-	-	-	-	True	False	3	0	123605	529.3		-
+aotc	com.able.wisdomtree	5.4.5	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-12	3	-	-	-	-	-	-	-	-	True	False	1	0	7	1.9		-
+aotc	com.achievo.vipshop	9.90.2	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-13	40130	-	-	-	-	-	-	-	-	True	False	4	0	1432398	5038.9		NO_CODE libkeyinfo.so+0x15f3a8,GUEST_BRK
+aotc	com.alibaba.ailabs.tg	8.28.0	no-control	arm64-v8a	False	False	1131	1131	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	36	store-14	15427	-	-	-	-	True	True	-	-	False	False	26	0	737141	4353.0		-
+aotc	com.alibaba.android.rimet	9.0.18	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-12	22	-	-	-	-	-	-	-	-	True	False	2	0	921	25.6	_Znwm	-
+aotc	com.alibaba.wireless	12.31.1.0	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-15	2189	-	-	-	-	-	-	-	-	True	False	2	0	63189	610.4		-
+aotc	com.alicloud.databox	6.22.0	crash-log	arm64-v8a	True	False	1575	1575	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-4	3344	True	-	-	-	-	-	-	同意	True	False	2	0	151811	648.1		NO_CODE libmain.so+0x110db4
+aotc	com.android.tiku.union	5.18.3	crash-log	arm64-v8a	True	False	5586	5586	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-0	45880	True	-	-	-	-	-	-	同意	True	False	4	0	572871	4610.6		-
+aotc	com.android36kr.app	11.6.8	lost-focus	arm64-v8a	True	False	1392	1392	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-4	2518	True	-	-	-	-	-	-	同意	False	False	6	4	108625	1706.2		-
+aotc	com.anjuke.android.app	17.46.2	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-1	512	-	-	-	-	-	-	-	-	True	False	2	0	20770	186.2	__sprintf_chk	-
+aotc	com.atour.atourlife	4.17.0	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-2	3	-	-	-	-	-	-	-	-	True	False	1	0	7	34.5		-
+aotc	com.autonavi.minimap	17.06.0.2020	anr	arm64-v8a	True	False	5533	5533	True	Agree and continue	True	True	-	-	-	click	-	-	-	-	-	-	-	37	store-15	86461	True	-	-	-	True	False	-	Agree and continue	True	True	29	1	1614657	18512.4		NO_CODE libamaplog.so+0x4d25c
+aotc	com.baidu.BaiduMap	22.4.0	anr	arm64-v8a	True	False	3251	3251	True	同意	True	False	-	-	-	click	-	-	-	-	-	-	-	36	store-14	35890	True	-	-	-	False	True	-	同意	False	True	19	9	1983577	24069.7		-
+aotc	com.baidu.baidutranslate	12.7.2	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-9	1923	-	-	-	-	-	-	-	-	True	False	2	0	113462	717.5		-
+aotc	com.baidu.duer.superapp	6.1.1	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-6	1929	-	-	-	-	-	-	-	-	True	False	2	0	112744	776.1		-
+aotc	com.baidu.haokan	8.16.5.10	crash-log	arm64-v8a	True	-	3866	3866	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-7	18038	-	-	-	-	-	-	-	-	True	False	22	3	701656	3351.8		NO_CODE libbaiduprotect_sdk-f66df9af76d44a771b6f95827b572e94bbdcba7e.so+0x12bb0
+aotc	com.baidu.homework	14.57.0	no-control	arm64-v8a	True	False	1377	1377	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	37	store-9	1123	-	-	-	-	True	True	-	-	False	False	2	0	51531	348.8		-
+aotc	com.baidu.input	13.4.0.13	crash-log	arm64-v8a	True	False	4830	4830	True	同意并继续	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-3	16480	True	-	-	-	-	-	-	同意并继续	True	False	12	0	809557	5108.1	__isnanf,mremap	-
+aotc	com.baidu.netdisk	13.39.7	crash-log	arm64-v8a	True	False	2660	2660	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-3	5435	True	-	-	-	-	-	-	同意	True	False	11	0	260971	1679.8	__sprintf_chk	-
+aotc	com.baidu.newapp	5.24.0.10	anr	arm64-v8a	True	True	2253	2253	True	同意	True	False	-	-	-	click	-	-	-	-	-	-	-	37	store-3	60836	True	-	-	-	False	False	-	同意	True	True	15	7	1979433	9235.3	__sprintf_chk	-
+aotc	com.baidu.searchbox	15.88.0.10	crash-log	arm64-v8a	True	False	3862	3862	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-5	23507	True	-	-	-	-	-	-	同意	True	False	20	0	694614	8780.9	__sprintf_chk	-
+aotc	com.baidu.searchbox.lite	7.31.0.10	crash-log	arm64-v8a	True	False	1897	1897	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-5	6469	True	-	-	-	-	-	-	同意	True	False	14	0	164820	1218.8	__sprintf_chk	-
+aotc	com.baidu.searchcraft	6.0.0.10	crash-log	arm64-v8a	True	False	1755	1755	True	同意并继续	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-4	3274	True	-	-	-	-	-	-	同意并继续	True	False	9	0	131700	1129.9	__sprintf_chk	-
+aotc	com.baidu.student	3.1.80	crash-log	arm64-v8a	True	False	2025	2025	True	同意并继续	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-10	9554	True	-	-	-	-	-	-	同意并继续	True	False	12	4	321264	6110.7		NO_CODE libbaiduprotect_sdk-9eda2cb652d232570ea9038b95897db015ec0993.so+0x164f0,NO_CODE libbaiduprotect_sdk-9eda2cb652d232570ea9038b95897db015ec0993.so+0x164e4,NO_CODE libbaiduprotect_sdk-7189642250f88c133c04eae4061260fe21f8f54e.so+0x164f0
+aotc	com.baidu.tieba	23.0.1.0	crash-log	arm64-v8a	True	False	3168	3168	True	同意并继续	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-2	10434	True	-	-	-	-	-	-	同意并继续	True	False	13	0	443897	3010.5	__sprintf_chk	-
+aotc	com.baidu.video	8.15.32	crash-log	arm64-v8a	True	False	3300	3300	True	同意并继续	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-9	431	True	-	-	-	-	-	-	同意并继续	True	False	2	0	16911	103.3	__sprintf_chk	-
+aotc	com.baidu.wenku	10.4.80	crash-log	arm64-v8a	True	False	2455	2455	True	同意并继续	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-6	65630	True	-	-	-	-	-	-	同意并继续	True	False	26	7	1305302	12899.7	__sprintf_chk	NO_CODE libbaiduprotect_sdk-4a84bc0873ac99ef61ef1dc42f9d1aba0118d8ba.so+0x12bb0
+aotc	com.baidu.xin.aiqicha	3.16.0	crash-log	arm64-v8a	True	False	1122	1122	True	同意并继续	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-5	656	True	-	-	-	-	-	-	同意并继续	True	False	2	0	47927	200.7		NO_CODE libabymg.so+0x19d44
+aotc	com.baidu.youavideo	6.43.2	crash-log	arm64-v8a	True	False	2689	2689	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-11	3310	True	-	-	-	-	-	-	同意	True	False	4	0	150500	1334.2	__sprintf_chk	-
+aotc	com.beisen.italent	6.22.0	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-6	3	-	-	-	-	-	-	-	-	True	False	1	0	7	2.0		-
+aotc	com.bilibili.comic	7.8.0	crash-log	arm64-v8a	True	-	3981	3981	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-1	23920	-	-	-	-	-	-	-	-	True	False	11	0	849751	2887.9	__sprintf_chk	-
+aotc	com.bilibili.studio	2.92.0	anr	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-0	66651	-	-	-	-	-	-	-	-	False	True	14	5	2737024	20652.7		-
+aotc	com.byd.aeri.caranywhere	9.18.1	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-7	3	-	-	-	-	-	-	-	-	True	False	1	0	7	2.8		-
+aotc	com.cainiao.wireless	8.11.1207	crash-log	arm64-v8a	True	False	1532	1532	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-8	3256	True	-	-	-	-	-	-	同意	True	False	2	0	144670	1366.8		NO_CODE libmain.so+0x10e2e0
+aotc	com.campmobile.snowcamera	15.5.10	left-app	arm64-v8a	False	False	1295	1295	True	Not Now	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-0	21080	-	True	-	-	-	-	-	Not Now	False	False	4	0	643078	7678.9		-
+aotc	com.catlinks.app	4.4.3	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-9	1235	-	-	-	-	-	-	-	-	True	False	2	0	58333	464.3		-
+aotc	com.cctv.cctv5ultimate	4.0.62	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-0	1235	-	-	-	-	-	-	-	-	True	False	2	0	58328	571.5		-
+aotc	com.changba	12.84.1	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-0	3	-	-	-	-	-	-	-	-	True	False	1	0	7	5.6		-
+aotc	com.chaoxing.mobile	7.1.0	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-1	3	-	-	-	-	-	-	-	-	True	False	1	0	7	3.8		-
+aotc	com.chaozh.iReaderFree	8.8.2	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-0	1571	-	-	-	-	-	-	-	-	True	False	3	0	69038	633.7	__sprintf_chk	-
+aotc	com.chinamobile.mcloud	mCloud13.4.2	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-10	3	-	-	-	-	-	-	-	-	True	False	1	0	7	2.5		-
+aotc	com.cmcc.cmvideo	6.8.15	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-9	837	-	-	-	-	-	-	-	-	True	False	2	0	111721	772.5		GUEST_BRK
+aotc	com.cmi.jegotrip	8.9.8.0	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-11	1230	-	-	-	-	-	-	-	-	True	False	2	0	61545	937.0		-
+aotc	com.cnspeedtest.globalspeed	4.4.8	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-12	3	-	-	-	-	-	-	-	-	True	False	1	0	7	2.2		-
+aotc	com.codoon.gps	10.83.1	resume-failed	arm64-v8a	True	False	1171	1171	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	37	store-9	14	-	-	-	-	True	False	-	-	False	False	2	0	540	14.5		-
+aotc	com.cotticoffee.cotticlient	2.9.14	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-13	3	-	-	-	-	-	-	-	-	True	False	1	0	7	4.4		-
+aotc	com.csair.mbp	5.2.5	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-14	3	-	-	-	-	-	-	-	-	True	False	1	0	7	3.5		-
+aotc	com.cubic.autohome	21.2.8	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-11	3	-	-	-	-	-	-	-	-	True	False	1	0	7	4.1		-
+aotc	com.dangdang.reader	11.10.10	crash-log	arm64-v8a	True	-	13785	13785	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-2	46219	-	-	-	-	-	-	-	-	True	False	5	0	1560626	11747.1		NO_CODE libflutter.so+0x32e5c4
+aotc	com.dianping.v1	11.77.12	crash-log	arm64-v8a	True	False	1302	1302	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-7	6287	True	-	-	-	-	-	-	同意	True	False	5	0	303781	905.5		NO_CODE libmtguard.so+0x409b4
+aotc	com.didapinche.booking	10.43.0	crash-log	arm64-v8a	True	False	1241	1241	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-15	2927	True	-	-	-	-	-	-	同意	True	False	4	0	141084	435.6	__sprintf_chk	-
+aotc	com.dingtai.wxhn.activity	13.2.2	no-control	arm64-v8a	False	False	1500	1500	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	36	store-0	3	-	-	-	-	True	True	-	-	False	False	1	0	7	3.8		-
+aotc	com.douban.book.reader	6.12.10	no-control	arm64-v8a	False	False	1489	1489	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	37	store-1	3	-	-	-	-	True	True	-	-	False	False	1	0	7	2.4		-
+aotc	com.dragon.read	7.4.9.32	launch	arm64-v8a	True	-	11481	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-11	9594	-	-	-	-	-	-	-	-	False	False	16	0	425584	10022.4		-
+aotc	com.duitang.main	8.83.1	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-1	3	-	-	-	-	-	-	-	-	True	False	1	0	7	6.3		-
+aotc	com.duoduo.child.story	7.1.7.0	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-10	3	-	-	-	-	-	-	-	-	True	False	1	0	7	14.3		-
+aotc	com.duokan.phone.remotecontroller	7.2.5M	tap-only	arm64-v8a	True	False	2175	2175	True	Agree	True	True	-	-	-	click	-	-	-	-	-	-	-	36	store-2	2939	True	-	-	-	True	True	-	Agree	False	False	3	0	134310	867.8		-
+aotc	com.duowan.kiwi	13.6.10	no-control	arm64-v8a	True	False	3465	3465	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	37	store-3	6641	-	-	-	-	True	True	-	-	False	False	5	0	416845	2161.5		-
+aotc	com.eco.global.app	3.18.2	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-4	1729	-	-	-	-	-	-	-	-	True	False	2	0	126089	1332.5		NO_CODE libapk_android_a64.so+0xb4590
+aotc	com.esbook.reader	6.0.8	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-3	431	-	-	-	-	-	-	-	-	True	False	2	0	16911	157.1	__sprintf_chk	-
+aotc	com.eusoft.frhelper	26.12.0	crash-log	arm64-v8a	True	False	9200	9200	True	同意并进入	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-4	19468	True	-	-	-	-	-	-	同意并进入	True	False	5	1	1613708	7772.8		NO_CODE lib_jni_dict.so+0x4a9eac
+aotc	com.feeyo.vz.pro.cdm	5.3.27	no-control	arm64-v8a	False	False	935	935	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	37	store-5	3	-	-	-	-	True	True	-	-	False	False	1	0	7	7.2		-
+aotc	com.fenbi.android.gaozhong	9.38.2	tap-only	arm64-v8a	True	False	2420	2420	True	同意并开始使用	True	True	-	-	-	click	-	-	-	-	-	-	-	37	store-7	1181	True	-	-	-	True	True	-	同意并开始使用	False	False	2	0	55242	493.7		-
+aotc	com.fenbi.android.leo	3.148.0	tap-only	arm64-v8a	True	False	-	12170	True	同意并使用	True	True	-	-	-	click	-	-	-	-	-	-	-	36	store-12	65652	True	-	-	-	True	True	-	同意并使用	False	False	6	0	1083446	9794.8		-
+aotc	com.fenbi.android.servant	6.19.16	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-6	3	-	-	-	-	-	-	-	-	True	False	1	0	7	2.3		-
+aotc	com.fenbi.android.solar	11.104.1	tap-only	arm64-v8a	True	False	2046	2046	True	同意并继续	True	True	-	-	-	click	-	-	-	-	-	-	-	36	store-8	1232	True	-	-	-	True	True	-	同意并继续	False	False	2	0	53704	475.6		-
+aotc	com.fenbi.android.zenglish	7.59.0	tap-only	arm64-v8a	True	False	2326	2326	True	同意	True	True	-	-	-	click	-	-	-	-	-	-	-	37	store-5	4042	True	-	-	-	True	True	-	同意	False	False	4	0	133571	883.2		-
+aotc	com.firebear.androil	4.0.5-r1	crash-log	arm64-v8a	True	False	2350	2350	True	同意并继续	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-6	10183	True	-	-	-	-	-	-	同意并继续	True	False	11	1	485526	3652.5	__assert,__system_property_read,epoll_pwait,pthread_atfork	NO_CODE libsgcore.so+0x9404,NO_CODE libPglbizssdk_ml.so+0x5cfac
+aotc	com.funinput.digit	4.5.14	crash-log	arm64-v8a	True	-	3194	3194	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-7	17168	-	-	-	-	-	-	-	-	True	False	5	0	577245	2061.2		NO_CODE libijkffmpeg.so+0x2f7bb0
+aotc	com.google.android.apps.translate	10.47.83.1045337667.6-release	no-control	arm64-v8a	True	False	2708	2708	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	36	store-12	5923	-	-	-	-	True	True	-	-	False	False	2	0	105721	723.2		-
+aotc	com.gotokeep.keep	9.1.170	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-3	3	-	-	-	-	-	-	-	-	True	False	1	0	7	4.0		-
+aotc	com.greenpoint.android.mc10086.activity	12.5.9	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-8	3	-	-	-	-	-	-	-	-	True	False	1	0	7	6.6		-
+aotc	com.growing.topwidgets	4.4.6	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-9	588	-	-	-	-	-	-	-	-	True	False	3	0	126709	413.4		-
+aotc	com.gstarmc.android	5.22.0	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-10	3	-	-	-	-	-	-	-	-	True	False	1	0	7	4.2		-
+aotc	com.gtgj.view	8.9.8.8	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-11	3	-	-	-	-	-	-	-	-	True	False	1	0	7	1.7		-
+aotc	com.haien.app.TrainPassNative	4.13.0	tap-only	arm64-v8a	True	False	4085	4085	True	同意	True	True	-	-	-	click	-	-	-	-	-	-	-	36	store-12	26183	True	-	-	-	True	True	-	同意	False	False	28	0	1190778	6824.8		-
+aotc	com.haier.uhome.uplus	11.4.0	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-13	3	-	-	-	-	-	-	-	-	True	False	1	0	7	2.6		-
+aotc	com.handsgo.jiakao.android	8.99.8	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-14	1226	-	-	-	-	-	-	-	-	True	False	2	0	62414	687.1		-
+aotc	com.hanweb.android.zhejiang.activity	7.44.1	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-15	3	-	-	-	-	-	-	-	-	True	False	1	0	7	8.1		-
+aotc	com.henzanapp.miaomiaozhe	4.0.0	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-0	41971	-	-	-	-	-	-	-	-	True	False	4	0	855880	6301.8		NO_CODE libflutter.so+0x795f04,NO_CODE libflutter.so+0x5ff544
+aotc	com.hihonor.vmall	26.11.1.0	no-control	arm64-v8a	True	False	1119	1119	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	37	store-1	60	-	-	-	-	True	True	-	-	False	False	2	0	4252	56.1		-
+aotc	com.hlg.daydaytobusiness	5.51.1	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-2	3	-	-	-	-	-	-	-	-	True	False	1	0	7	12.0		-
+aotc	com.hnjiajie.zhixiaole	2.1.7	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-3	3	-	-	-	-	-	-	-	-	True	False	1	0	7	15.4		-
+aotc	com.hoperun.intelligenceportal	3.2.4	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-4	3	-	-	-	-	-	-	-	-	True	False	1	0	7	2.0		-
+aotc	com.hose.ekuaibao	3.1.9	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-5	588	-	-	-	-	-	-	-	-	True	False	3	0	126709	589.6		-
+aotc	com.huaban.android	5.3.8	anr	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-6	210	-	-	-	-	-	-	-	-	False	True	2	0	10169	157.8		-
+aotc	com.huatu.handheld_huatu	7.4.740	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-7	3	-	-	-	-	-	-	-	-	True	False	1	0	7	26.8		-
+aotc	com.huodao.hdphone	9.6.42	crash-log	arm64-v8a	True	False	1691	1691	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-8	2001	True	-	-	-	-	-	-	同意	True	False	5	0	93148	727.7		NO_CODE libnbscrash.so+0x73f4
+aotc	com.huxiu	9.13.7	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-9	3	-	-	-	-	-	-	-	-	True	False	1	0	7	14.5		-
+aotc	com.hypergryph.skland	2.7.0	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-10	3	-	-	-	-	-	-	-	-	True	False	1	0	7	7.8		-
+aotc	com.iflytek.inputmethod	16.0.6	launch	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-4	0	-	-	-	-	-	-	-	-	False	False	-	-	-	-		-
+aotc	com.intsig.BizCardReader	8.27.0.20261113	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-13	3	-	-	-	-	-	-	-	-	True	False	1	0	7	3.8		-
+aotc	com.intsig.camscanner	7.31.5.2612100000	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-3	3	-	-	-	-	-	-	-	-	True	False	1	0	7	13.4		-
+aotc	com.jd.app.reader	4.80.5	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-11	528	-	-	-	-	-	-	-	-	True	False	2	0	20298	135.6		NO_CODE libJDMobileSec.so+0x16f2c
+aotc	com.jd.iots	2.5.1	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-12	528	-	-	-	-	-	-	-	-	True	False	2	0	20298	272.3		NO_CODE libJDMobileSec.so+0x16f2c
+aotc	com.jd.jdlite	15.3.31	crash-log	arm64-v8a	True	False	840	840	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-13	165	True	-	-	-	-	-	-	同意	True	False	2	0	8294	82.3		NO_CODE libjdcrash.so+0x7288
+aotc	com.jdd.motorfans	3.69.00	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-14	512	-	-	-	-	-	-	-	-	True	False	2	0	20770	337.1	__sprintf_chk	-
+aotc	com.jim.qrcode	2.1.11	resume-failed	arm64-v8a	True	False	-	-	True	同意	True	True	-	-	-	click	-	-	-	-	-	-	-	37	store-15	37943	True	-	-	-	True	False	-	同意	False	False	3	0	766692	3974.5		-
+aotc	com.jingdong.app.mall	16.2.85	no-control	arm64-v8a	False	False	1014	1014	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	37	store-7	3	-	-	-	-	True	True	-	-	False	False	1	0	7	6.5		-
+aotc	com.jingyao.easybike	7.1.4	launch	arm64-v8a	True	-	7807	7807	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-0	35421	-	-	-	-	-	-	-	-	False	False	4	1	764081	5326.5		-
+aotc	com.jujie.xbreader	5.13.0	feature-observed	arm64-v8a	True	False	13262	13262	True	书架	True	True	-	-	-	click	-	-	-	-	-	-	-	37	store-1	74165	True	-	True	True	True	True	-	同意 > 本地文件 > 书架	False	False	6	0	3448557	12080.6		-
+aotc	com.jxedt	19.1.0	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-2	314	-	-	-	-	-	-	-	-	True	False	2	0	9157	108.6	_Znwm	-
+aotc	com.kkeji.news.client	5.6.0	crash-log	arm64-v8a	True	False	2933	2933	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-3	6374	True	-	-	-	-	-	-	同意	True	False	3	0	232834	1163.0		-
+aotc	com.kmxs.reader	8.13.5	resume-failed	arm64-v8a	True	False	3506	3506	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	36	store-4	8282	-	-	-	-	True	False	-	-	False	False	9	0	451631	3473.3		-
+aotc	com.koudai.weidian.buyer	7.9.67	no-control	arm64-v8a	True	False	1155	1155	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	37	store-5	23	-	-	-	-	True	True	-	-	False	False	2	0	933	42.4		-
+aotc	com.kuaiduizuoye.scan	7.13.2	no-control	arm64-v8a	False	False	810	810	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	37	store-5	3	-	-	-	-	True	True	-	-	False	False	1	0	7	2.5		-
+aotc	com.kuaikan.comic	8.28.0	crash-log	arm64-v8a	True	False	2880	2880	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-13	4302	True	-	-	-	-	-	-	同意	True	False	7	0	212124	1927.9	__sprintf_chk	-
+aotc	com.kuaishou.nebula	14.11.30.12190	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-15	6169	-	-	-	-	-	-	-	-	True	False	11	0	274473	1169.7	getlogin	-
+aotc	com.kugou.android	22.0.0	tap-only	arm64-v8a	True	-	2071	2071	True	不同意协议，进入基本功能模式	True	True	-	-	-	click	-	-	-	-	-	-	-	37	store-1	3	-	True	-	-	True	True	-	不同意协议，进入基本功能模式	False	False	1	0	7	2.6		-
+aotc	com.kugou.android.lite	5.3.4	tap-only	arm64-v8a	True	False	1963	1963	True	不同意并进入基本功能模式	True	True	-	-	-	click	-	-	-	-	-	-	-	37	store-15	1575	-	True	-	-	True	True	-	不同意并进入基本功能模式	False	False	7	0	69129	657.7		-
+aotc	com.kwai.videoeditor	8.30.0.830003	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-7	8298	-	-	-	-	-	-	-	-	True	False	9	0	226127	962.1		UNDEF_INST
+aotc	com.le123.ysdq	6.3.7	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-6	3	-	-	-	-	-	-	-	-	True	False	1	0	7	2.0		-
+aotc	com.lemon.faceu	7.3.2	crash-log	arm64-v8a	True	False	1111	1111	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-7	5942	True	-	-	-	-	-	-	同意	True	False	5	0	598780	1895.3		NO_CODE libEncryptor.so+0x1a10
+aotc	com.lemon.lv	22.5.0	anr	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-12	73953	-	-	-	-	-	-	-	-	False	True	23	0	2920982	16589.2		-
+aotc	com.letv.android.client	10.10.1	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-1	3	-	-	-	-	-	-	-	-	True	False	1	0	7	12.1		-
+aotc	com.lofter.android	8.3.82	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-8	3	-	-	-	-	-	-	-	-	True	False	1	0	7	8.5		-
+aotc	com.lolaage.tbulu.tools	9.3.1	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-9	1536	-	-	-	-	-	-	-	-	True	False	2	0	75992	375.6		-
+aotc	com.lucky.luckyclient	5.6.25	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-10	3	-	-	-	-	-	-	-	-	True	False	1	0	7	2.6		-
+aotc	com.luna.music	22.1.0	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-3	35660	-	-	-	-	-	-	-	-	True	False	13	0	1010935	9255.6		NO_CODE libEncryptor.so+0x1a10
+aotc	com.lxt.cfmoto	5.9.13	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-11	3	-	-	-	-	-	-	-	-	True	False	1	0	7	12.2		-
+aotc	com.max.xiaoheihe	1.3.406	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-12	49537	-	-	-	-	-	-	-	-	True	False	8	0	1628425	8552.1		NO_CODE libjnidispatch.so+0x14170
+aotc	com.meitu.meipaimv	9.8.000	resume-failed	arm64-v8a	True	False	1304	1304	True	Agree	True	False	-	-	-	click	-	-	-	-	-	-	-	37	store-7	81626	True	-	-	-	False	False	-	Agree	False	False	32	8	4580245	37382.3		-
+aotc	com.meitu.meiyancamera	13.5.00	no-control	arm64-v8a	True	False	4853	4853	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	37	store-5	84873	-	-	-	-	True	True	-	-	False	False	18	0	4068948	19350.5		-
+aotc	com.meitu.poster	8.27.0	launch	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-9	3	-	-	-	-	-	-	-	-	False	False	1	0	7	7.2		-
+aotc	com.meitu.wink	3.25.0	anr	arm64-v8a	True	False	1596	1596	True	Agree	True	True	-	-	-	click	-	-	-	-	-	-	-	36	store-8	92070	True	-	-	-	True	False	-	Agree	False	True	21	0	3345124	25470.8		-
+aotc	com.mfcloudcalculate.networkdisk	3.3.9	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-13	3	-	-	-	-	-	-	-	-	True	False	1	0	7	3.3		-
+aotc	com.microsoft.emmx	159.0.4402.56	crash-log	arm64-v8a	True	-	12975	12975	True	-	-	False	-	-	-	none	-	-	-	-	-	-	-	36	store-16	49639	-	-	-	-	True	True	-	-	True	False	4	5	2412717	13232.0		-
+aotc	com.microsoft.office.excel	16.0.20618.20008	left-app	arm64-v8a	True	False	1533	1533	True	I Agree	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-15	5895	True	-	-	-	-	-	-	I Agree	False	False	6	0	110804	860.5		-
+aotc	com.microsoft.office.onenote	16.0.19725.20156	left-app	arm64-v8a	True	False	1429	1429	True	I Agree	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-13	5890	True	-	-	-	-	-	-	I Agree	False	False	7	0	110290	1588.2		-
+aotc	com.microsoft.office.powerpoint	16.0.20618.20008	left-app	arm64-v8a	True	False	1595	1595	True	I Agree	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-0	5895	True	-	-	-	-	-	-	I Agree	False	False	6	0	110804	1732.2		-
+aotc	com.microsoft.office.word	16.0.20618.20008	left-app	arm64-v8a	True	False	2380	2380	True	I Agree	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-14	5895	True	-	-	-	-	-	-	I Agree	False	False	6	0	110804	1964.6		-
+aotc	com.microsoft.skydrive	6.35	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-1	89432	-	-	-	-	-	-	-	-	True	False	12	12	4469114	7908.9		NO_CODE libqsqlite.so+0x77e80,NO_CODE libQt5Core.so+0x3e2b58
+aotc	com.midea.ai.appliances	11.7.16.1	launch	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-15	27593	-	-	-	-	-	-	-	-	False	False	47	0	1107849	4665.2		-
+aotc	com.mm.android.lc	10.10.2.1218	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-14	13589	-	-	-	-	-	-	-	-	True	False	6	0	447959	3314.3	__sprintf_chk	-
+aotc	com.motoband	5.1.9	no-control	arm64-v8a	True	False	2410	2410	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	37	store-15	10133	-	-	-	-	True	True	-	-	False	False	3	0	304926	1089.7		-
+aotc	com.mt.mtxx.mtxx	12.26.5	left-app	arm64-v8a	True	False	5039	5039	True	Agree	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-6	43817	True	-	-	-	-	-	-	Agree	False	False	12	0	906803	10470.7		-
+aotc	com.mygolbs.mybus	7.5.5	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-0	3	-	-	-	-	-	-	-	-	True	False	1	0	7	3.8		-
+aotc	com.netease.edu.ucmooc	5.6.6	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-0	3	-	-	-	-	-	-	-	-	True	False	1	0	7	2.5		-
+aotc	com.netease.mail	7.27.3	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-2	3	-	-	-	-	-	-	-	-	True	False	1	0	7	8.2		-
+aotc	com.netease.mobimail	7.27.3	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-14	3	-	-	-	-	-	-	-	-	True	False	1	0	7	2.4		-
+aotc	com.netease.yanxuan	9.7.9	crash-log	arm64-v8a	True	False	1519	1519	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-1	3683	True	-	-	-	-	-	-	同意	True	False	8	0	174066	1006.5	__sprintf_chk	-
+aotc	com.newskyer.draw	7.0.10	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-10	3	-	-	-	-	-	-	-	-	True	False	1	0	7	9.9		-
+aotc	com.nowcasting.activity	7.65.0	no-control	arm64-v8a	True	False	2749	2749	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	36	store-2	1625	-	-	-	-	True	True	-	-	False	False	2	0	77775	1069.0		-
+aotc	com.nowcoder.app.florida	3.28.28	crash-log	arm64-v8a	True	-	6426	6426	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-3	35628	-	-	-	-	-	-	-	-	True	False	5	0	848121	4659.9		NO_CODE libflutter.so+0x45cc10
+aotc	com.oppo.store	5.6.1	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-4	19137	-	-	-	-	-	-	-	-	True	False	3	0	753483	6236.1		NO_CODE libsqlcipher.so+0x2d5178
+aotc	com.pandabus.android.zb	1.8.7	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-5	3	-	-	-	-	-	-	-	-	True	False	1	0	7	4.7		-
+aotc	com.pcncn.jj	3.9.4	no-control	arm64-v8a	True	False	1838	1838	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	36	store-6	482	-	-	-	-	True	True	-	-	False	False	2	0	21688	161.9		-
+aotc	com.pcs.knowing_weather	4.0.13	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-7	3	-	-	-	-	-	-	-	-	True	False	1	0	7	13.0		-
+aotc	com.picovr.assistantphone	11.0.1	crash-log	arm64-v8a	True	False	2069	2069	True	同意并继续	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-8	9189	True	-	-	-	-	-	-	同意并继续	True	False	5	0	298116	1782.5		NO_CODE libmetasec_ml.so+0xc41e8
+aotc	com.ptfish.forum	3.6.5	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-9	3	-	-	-	-	-	-	-	-	True	False	1	0	7	2.3		-
+aotc	com.qiekj.user	1.153.0	tap-only	arm64-v8a	True	False	4151	4151	True	同意	True	True	-	-	-	click	-	-	-	-	-	-	-	36	store-10	8935	True	-	-	-	True	True	-	同意	False	False	6	2	345854	3986.0		-
+aotc	com.qihoo.browser	v10.1.7.320	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-9	198	-	-	-	-	-	-	-	-	True	False	2	0	9538	166.0	_Znwm	-
+aotc	com.qiyi.video	17.12.2	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-4	1371	-	-	-	-	-	-	-	-	True	False	4	0	57317	907.8	__sprintf_chk	-
+aotc	com.qiyi.video.lite	6.12.2	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-11	1371	-	-	-	-	-	-	-	-	True	False	4	0	57317	619.8	__sprintf_chk	-
+aotc	com.qq.ac.android	13.3.3	anr	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-12	43358	-	-	-	-	-	-	-	-	False	True	7	0	648751	14277.1		-
+aotc	com.qq.qcloud	6.10.20	crash-log	arm64-v8a	True	False	2985	2985	True	Agree	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-12	26595	True	-	-	-	-	-	-	Agree	True	False	13	12	1208623	4483.7	sem_unlink	NO_CODE libsqlite3x.so+0x4f918
+aotc	com.quark.browser	10.23.5.1210	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-8	2134	-	-	-	-	-	-	-	-	True	False	3	0	115775	1111.4		-
+aotc	com.qunhe.designer	5.77.3	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-13	3	-	-	-	-	-	-	-	-	True	False	1	0	7	15.0		-
+aotc	com.rednet.moment	15.3	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-14	3	-	-	-	-	-	-	-	-	True	False	1	0	7	6.1		-
+aotc	com.saicmotor.tocapp	3.4.1	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-15	314	-	-	-	-	-	-	-	-	True	False	2	0	9156	375.2	_Znwm	-
+aotc	com.sankuai.meituan	12.71.402	crash-log	arm64-v8a	True	False	1832	1832	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-0	26129	True	-	-	-	-	-	-	同意	True	False	13	13	1061519	7646.6		NO_CODE libmtguard.so+0x40998
+aotc	com.sankuai.meituan.takeoutnew	8.88.3	crash-log	arm64-v8a	True	False	1212	1212	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-1	5618	True	-	-	-	-	-	-	同意	True	False	3	0	270561	859.7		NO_CODE libmtguard.so+0x4099c
+aotc	com.sankuai.movie	9.85.0	crash-log	arm64-v8a	True	False	1739	1739	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-2	12782	True	-	-	-	-	-	-	同意	True	False	9	2	621058	8251.9		NO_CODE libmtguard.so+0x40998
+aotc	com.sdhs.easy.high.road	5.10.14	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-3	3	-	-	-	-	-	-	-	-	True	False	1	0	7	3.5		-
+aotc	com.sdu.didi.psnger	8.1.2	no-control	arm64-v8a	True	False	1039	1039	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	37	store-1	39	-	-	-	-	True	True	-	-	False	False	2	0	2865	90.2		-
+aotc	com.sf.activity	9.98.0	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-4	1198	-	-	-	-	-	-	-	-	True	False	2	0	63544	633.1		-
+aotc	com.sfacg	5.2.96	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-5	12	-	-	-	-	-	-	-	-	True	False	2	0	973	81.6		-
+aotc	com.sgcc.wsgw.cn	3.2.5	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-6	1198	-	-	-	-	-	-	-	-	True	False	2	0	63543	844.1		-
+aotc	com.shoujiduoduo.ringtone	8.10.57.1	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-9	3	-	-	-	-	-	-	-	-	True	False	1	0	7	5.4		-
+aotc	com.showstartfans.activity	5.8.5	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-7	3	-	-	-	-	-	-	-	-	True	False	1	0	7	6.2		-
+aotc	com.shuqi.controller	12.7.3.271	crash-log	arm64-v8a	True	False	4487	4487	True	同意并继续	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-4	15330	True	-	-	-	-	-	-	同意并继续	True	False	3	0	843869	3482.7		-
+aotc	com.sina.news	8.64.0	left-app	arm64-v8a	True	False	10451	10451	True	同意并继续	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-7	88673	True	-	-	-	-	-	-	同意并继续	False	False	18	2	3794419	15263.2		-
+aotc	com.sina.weibo	16.12.2	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-3	3923	-	-	-	-	-	-	-	-	True	False	5	0	127972	1487.3		-
+aotc	com.sinovatech.unicom.ui	13.3	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-8	3	-	-	-	-	-	-	-	-	True	False	1	0	7	6.7		-
+aotc	com.skyplatanus.crucio	5.42.01	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-9	2973	-	-	-	-	-	-	-	-	True	False	4	0	151097	668.4	__sprintf_chk	-
+aotc	com.smile.gifmaker	14.11.30.51813	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-14	11319	-	-	-	-	-	-	-	-	True	False	15	4	522120	4001.9	getlogin	-
+aotc	com.smzdm.client.android	11.2.10	crash-log	arm64-v8a	True	False	2124	2124	True	同意并继续	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-10	53208	True	-	-	-	-	-	-	同意并继续	True	False	6	0	1750493	13708.4	__sprintf_chk	-
+aotc	com.sohu.inputmethod.sogou	20.21.1	resume-failed	arm64-v8a	True	False	-	33574	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	36	store-2	32525	-	-	-	-	True	False	-	-	False	False	9	0	1359223	36430.1		-
+aotc	com.sohu.sohuvideo	10.2.91	anr	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-7	35799	-	-	-	-	-	-	-	-	False	True	6	0	1721660	12751.0		-
+aotc	com.ss.android.article.lite	19.5.0.0	anr	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-12	24312	-	-	-	-	-	-	-	-	False	True	26	0	856459	19322.8	scandir	-
+aotc	com.ss.android.article.news	19.5.0	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-6	20933	-	-	-	-	-	-	-	-	True	False	18	0	753035	5236.8	scandir	NO_CODE,NO_CODE libEncryptor.so+0x1a10
+aotc	com.ss.android.article.video	10.9.0	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-11	10962	-	-	-	-	-	-	-	-	True	False	14	0	463143	2512.2		NO_CODE libmetasec_ml.so+0x1732f4
+aotc	com.ss.android.auto	9.3.6	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-14	18890	-	-	-	-	-	-	-	-	True	False	15	0	670653	3481.1		NO_CODE libmetasec_ml.so+0x173034
+aotc	com.ss.android.lark	8.11.8	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-13	3106	-	-	-	-	-	-	-	-	True	False	5	0	153315	763.4	scandir	-
+aotc	com.ss.android.ugc.aweme	41.6.0	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-10	12	-	-	-	-	-	-	-	-	True	False	2	0	1081	50.9		-
+aotc	com.ss.android.ugc.aweme.lite	41.6.0	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-11	12	-	-	-	-	-	-	-	-	True	False	2	0	1081	182.4		-
+aotc	com.ss.android.ugc.live	41.6.0	unavailable	-	-	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-13	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-
+aotc	com.sup.android.superb	6.7.0	launch	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-11	3560	-	-	-	-	-	-	-	-	False	False	9	0	284899	1327.4		-
+aotc	com.svw.sc.mos	5.3.0	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-12	3	-	-	-	-	-	-	-	-	True	False	1	0	7	2.7		-
+aotc	com.taobao.trip	10.0.16.104	crash-log	arm64-v8a	True	False	2146	2146	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-8	15665	True	-	-	-	-	-	-	同意	True	False	10	0	516512	2808.4		NO_CODE libmain.so+0x1459c4
+aotc	com.tencent.docs	3.15.0	resume-failed	arm64-v8a	True	False	-	-	True	-	-	False	-	-	-	none	-	-	-	-	-	-	-	37	store-11	103822	-	-	-	-	False	False	-	-	False	False	8	8	6480560	23458.5		-
+aotc	com.tencent.karaoke	11.6.38.278	crash-log	arm64-v8a	True	False	7823	7823	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-2	19538	True	-	-	-	-	-	-	同意	True	False	7	0	807632	11434.7		NO_CODE libWnsLiteNetwork.so+0x1595f8
+aotc	com.tencent.map	11.9.0	unavailable	-	-	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-0	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-
+aotc	com.tencent.mm	8.0.81	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-14	4821	-	-	-	-	-	-	-	-	True	False	4	0	128440	1136.1		GUEST_ABORT
+aotc	com.tencent.mobileqq	9.5.0	no-control	arm64-v8a	True	False	4889	4889	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	37	store-5	189524	-	-	-	-	True	True	-	-	False	False	18	0	4303493	14603.1		-
+aotc	com.tencent.mtt	20.9.0.0041	crash-log	arm64-v8a	True	False	6344	6344	True	同意并继续	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-6	11688	True	-	-	-	-	-	-	同意并继续	True	False	8	9	575234	7002.3		-
+aotc	com.tencent.news	8.1.00	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-5	18778	-	-	-	-	-	-	-	-	True	False	7	0	677204	2223.6		-
+aotc	com.tencent.qqlive	9.05.06.32669	crash-log	arm64-v8a	True	-	11183	11183	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-6	34052	-	-	-	-	-	-	-	-	True	False	11	8	1340167	12354.1		-
+aotc	com.tencent.qqmusic	21.0.7.8	tap-only	arm64-v8a	True	False	2402	2402	True	同意	True	True	-	-	-	click	-	-	-	-	-	-	-	36	store-0	53427	True	-	-	-	True	True	-	同意	False	False	22	9	2369126	35095.0		-
+aotc	com.tencent.qqmusicpad	6.9.0.7	crash-log	arm64-v8a	True	False	3930	3930	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-14	58110	True	-	-	-	-	-	-	同意	True	False	15	3	2561983	19437.6		-
+aotc	com.tencent.qqpinyin	8.7.12	no-control	arm64-v8a	True	False	1588	1588	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	37	store-1	2971	-	-	-	-	True	True	-	-	False	False	3	0	140162	697.8		-
+aotc	com.tencent.qt.qtl	12.11.0	crash-log	arm64-v8a	True	False	1806	1806	True	同意并使用	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-13	8051	True	-	-	-	-	-	-	同意并使用	True	False	7	0	352096	1433.3		-
+aotc	com.tencent.tim	4.1.0	no-control	arm64-v8a	True	False	6672	6672	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	36	store-8	55223	-	-	-	-	True	True	-	-	False	False	16	2	1922215	10389.8		-
+aotc	com.tencent.tmgp.bh3	9.2.0	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-2	2122	-	-	-	-	-	-	-	-	True	False	2	0	111471	1852.6	_Znam,_Znwm	-
+aotc	com.tencent.tmgp.hcr2	2.0.7	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-3	2872	-	-	-	-	-	-	-	-	True	False	2	1	117134	484.2		-
+aotc	com.tencent.tmgp.supercell.hayday	1.75.1	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-15	46456	-	-	-	-	-	-	-	-	True	False	3	0	674264	4499.8	_Znam,_Znwm	-
+aotc	com.tencent.ttpic	7.2.0.4.363	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-1	15318	-	-	-	-	-	-	-	-	True	False	8	0	563836	1929.7		NO_CODE libYTCommon.so+0xda96c
+aotc	com.tencent.weishi	8.208.1.488	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-8	28615	-	-	-	-	-	-	-	-	True	False	7	0	1134181	5501.2		-
+aotc	com.tencent.wemeet.app	3.50.0.449	no-control	arm64-v8a	True	False	13514	13514	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	36	store-12	30757	-	-	-	-	True	True	-	-	False	False	4	0	949235	10409.7		-
+aotc	com.tencent.wetype	4.0.2	anr	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-4	58539	-	-	-	-	-	-	-	-	False	True	10	0	3059717	11330.4		-
+aotc	com.tencent.wework	5.0.16	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-11	23123	-	-	-	-	-	-	-	-	True	False	8	3	1051116	5893.7		GUEST_ABORT
+aotc	com.tencent.zebra	4.3.7.697	no-control	arm64-v8a	True	False	6528	6528	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	36	store-14	16977	-	-	-	-	True	True	-	-	False	False	12	0	886019	5095.6		-
+aotc	com.thestore.main	8.9.27	crash-log	arm64-v8a	True	False	1562	1562	True	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-15	20308	-	-	-	-	-	-	-	-	True	False	7	0	673112	3204.7		NO_CODE libWangyinCryptoLib.so+0x15154c
+aotc	com.tiqiaa.icontrol	5.4.4.8	no-control	arm64-v8a	True	False	4720	4720	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	36	store-0	35631	-	-	-	-	True	True	-	-	False	False	5	0	865704	3673.5		-
+aotc	com.tmall.wireless	15.96.0	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-1	2161	-	-	-	-	-	-	-	-	True	False	2	0	62412	533.8		-
+aotc	com.tongcheng.android	11.5.5	unavailable	-	-	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-2	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-
+aotc	com.topgether.sixfoot	4.51.2	no-control	arm64-v8a	True	False	14347	14347	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	36	store-8	86689	-	-	-	-	True	True	-	-	False	False	8	0	3059294	17801.7		-
+aotc	com.tudou.android	11.0.83	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-8	2136	-	-	-	-	-	-	-	-	True	False	2	0	61439	860.8		-
+aotc	com.ucmobile.lite	19.2.9.1466	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-6	3473	-	-	-	-	-	-	-	-	True	False	3	0	123605	1007.2		-
+aotc	com.umetrip.android.msky.app	8.7.1	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-3	3	-	-	-	-	-	-	-	-	True	False	1	0	7	4.8		-
+aotc	com.upupoo.apu.mobile	5.1.2	lost-focus	arm64-v8a	True	-	-	-	True	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-4	56071	-	-	-	-	-	-	-	-	False	False	14	0	2570887	19479.4		-
+aotc	com.vgjump.jump	3.30.47	crash-log	arm64-v8a	True	False	2291	2291	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-5	22163	True	-	-	-	-	-	-	同意	True	False	6	3	802836	10593.3		NO_CODE libumeng-spy.so+0x8880
+aotc	com.videogo	7.9.10.261211	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-6	3	-	-	-	-	-	-	-	-	True	False	1	0	7	7.6		-
+aotc	com.vivo.browser	27.1.11.0	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-7	3140	-	-	-	-	-	-	-	-	True	False	5	0	160462	587.4		-
+aotc	com.vivo.space	13.6.2.0	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-8	2230	-	-	-	-	-	-	-	-	True	False	4	0	172662	1050.8		-
+aotc	com.weaver.emobile7	7.0.79.20261102	crash-log	arm64-v8a	True	False	1196	1196	True	Agree	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-9	26115	True	-	-	-	-	-	-	Agree	True	False	5	1	1116582	3708.1		-
+aotc	com.weico.international	7.0.4	launch	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-10	1345	-	-	-	-	-	-	-	-	False	False	3	0	63725	537.8		-
+aotc	com.wondertek.paper	12.1.2	crash-log	arm64-v8a	True	False	1473	1473	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-11	1745	True	-	-	-	-	-	-	同意	True	False	5	0	80479	485.0	__sprintf_chk	NO_CODE libumeng-spy.so+0xc578
+aotc	com.wuba.zhuanzhuan	12.23.0	crash-log	arm64-v8a	True	False	1505	1505	True	同意	True	False	-	-	-	click	-	-	-	-	-	-	-	36	store-12	77385	True	-	-	-	False	False	-	同意	True	False	63	1	3315448	17335.1	__sprintf_chk,fnmatch	NO_CODE libnbscrash.so+0x73f4
+aotc	com.wudaokou.hippo	8.15.0	crash-log	arm64-v8a	True	False	1304	1304	True	Agree	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-13	4120	True	-	-	-	-	-	-	Agree	True	False	3	0	137624	1330.4		NO_CODE libmain.so+0x150934
+aotc	com.x.istar	2.1.8	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-14	3	-	-	-	-	-	-	-	-	True	False	1	0	7	6.8		-
+aotc	com.x2era.xcloud.app	4.1.9	no-control	arm64-v8a	True	False	1872	1872	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	37	store-15	1123	-	-	-	-	True	True	-	-	False	False	2	0	51483	523.3		-
+aotc	com.xbxxhz.box	4.56.0	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-0	227	-	-	-	-	-	-	-	-	True	False	2	0	24531	155.4		UNDEF_INST
+aotc	com.xiaomi.hm.health	6.16.1	crash-log	arm64-v8a	True	-	2624	2624	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-10	4049	-	-	-	-	-	-	-	-	True	False	5	0	195461	2003.3		-
+aotc	com.xiaomi.smarthome	11.10.703	no-control	arm64-v8a	True	False	2303	2303	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	37	store-5	2772	-	-	-	-	True	True	-	-	False	False	4	0	140162	989.6		-
+aotc	com.ximalaya.ting.android	10.0.0.3	no-control	arm64-v8a	True	False	5626	5626	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	36	store-10	2849	-	-	-	-	True	True	-	-	False	False	6	0	149871	3143.5		-
+aotc	com.ximalaya.ting.lite	3.5.21.3	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-12	3	-	-	-	-	-	-	-	-	True	False	1	0	7	6.2		-
+aotc	com.xingin.xhs	9.59.3	crash-log	arm64-v8a	True	False	2117	2117	True	Agree	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-15	10760	True	-	-	-	-	-	-	Agree	True	False	16	0	617644	3813.9		NO_CODE libtiny.so+0x1694ac
+aotc	com.xs.fm	6.8.6.32	lost-focus	arm64-v8a	True	-	-	-	True	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-9	100178	-	-	-	-	-	-	-	-	False	False	21	13	2973498	9004.7		-
+aotc	com.xt.retouch	16.5.0	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-13	10550	-	-	-	-	-	-	-	-	True	False	12	0	456473	2148.5		NO_CODE libmetasec_ml.so+0x173034
+aotc	com.xtuone.android.syllabus	9.9.57	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-1	3	-	-	-	-	-	-	-	-	True	False	1	0	7	2.5		-
+aotc	com.xueersi.parentsmeeting	11.04.09	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-13	808	-	-	-	-	-	-	-	-	True	False	2	0	98614	788.8		GUEST_BRK
+aotc	com.xuexiaoyi.xxy	2.3.5	no-control	arm64-v8a	True	False	2708	2708	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	36	store-2	3350	-	-	-	-	True	True	-	-	False	False	7	0	162013	1163.8		-
+aotc	com.xunmeng.pinduoduo	8.36.0	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-6	8001	-	-	-	-	-	-	-	-	True	False	8	0	268112	1761.2		NO_CODE libpdd_secure.so+0x54938
+aotc	com.xyhui	7.2.05	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-3	3	-	-	-	-	-	-	-	-	True	False	1	0	7	5.5		-
+aotc	com.yaya.zone	13.16.2	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-4	3	-	-	-	-	-	-	-	-	True	False	1	0	7	9.0		-
+aotc	com.ydtx.camera	7.0.8	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-5	3	-	-	-	-	-	-	-	-	True	False	1	0	7	5.4		-
+aotc	com.yek.android.uniqlo	5.7.10	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-6	3	-	-	-	-	-	-	-	-	True	False	1	0	7	5.3		-
+aotc	com.yiban.app	5.2.7	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-7	883	-	-	-	-	-	-	-	-	True	False	3	0	183001	641.7		UNDEF_INST
+aotc	com.yiche.autoeasy	11.68.2	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-4	3	-	-	-	-	-	-	-	-	True	False	1	0	7	2.2		-
+aotc	com.yidoutang.app	6.8.2	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-8	3	-	-	-	-	-	-	-	-	True	False	1	0	7	10.6		-
+aotc	com.yipiao	10.27.4	crash-log	arm64-v8a	True	False	1556	1556	True	同意并继续	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-9	3778	True	-	-	-	-	-	-	同意并继续	True	False	7	0	467455	1633.9	__sprintf_chk	-
+aotc	com.yongyou	6.36.1	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-10	3	-	-	-	-	-	-	-	-	True	False	1	0	7	2.7		-
+aotc	com.youdao.dict	12.0.15	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-3	3	-	-	-	-	-	-	-	-	True	False	1	0	7	12.3		-
+aotc	com.youdao.translator	4.3.56	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-11	3	-	-	-	-	-	-	-	-	True	False	1	0	7	8.9		-
+aotc	com.youku.phone	11.2.31	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-5	2136	-	-	-	-	-	-	-	-	True	False	2	0	61439	577.3		-
+aotc	com.youloft.calendar	7.5.9	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-2	3	-	-	-	-	-	-	-	-	True	False	1	0	7	6.4		-
+aotc	com.youxiake	10.0.9	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-12	3	-	-	-	-	-	-	-	-	True	False	1	0	7	4.4		-
+aotc	com.yozo.office	3.2.2587.7	tap-only	arm64-v8a	True	False	1828	1828	True	同意	True	True	-	-	-	click	-	-	-	-	-	-	-	36	store-10	499	True	-	-	-	True	True	-	同意	False	False	2	0	29967	192.2		-
+aotc	com.zeekrlife.mobile	5.1.3	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-13	11958	-	-	-	-	-	-	-	-	True	False	3	0	136354	703.5		-
+aotc	com.zhihu.android	11.20.0	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-14	614	-	-	-	-	-	-	-	-	True	False	4	0	26177	500.4	__sprintf_chk	-
+aotc	com.zhihu.android.lite	10.93.0	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-13	18132	-	-	-	-	-	-	-	-	True	False	7	0	482650	1747.3	__sprintf_chk	-
+aotc	com.zhihu.daily.android	3.6.9	tap-only	arm64-v8a	True	False	943	943	True	我同意	True	True	-	-	-	click	-	-	-	-	-	-	-	37	store-15	979	True	-	-	-	True	True	-	我同意	False	False	4	0	35749	676.6		-
+aotc	com.zivn.cloudbrush3	2.5.8	feature-observed	arm64-v8a	True	False	1141	1141	True	精选	True	True	-	-	-	click	-	-	-	-	-	-	-	36	store-14	2237	True	-	True	True	True	True	-	同意 > 发现 > 精选	False	False	5	0	104652	821.6	__sprintf_chk	-
+aotc	com.zmzx.college.search	2.72.0	no-control	arm64-v8a	False	False	1015	1015	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	37	store-15	3	-	-	-	-	True	True	-	-	False	False	1	0	7	2.4		-
+aotc	com.zuoyebang.airclass	10.26.0	no-control	arm64-v8a	True	False	1559	1559	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	37	store-11	1123	-	-	-	-	True	True	-	-	False	False	2	0	51531	490.0		-
+aotc	com.zy.flt_yishang	3.3.400	crash-log	arm64-v8a	True	-	9850	9850	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-0	43063	-	-	-	-	-	-	-	-	True	False	3	0	1214412	8005.7		NO_CODE libflutter.so+0x5ef048,NO_CODE libflutter.so+0x7995ec
+aotc	org.daai.netcheck	2.3.0	no-control	arm64-v8a	False	False	1021	1021	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	37	store-1	3	-	-	-	-	True	True	-	-	False	False	1	0	7	3.2		-
+aotc	tv.danmaku.bili	9.24.0	anr	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-10	37261	-	-	-	-	-	-	-	-	False	True	10	0	1078548	5874.4		-
+aotc	tv.danmaku.bilibilihd	2.5.0	no-control	arm64-v8a	True	False	17048	17048	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	36	store-10	48256	-	-	-	-	True	True	-	-	False	False	12	0	1327832	14777.9		-
+aotc	vStudio.Android.Camera360	9.9.62	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-2	924	-	-	-	-	-	-	-	-	True	False	3	0	40792	554.3		NO_CODE libsecsdk.so+0x153dc

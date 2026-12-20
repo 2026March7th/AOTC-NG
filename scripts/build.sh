@@ -25,4 +25,7 @@ test -s "$built"
 mkdir -p "$root/out"
 cp -f "$built" "$root/out/libaotc.so"
 cp -f "$built" "$work/libaotc.so"
-sha256sum "$root/out/libaotc.so"
+tc="${NDK:-${ANDROID_NDK_HOME:?set NDK or ANDROID_NDK_HOME}}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+"$tc/x86_64-linux-android26-clang" -O2 -Wall -Wextra -Werror -fPIE -pie \
+    -I"$src/nativebridge" "$src/tools/precompile.c" -ldl -o "$root/out/aotc-prepare"
+sha256sum "$root/out/libaotc.so" "$root/out/aotc-prepare"

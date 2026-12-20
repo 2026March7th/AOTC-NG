@@ -1,0 +1,13 @@
+run	api	attempt	package	version	abi	status	controls	loaded	playback	crash	anr	backend_calls	object_hits	translation_ms	bridge_errors
+50617311107	36	0	com.xs.fm	6.8.6.32	arm64-v8a	lost-focus	-	True	-	False	False	17	0	12495.4	-
+50617311107	36	0	tv.danmaku.bili	9.24.0	arm64-v8a	anr	Accept	True	-	False	True	34	34	67513.2	-
+50617311107	36	1	com.xs.fm	6.8.6.32	arm64-v8a	launch	-	True	-	False	False	0	14	2802.7	-
+50617311107	36	1	tv.danmaku.bili	9.24.0	arm64-v8a	anr	-	True	-	False	True	17	20	46113.8	-
+50617311107	36	2	com.xs.fm	6.8.6.32	arm64-v8a	launch	-	True	-	False	False	4	13	11853.1	-
+50617311107	36	2	tv.danmaku.bili	9.24.0	arm64-v8a	anr	-	True	-	False	True	14	21	44390.4	-
+50617311107	37	0	com.xs.fm	6.8.6.32	arm64-v8a	launch	-	True	-	False	False	17	0	8404.3	-
+50617311107	37	0	tv.danmaku.bili	9.24.0	arm64-v8a	anr	Accept	True	-	False	True	36	32	56387.7	-
+50617311107	37	1	com.xs.fm	6.8.6.32	arm64-v8a	launch	-	True	-	False	False	0	34	2053.4	-
+50617311107	37	1	tv.danmaku.bili	9.24.0	arm64-v8a	launch	-	True	-	False	False	10	11	5866.3	-
+50617311107	37	2	com.xs.fm	6.8.6.32	arm64-v8a	lost-focus	-	True	-	False	False	0	85	4817.4	-
+50617311107	37	2	tv.danmaku.bili	9.24.0	arm64-v8a	anr	-	False	-	False	True	-	-	-	-

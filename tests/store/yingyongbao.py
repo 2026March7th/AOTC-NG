@@ -1,4 +1,4 @@
-"""Explicitly enabled, offline UI flow for the pinned YingYongBao corpus."""
+"""Explicitly enabled UI flow for the pinned YingYongBao corpus."""
 import json
 import os
 import re
@@ -6,11 +6,15 @@ import time
 import xml.etree.ElementTree as ET
 
 FEATURES = (
-    "本地音乐", "本地视频", "本地播放", "播放", "试听", "开始游戏", "练习", "单机模式", "离线模式",
+    "本地播放", "播放", "试听", "立即播放", "播放全部", "开始播放", "继续播放", "Play", "Play all",
+    "本地音乐", "本地视频", "开始游戏", "练习", "单机模式", "离线模式",
     "本地", "影视", "综艺", "音乐", "视频", "精选", "排行榜", "文件", "文件夹", "书架", "书库", "阅读", "分类", "发现", "推荐", "搜索", "日历", "工具",
     "每日一句", "频道", "要闻", "热门", "榜单", "歌曲", "书城", "漫画", "首页", "本地文件", "我的音乐",
     "Toy model", "Purikura", "History", "Browse", "Offline", "Library", "Music", "Videos", "Explore",
-    "文档", "最近", "历史记录", "我的", "设置", "关于", "Play", "Local", "Search", "Settings",
+    "文档", "最近", "历史记录", "我的", "设置", "关于", "Local", "Search", "Settings",
+    "天气", "预报", "时刻表", "路线", "课程", "目录", "首页推荐", "精选推荐", "听书", "随便听听",
+    "有声书", "有声小说", "免费专区", "歌单", "电台", "推荐视频", "短视频", "全部分类", "放映厅",
+    "Home", "Discover", "Recommended", "Trending", "Radio", "Books", "Files", "Tools", "More",
 )
 GUEST = ("游客模式", "游客体验", "先逛逛", "暂不登录", "跳过", "稍后再说", "暂不开启", "我知道了",
          "以后再说", "暂不", "进入首页", "稍后", "直接进入", "进入应用", "跳过登录", "先体验", "游客访问", "基本功能模式", "Skip", "Not now", "Not Now", "Guest mode")
@@ -52,7 +56,7 @@ def choose(xml, pkg, accepted, used):
         if not match:
             continue
         x, y, right, bottom = map(int, match.groups())
-        if x < right <= 1280 and y < bottom <= 1280:
+        if x < right <= 720 and y < bottom <= 1280:
             nodes[label] = ((x + right) // 2, (y + bottom) // 2)
     text = "\n".join(labels)
     if RESTRICTED.search(text):
@@ -71,7 +75,7 @@ def choose(xml, pkg, accepted, used):
 
 
 def deny_optional_prompt(sh):
-    """Dismiss only Android's own deny button in an offline AVD."""
+    """Dismiss only Android's own deny button in a disposable AVD."""
     focus = sh("dumpsys window | grep -m1 'mCurrentFocus='")
     owner = re.search(r" (com\.(?:google\.)?android\.permissioncontroller)/", focus)
     if not owner:
@@ -93,6 +97,16 @@ def deny_optional_prompt(sh):
     return False
 
 
+def is_playing(media, package):
+    """Require the player identity and active state in the same session."""
+    sessions = re.split(r"(?m)^\s*Session #\d+", media)[1:]
+    return any(
+        re.search(r"\bpackage=" + re.escape(package) + r"(?=\s|$)", session)
+        and re.search(r"state=PlaybackState \{state=(?:PLAYING\()?3\b", session)
+        for session in sessions
+    )
+
+
 def exercise(row, folder, component, pid):
     from drive import changed_pixels, foreground, sh, shot
 
@@ -111,7 +125,7 @@ def exercise(row, folder, component, pid):
         (folder / f"screen-{step}.json").write_text(json.dumps(labels, ensure_ascii=False))
         before = shot(folder / f"screen-{step}.png")
         if not choice:
-            if not step and not labels:
+            if step < 3 and (not labels or step == 0 or (actions and actions[-1]["role"] == "privacy")):
                 time.sleep(3)
                 continue
             break
@@ -134,14 +148,19 @@ def exercise(row, folder, component, pid):
         after = shot(folder / f"after-{step}.png")
         action["change"] = changed_pixels(before, after)
         if role == "feature":
-            row["feature_changed"] = action["change"] >= 0.02
-            if label in {"播放", "本地播放", "试听", "Play"}:
-                media = sh("dumpsys media_session")
-                (folder / "media.txt").write_text(media)
-                row["playback"] = any(
-                    re.search(r"package=" + re.escape(pkg) + r"\s", block)
-                    and re.search(r"state=PlaybackState \{state=(?:PLAYING\()?3\b", block)
-                    for block in re.split(r"(?m)^\s*Session #\d+", media)[1:])
+            row["feature_changed"] = row.get("feature_changed", False) or action["change"] >= 0.02
+            if label in {"播放", "本地播放", "试听", "立即播放", "播放全部", "开始播放", "继续播放", "Play", "Play all"}:
+                for attempt in range(3):
+                    if attempt:
+                        time.sleep(3)
+                    media = sh("dumpsys media_session")
+                    (folder / f"media-{attempt}.txt").write_text(media)
+                    row["playback"] = is_playing(media, pkg)
+                    if row["playback"]:
+                        break
+            elif sum(a["role"] == "feature" for a in actions) == 1:
+                # A category or library can reveal a separate playback control.
+                continue
             break
     if sh("input keyevent KEYCODE_HOME"):
         return "home-failed"

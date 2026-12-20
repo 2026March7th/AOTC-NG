@@ -19,12 +19,12 @@ bool android_native_start(const char* library_dir, char* error, size_t error_siz
 }
 
 bool android_native_start_cached(const char* library_dir, const char* root, char* error, size_t error_size) {
-    char* cache = root ? snx_path_join(root, "android-jit") : NULL;
+    char* cache = root ? snx_path_join(root, "android-aot") : NULL;
     bool ok = bridge_init(cache, error, error_size);
     free(cache);
     if (!ok) return false;
     hle_libc_init();
-    hle_code_init();
+    if (!hle_code_init(error, error_size)) return false;
     if (library_dir) linker_set_library_dir(library_dir);
     return true;
 }

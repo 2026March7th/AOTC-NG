@@ -61,7 +61,10 @@ static void mkdir_p(const char* path) {
 
 /* Do not put compiled code in a shared writable directory. */
 static bool pick_cache_dir(const char* private_dir) {
-    const char* candidates[] = {getenv("AOTC_CACHE"), private_dir, getenv("TMPDIR")};
+    const char* override = getenv("AOTC_CACHE");
+    const char* candidates[] = {override, private_dir, getenv("TMPDIR")};
+    /* An explicit cache selects exactly one object repository. */
+    if (override && *override) candidates[1] = candidates[2] = NULL;
     for (unsigned i = 0; i < sizeof candidates / sizeof candidates[0]; ++i) {
         const char* path = candidates[i];
         if (!path || path[0] != '/' || strlen(path) >= sizeof g_cache_dir) continue;
@@ -162,7 +165,7 @@ static const char* signature(const char* shorty, uint32_t len, AotcJniCallType t
 
 static void* nb_typed_trampoline(void* handle, const char* name, const char* shorty, uint32_t len,
                                  AotcJniCallType type) {
-    if (!handle || !name) return NULL;
+    if (bridge_preparing() || !handle || !name) return NULL;
     GuestLibrary* lib = (GuestLibrary*)handle;
     bool vm_callback = !strcmp(name, "JNI_OnLoad") || !strcmp(name, "JNI_OnUnload");
     uint64_t fn = linker_symbol(lib, name);

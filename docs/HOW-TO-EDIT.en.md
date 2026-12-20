@@ -1,6 +1,6 @@
 # Source guide
 
-[中文](HOW-TO-EDIT.md) · English · [Build](BUILD.en.md) · [Results](RESULTS.en.md)
+[中文](HOW-TO-EDIT.md) · English · [Build](BUILD.en.md) · [Results](STATIC-AOT.en.md)
 
 Edit `engine/src/android/` in this repository. Use a separate ScarletNX build tree. `scripts/build.sh` overwrites matching bridge sources there and checks each copy byte for byte.
 
@@ -17,9 +17,21 @@ Edit `engine/src/android/` in this repository. Use a separate ScarletNX build tr
 
 `system_libraries` in `hle.c` selects bare library names handled by the bridge. Keep `prebuilt/guest/system_libraries.txt` in sync. Direct `svc` uses x8 and x0–x5 with the guest kernel. Unsupported calls return raw `-ENOSYS`. Some missing imports return zero, which can allow execution to continue with incorrect results.
 
-The pinned `scripts/recompiler.patch` changes a build copy of ScarletNX. The Android x86-64 loader shares one code arena across modules. The bridge publishes only descriptor entries and caches relocatable objects as `.x64.objs`. At load time the linker gathers up to 128 roots from relocated constructors, JNI exports and NativeActivity. Each read-only executable segment receives deduplicated hints before constructors run. The budget is about 16,384 reachable instructions per segment, subject to function boundaries. Uncovered code is translated on first use. If an object cannot be loaded into the arena, the bridge tries linking and loading a separate module. It keeps the two cache formats separate.
+## Static compilation and object reuse
 
-The compiler bounds VM-generated traces to 4 KiB pages. When a whole region loses execute permission, the bridge withdraws its entries. On reactivation it checks the source bytes of each unit and republishes only unchanged units. A partial remap retires overlapping units. Old machine code stays mapped for threads still executing it, so repeated rewrites can increase memory use.
+The linker gathers relocated pointers, constructors, dynamic symbols and common `.eh_frame_hdr` entries. The bridge deduplicates them per executable segment and calls `snx_recompile_ranges`. IRELATIVE resolvers run after publication. `scripts/recompiler.patch` and `scripts/codegen.patch` apply only to build copies. `bridge/static_module.inc` checks the object store before function discovery.
+
+`bridge/static_blocks.inc` uses the discovery bitmap to complete uncovered nonzero runs in groups of up to 256 instructions. It adds entry points at branch and range boundaries. Earlier read-only segments supply switch data and participate in the object cache key. Link-relative branch candidates are hints. The guest register still determines the actual destination. Executable segments can also contain constants, so entry counts do not measure instruction coverage.
+
+| `AOTC_MODE` | Missing object | Guest execution |
+| --- | --- | --- |
+| `static` (default) | Compile the segment at library load | Yes |
+| `prepare` | Compile and save, fail on write errors | No |
+| `load-only` | Reject the load | Prepared objects only |
+
+Set the mode and `AOTC_CACHE` before bridge initialization. Use a fresh process for each mode. The private `android-aot/` directory stores objects keyed by backend version, architecture features, code addresses, bytes and entry sets. Load order and address changes can cause misses. Never share the object directory across UIDs. Normal Android installation does not invoke the helper automatically.
+
+`[AOT] ready/roots` counts discovered entry points only. `entries` counts dispatch entries. `builds` and `hits` are cumulative backend calls and object hits for one process. `NO_CODE` identifies a missing target. Anonymous executable mappings and dynamically generated code are unsupported. Guest network requests use the Android application UID. `AOTC_OFFLINE=1` restricts only selected socket and resolver calls. Use container network isolation when required.
 
 `scripts/graphics_api.py` generates `gfx_abi.inc` from NDK headers. Check parameters and return types when adding graphics calls, especially callbacks, varargs and spilled arguments. Never return a host function pointer as an ARM64 entry point.
 

@@ -1,11 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
    Copyright 2026 the ScarletNX contributors */
 /* Functions of bionic that are guest code here: they move the guest's own registers and stack, which a host function
-   can't. The words are AArch64 code (from llvm-mc), written into the code window, where the JIT compiles them as any
+   can't. The words are AArch64 code (from llvm-mc), written into the code window, where the compiler translates them as any
    guest code. The jmp_buf layout is these functions' own (bionic's has room for it): x19 to x30, sp, d8 to d15 */
 #include "android/bridge/bridge.h"
 #include "android/bridge/hle.h"
 #include <string.h>
+#include <stdio.h>
 
 static const uint32_t jump_code[] = {
     /* setjmp(env): the callee-saved registers, sp and the return address into env, then 0 */
@@ -63,17 +64,24 @@ _Static_assert(LITERAL % 2 == 0, "the veneer's literal is 8-byte aligned");
 
 static uint64_t code;
 
-void hle_code_init(void) {
-    code = bridge_window_reserve(0x10000, 0x10000);
-    if (!code) return;
-    uint32_t words[DLOPEN + sizeof dlopen_code / sizeof *dlopen_code] = {0};
-    memcpy(words, jump_code, sizeof jump_code);
-    memcpy(words + DLOPEN, dlopen_code, sizeof dlopen_code);
-    uint64_t loader = hle_symbol("__loader_dlopen");
-    words[LITERAL] = (uint32_t)loader;
-    words[LITERAL + 1] = (uint32_t)(loader >> 32);
-    /* the window is reserved without access: this page is the guest's, readable for the JIT */
-    bridge_map_code(code, words, sizeof words);
+bool hle_code_init(char* error, size_t capacity) {
+    if (!code) {
+        code = bridge_window_reserve(0x10000, 0x10000);
+        if (!code) {
+            snprintf(error, capacity, "no space for bionic stubs");
+            return false;
+        }
+        uint32_t words[DLOPEN + sizeof dlopen_code / sizeof *dlopen_code] = {0};
+        memcpy(words, jump_code, sizeof jump_code);
+        memcpy(words + DLOPEN, dlopen_code, sizeof dlopen_code);
+        uint64_t loader = hle_symbol("__loader_dlopen");
+        words[LITERAL] = (uint32_t)loader;
+        words[LITERAL + 1] = (uint32_t)(loader >> 32);
+        /* the window is reserved without access: this page is the guest's, readable for the compiler */
+        bridge_map_code(code, words, sizeof words);
+    }
+    uint64_t roots[] = {code + SETJMP * 4, code + LONGJMP * 4, code + DLOPEN * 4};
+    return bridge_precompile(code, 0, roots, sizeof roots / sizeof *roots, error, capacity);
 }
 
 uint64_t hle_code_symbol(const char* name) {

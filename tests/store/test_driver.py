@@ -13,6 +13,14 @@ import report
 
 
 class DriverTest(unittest.TestCase):
+    def test_module_counts(self):
+        lines = ["01-02 12:34:00.000 " + pid + " 123 I aotc-diag: [AOT] ready=3 roots=3 entries=5 "
+                 "builds=" + builds + " hits=1 ms=0.5" for pid, builds in [("1", "0"), ("1", "1"), ("2", "0")]]
+        metrics = drive.translation_metrics("\n".join(lines))
+        self.assertEqual(metrics["1"], dict(ready=6, roots=6, entries=10, builds=1, hits=1, ms=1))
+        self.assertEqual(metrics["2"]["hits"], 1)
+        self.assertFalse(drive.translation_metrics("not a module"))
+
     def test_offline_dialog(self):
         def choose(message, label, pkg="org.test", accepted=False, clickable="true"):
             xml = (f'<hierarchy><node package="org.test" text="{message}"/>'
@@ -31,6 +39,14 @@ class DriverTest(unittest.TestCase):
         self.assertIsNone(choose("购买", "同意"))
         self.assertIsNone(choose("登录", "同意并登录"))
         self.assertIsNone(choose("隐私政策", "确定"))
+
+    def test_playback_evidence(self):
+        first = "Session #0:\n package=org.player\n state=PlaybackState {state=PAUSED(2)}\n"
+        second = "Session #1:\n package=org.player.other\n state=PlaybackState {state=PLAYING(3)}\n"
+        self.assertFalse(yingyongbao.is_playing(first + second, "org.player"))
+        self.assertTrue(yingyongbao.is_playing(first + second, "org.player.other"))
+        self.assertTrue(yingyongbao.is_playing(first.replace("PAUSED(2)", "3"), "org.player"))
+        self.assertFalse(yingyongbao.is_playing("", "org.player"))
 
     def test_deny_button(self):
         owner = "com.android.permissioncontroller"
@@ -103,6 +119,52 @@ class DriverTest(unittest.TestCase):
         after.putpixel((5, 4), 12)
         self.assertEqual(drive.changed_pixels(before, after), 0.01)
 
+    def test_same_package_on_different_android_versions(self):
+        with TemporaryDirectory() as root:
+            for i, api in enumerate(("36", "37")):
+                shard = Path(root) / f"store-{i}"
+                (shard / "aotc").mkdir(parents=True)
+                (shard / "props.txt").write_text(f"build\n{api}\n")
+                (shard / "aotc/results.jsonl").write_text(json.dumps(dict(mode="aotc", package="app")))
+            records = report.read_results(Path(root))
+            self.assertEqual(set(records), {("aotc", "app", "36"), ("aotc", "app", "37")})
+
+    def test_restart_keeps_first_launch_record(self):
+        def launch(row, folder, restart=False):
+            row["abi"] = "arm64-v8a"
+            row["restart_ms" if restart else "cold_ms"] = 70 if restart else 540
+            return "no-control"
+
+        with TemporaryDirectory() as root, patch.object(drive, "adb") as adb, patch.object(drive, "sh"), \
+                patch.object(drive, "MODE", "aotc", create=True), \
+                patch.object(drive, "OUT", Path(root) / "aotc", create=True), \
+                patch.object(drive, "exercise", side_effect=launch):
+            self.assertTrue(drive.run("org.test", "1", False, 0, 1))
+            adb.assert_not_called()
+            self.assertFalse(drive.run("org.test", "1", False, 1, 1))
+            adb.assert_called_once_with("uninstall", "org.test", seconds=22)
+            cold = json.loads((drive.OUT / "results.jsonl").read_text())
+            warm = json.loads((Path(root) / "restart-1/aotc/results.jsonl").read_text())
+            self.assertEqual((cold["cold_ms"], warm["restart_ms"]), (540, 70))
+            self.assertNotIn("cold_ms", warm)
+            self.assertNotIn("restart_ms", cold)
+
+    def test_restart_report_does_not_borrow_a_cold_result(self):
+        with TemporaryDirectory() as root:
+            shard = Path(root) / "store-0"
+            for child, timing in (("aotc", {"cold_ms": 600}), ("restart-1/aotc", {"restart_ms": 0})):
+                folder = shard / child
+                folder.mkdir(parents=True)
+                (folder / "results.jsonl").write_text(json.dumps(dict(mode="aotc", package="app", **timing)))
+            (shard / "props.txt").write_text("build\n37\n")
+            key = ("aotc", "app", "37")
+            self.assertEqual(report.read_results(Path(root))[key]["cold_ms"], 600)
+            warm = report.read_results(Path(root), 1)[key]
+            self.assertEqual(warm["restart_ms"], 0)
+            self.assertNotIn("cold_ms", warm)
+            with self.assertRaises(ValueError):
+                report.read_results(Path(root), 2)
+
     def test_evidence(self):
         with TemporaryDirectory() as root:
             path = Path(root) / "store-0" / "aotc" / "results.jsonl"
@@ -111,10 +173,19 @@ class DriverTest(unittest.TestCase):
                     dict(mode="aotc", package="b", status="left-app", tapped=True,
                          tap=["scroll", 1, 2, 3, 4]),
                     dict(mode="aotc", package="c", status="observed", tapped=True,
-                         tap=["Settings", 10, 20])]
+                         tap=["Settings", 10, 20], missing=["regcomp"],
+                         failures=["E aotc-fatal: NO_CODE libtest.so+0x42 LR=0x10"],
+                         translation={"111": dict(builds=2, hits=0, entries=42, ms=1.5),
+                                      "222": dict(builds=0, hits=1, entries=7, ms=0.2)})]
             path.write_text("".join(json.dumps(r) + "\n" for r in rows))
             self.assertEqual([r["action"] for r in report.read_results(Path(root)).values()],
                              ["none", "gesture", "click"])
+            records = report.read_results(Path(root))
+            self.assertNotIn("backend_calls", records["aotc", "a", "-"])
+            app = records["aotc", "c", "-"]
+            self.assertEqual(app["bridge_errors"], "NO_CODE libtest.so+0x42")
+            self.assertEqual((app["backend_calls"], app["object_hits"], app["dispatch_entries"],
+                              app["translation_ms"], app["missing_imports"]), (2, 1, 49, 1.7, "regcomp"))
             with path.open("a") as out:
                 print(json.dumps(rows[2]), file=out)
             with self.assertRaises(ValueError):
