@@ -18,8 +18,14 @@ if [[ -f "$(dirname "$1")/aotc-prepare" ]]; then cp "$(dirname "$1")/aotc-prepar
 cd "$tmp"
 "$tc/x86_64-linux-android26-clang" -shared -fPIC -I"$here/../../nativebridge" \
     "$here/probe.c" -ldl -llog -o "$host/libprobe.so"
+"$tc/x86_64-linux-android26-clang" -shared -fPIC -x c - -o assets/helper.bin <<'C'
+#include <jni.h>
+JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_local(JNIEnv* env, jclass cls, jint n) {
+    return n + 1;
+}
+C
 cc=("$tc/aarch64-linux-android26-clang" -fPIC -shared -O2 "-Wl,-z,max-page-size=16384")
-"${cc[@]}" -fno-builtin "$here/activity.c" -landroid -ldl -o "$arm/libactivity.so"
+"${cc[@]}" -fno-builtin "$here/activity.c" -landroid -lmediandk -ldl -llog -o "$arm/libactivity.so"
 # Hidden function pointers in RELR data must work without export names,
 # unwind tables, or a first-call compiler. Exceed the old 128-root limit.
 {
@@ -84,8 +90,9 @@ C
 # Exercise an ELF whose DT_STRSZ includes a non-string trailer. Keep all
 # symbol, dependency and SONAME bytes (including their terminators) intact.
 python3 "$here/pad_dynstr.py" "$arm/libsibling.so"
-"${cc[@]}" -Wl,-soname,libanswer.so -x c - -L"$arm" -lsibling -ljnigraphics -o "$arm/libanswer.so" <<'C'
+"${cc[@]}" -Wl,-soname,libanswer.so -x c - -L"$arm" -lsibling -ljnigraphics -ldl -o "$arm/libanswer.so" <<'C'
 #include <jni.h>
+#include <dlfcn.h>
 #include <stdint.h>
 #include <android/bitmap.h>
 static jint inspect(JNIEnv* env, jclass cls, jobject image) {
@@ -100,6 +107,18 @@ extern int twice(int);
 extern int scope_value(void);
 extern int from_parent(void);
 int root_value(void) { return 23; }
+/* An opaque runtime index enters the second instruction of a linear
+ * block. The first instruction is the only statically referenced label. */
+__asm__(".text\n.p2align 2\n"
+        ".global Java_org_aotc_probe_Probe_intermediate\n"
+        ".type Java_org_aotc_probe_Probe_intermediate, %function\n"
+        "Java_org_aotc_probe_Probe_intermediate:\n"
+        "adr x9, 1f\n"
+        "add x9, x9, w0, uxtw #2\n"
+        "br x9\n"
+        "1: mov w0, #0\n"
+        "add w0, w0, #41\n"
+        "ret\n");
 extern void luaL_openlibs(int*);
 static jint plus_one(JNIEnv* env, jclass cls, jint n) { return n + 1; }
 static jlong plus_two(JNIEnv* env, jclass cls, jlong n) { return n + 2; }
@@ -112,6 +131,11 @@ static jdouble mixed(JNIEnv* env, jclass cls, double a, double b, double c, doub
     return sum;
 }
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
+    jint (*created)(JavaVM**, jsize, jsize*) = dlsym(RTLD_DEFAULT, "JNI_GetCreatedJavaVMs");
+    JavaVM* found = NULL;
+    jsize count = -1;
+    if (!created || created(NULL, 0, &count) || count != 0 ||
+        created(&found, 1, &count) || count != 1 || found != vm) return JNI_ERR;
     if (scope_value() != 19 || from_parent() != 23) return JNI_ERR;
     int state = 0;
     luaL_openlibs(&state);
@@ -133,6 +157,10 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_critical(int a, int b, int c, i
     return a + b + c + d + e + f + g + h + i;
 }
 JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_answer(JNIEnv* env, jclass cls, jint n) { return twice(n); }
+JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_platform(jlong entry) {
+    int (*parse)(const char*) = (int (*)(const char*))(uintptr_t)entry;
+    return parse("42");
+}
 C
 head -c 64 "$arm/libanswer.so" > assets/truncated.bin
 cp "$arm/libanswer.so" assets/compressed.bin
@@ -147,7 +175,7 @@ XML
 javac -source 8 -target 8 -classpath "$android" -d . "$here/Probe.java"
 "$bt/d8" --lib "$android" --min-api 26 org/aotc/probe/Probe.class
 "$bt/aapt" package -M AndroidManifest.xml -I "$android" -F raw.apk
-zip -q -0 raw.apk classes.dex lib/*/*.so assets/truncated.bin
+zip -q -0 raw.apk classes.dex lib/*/*.so assets/truncated.bin assets/helper.bin
 zip -q -9 raw.apk assets/compressed.bin
 "$bt/zipalign" -p 4 raw.apk aligned.apk
 keytool -genkeypair -alias test -keyalg RSA -keystore test.jks -storepass android \
@@ -180,7 +208,7 @@ timeout 60 adb install --no-incremental probe.apk
 timeout 10 adb shell pm path org.aotc.probe | grep -F base.apk
 trap 'timeout 15 adb uninstall org.aotc.probe >/dev/null || true; rm -rf "$tmp"' EXIT
 phase=0
-for pass in missing prepare load-only default; do
+for pass in missing prepare load-only default static; do
     echo "Testing $pass code cache"
     adb shell am force-stop org.aotc.probe
     # Android 8 toybox prints a literal N for fractional seconds. Identify

@@ -105,6 +105,32 @@ static uint64_t wide_int(int64_t r) {
     return (uint64_t)r;
 }
 
+#ifdef __ANDROID__
+/* LP64 bionic dirents can be passed through unchanged. The selector and
+   comparator are guest addresses, including when a callback scans again. */
+typedef struct { uint64_t select, compare; } Scan;
+static _Thread_local Scan scan;
+
+static int scan_select(const struct dirent* entry) {
+    const uint64_t arg = (uintptr_t)entry;
+    return (int32_t)bridge_call(scan.select, &arg, 1);
+}
+
+static int scan_compare(const struct dirent** a, const struct dirent** b) {
+    const uint64_t args[] = {(uintptr_t)a, (uintptr_t)b};
+    return (int32_t)bridge_call(scan.compare, args, 2);
+}
+
+static void g_scandir(CPU* c, void* data) {
+    (void)data;
+    Scan previous = scan;
+    scan = (Scan){X(2), X(3)};
+    int n = scandir(STR(0), PTR(1), scan.select ? scan_select : NULL, scan.compare ? scan_compare : NULL);
+    scan = previous;
+    X(0) = wide_int(n);
+}
+#endif
+
 static struct {
     bool online; /* hle_set_network's */
     /* the objects of the host's C library that are no constant address on every host (Windows' environ is a
@@ -243,10 +269,16 @@ static void g_ftell(CPU* c, void* data) {
 #else
 #define WIDE_FILE_CALLS(F) F(fputwc, 1) F(getwc, 0) F(ungetwc, 1)
 #endif
+#ifdef __ANDROID__
+/* Both sides use bionic LP64 fpos_t. Other hosts can have a larger type. */
+#define POSITION_CALLS(F) F(fgetpos, 0) F(fsetpos, 0)
+#else
+#define POSITION_CALLS(F)
+#endif
 #define FILE_CALLS(F)                                                                                                  \
     F(fclose, 0) F(feof, 0) F(ferror, 0) F(clearerr, 0) F(fflush, 0) F(fgets, 2) F(fileno, 0) F(fputc, 1) F(fputs, 1)  \
     F(fread, 3) F(fwrite, 3) F(getc, 0) F(fgetc, 0) F(ungetc, 1) F(rewind, 0) F(setbuf, 0) F(freopen, 2) F(pclose, 0)             \
-    SEEK_FILE_CALLS(F) WIDE_FILE_CALLS(F)
+    SEEK_FILE_CALLS(F) WIDE_FILE_CALLS(F) POSITION_CALLS(F)
 #define FILE_CALL_OBJECT(name, k) static const FileCall fc_##name = {(void*)name, k};
 FILE_CALLS(FILE_CALL_OBJECT)
 #define FILE_CALL_ENTRY(name, k) {#name, file_pass, (void*)&fc_##name},
@@ -1297,10 +1329,12 @@ static void* host_mmap(void* hint, size_t size, int prot, int flags, int fd, uin
     return mmap(hint, size, prot, map_flags(flags), fd, (off_t)offset);
 #endif
 }
-/* Linux's PROT_READ 1 and PROT_WRITE 2 as host.h's access */
+#ifndef __linux__
+/* Only hosts without Linux MADV_DONTNEED need a shadow mapping list. */
 static int host_access(int prot) {
     return (prot & 1 ? HOST_READ : 0) | (prot & 2 ? HOST_READ | HOST_WRITE : 0);
 }
+#endif
 /* Linux applies mapping changes to whole pages, even for a short final page. */
 static void mapping_changed(CPU* c, uint64_t address, uint64_t size) {
     if (address < c->code_lo || address >= c->code_hi || size > c->code_hi - address) return;
@@ -1320,6 +1354,7 @@ static void g_mmap(CPU* c, void* data) {
        backing file intact. Callers needing more space must allocate it first. */
     void* r = host_mmap(hint, X(1), prot, flags, (int)X(4), X(5));
     if (r != map_failed()) mapping_changed(c, (uintptr_t)r, X(1));
+#ifndef __linux__
     /* a private anonymous mapping is recorded for MADV_DONTNEED (host.h), any other forgotten over its range */
     if (r != map_failed()) {
         if ((flags & L_MAP_ANONYMOUS) && !(flags & L_MAP_SHARED))
@@ -1327,6 +1362,7 @@ static void g_mmap(CPU* c, void* data) {
         else
             host_anon_unmap((uint64_t)(uintptr_t)r, X(1));
     }
+#endif
     X(0) = (uint64_t)(uintptr_t)r;
 }
 static void g_mprotect(CPU* c, void* data) {
@@ -1339,7 +1375,9 @@ static void g_mprotect(CPU* c, void* data) {
     int access = (prot & 1 || prot & L_PROT_EXEC ? HOST_READ : 0) | (prot & 2 ? HOST_READ | HOST_WRITE : 0);
     if (!plat_mem_protect(PTR(0), X(1), (unsigned)access)) {
         if ((prot & 2) || !(prot & L_PROT_EXEC)) mapping_changed(c, X(0), X(1));
+#ifndef __linux__
         host_anon_protect(X(0), X(1), access);
+#endif
         X(0) = 0;
     } else {
         fail_errno(c, GNU_ENOMEM);
@@ -1356,7 +1394,9 @@ static void g_munmap(CPU* c, void* data) {
 #endif
     if (!X(0)) {
         mapping_changed(c, address, X(1));
+#ifndef __linux__
         host_anon_unmap(address, X(1));
+#endif
     }
 }
 /* msync: Linux's MS_ASYNC 1, MS_INVALIDATE 2, MS_SYNC 4 */
@@ -2571,7 +2611,8 @@ const HleSymbol hle_posix[] = {
     P(statvfs), P(fstatvfs), P(timerfd_create), P(timerfd_settime), P(timerfd_gettime), P(mkdirat), P(renameat), P(fdopendir),
     P(__sched_cpucount), P(getprogname), P(mkostemp), A(renameat2, g_renameat2),
     P(setmntent), P(getmntent), P(endmntent),
-    P(rewinddir), P(seekdir), P(telldir),
+    P(rewinddir), P(seekdir), P(telldir), PH(readdir64, readdir),
+    A(scandir, g_scandir), A(scandir64, g_scandir), P(alphasort), PH(alphasort64, alphasort),
     P(posix_openpt), P(grantpt), P(unlockpt), P(ptsname), P(ptsname_r),
     /* Both ABIs use 64-bit off_t. A missing preallocation call must not
        report success and leave a shared mapping beyond the end of its file. */
@@ -2613,6 +2654,9 @@ const HleSymbol hle_posix[] = {
     A(inotify_init1, refused), A(inotify_add_watch, refused),
 #endif
     A(mmap, g_mmap), A(mprotect, g_mprotect), A(munmap, g_munmap), K(madvise, 233), A(msync, g_msync),
+#ifdef __ANDROID__
+    K(mremap, 216),
+#endif
     A(mincore, g_mincore), A(mallinfo, g_mallinfo),
     A(epoll_create, g_epoll_create), A(epoll_create1, g_epoll_create1), A(epoll_ctl, g_epoll_ctl),
     A(epoll_wait, g_epoll_wait), A(poll, g_poll),
@@ -2622,7 +2666,7 @@ const HleSymbol hle_posix[] = {
     P(select), /* fd_set's bits and timeval's fields are where bionic has them on every POSIX host */
 #endif
 #if defined(__linux__)
-    P(socket), P(socketpair), P(bind), P(listen), P(accept), P(shutdown), P(send), P(recv), P(recvfrom),
+    P(socket), P(socketpair), P(bind), P(listen), P(accept), P(accept4), P(shutdown), P(send), P(recv), P(recvfrom),
     P(recvmsg), P(getsockname), P(getpeername), P(getsockopt), P(setsockopt), P(inet_ntop), P(inet_pton),
     P(inet_aton),
 #else

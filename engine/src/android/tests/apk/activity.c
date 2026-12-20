@@ -2,9 +2,13 @@
 #define _GNU_SOURCE 1
 #include <android/configuration.h>
 #include <android/looper.h>
+#include <android/log.h>
+#include <media/NdkMediaCodec.h>
+#include <media/NdkMediaExtractor.h>
 #include <android/api-level.h>
 #include <android/native_activity.h>
 #include <dlfcn.h>
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <fnmatch.h>
@@ -24,6 +28,7 @@
 #include <sched.h>
 #include <wchar.h>
 #include <sys/mman.h>
+#include <sys/socket.h>
 #include <sys/timerfd.h>
 #include <unistd.h>
 
@@ -74,6 +79,21 @@ static int check_timer_syscalls(void) {
 
 static void increment(void* arg) { ++*(int*)arg; }
 
+static int check_remap(void) {
+    size_t page = (size_t)getpagesize();
+    unsigned char* p = mmap(NULL, page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (p == MAP_FAILED) return 0;
+    p[0] = 42;
+    unsigned char* q = mremap(p, page, page * 2, MREMAP_MAYMOVE);
+    if (q == MAP_FAILED) {
+        munmap(p, page);
+        return 0;
+    }
+    int ok = q[0] == 42 && !q[page] && syscall(216, q, page * 2, page, 0, NULL) == (long)q;
+    munmap(q, ok ? page : 2 * page);
+    return ok;
+}
+
 static int check_epoll(void) {
     int queue = (int)syscall(20, EPOLL_CLOEXEC);
     if (queue < 0) return 0;
@@ -99,6 +119,9 @@ static void check_abi(void* cookie, const char* name, const char* value, uint32_
 }
 
 static int check_runtime(void) {
+    const uintptr_t* tp;
+    __asm__ volatile("mrs %0, tpidr_el0" : "=r"(tp));
+    if (tp[1] != (uintptr_t)pthread_self() || pthread_gettid_np(pthread_self()) != gettid()) return 0;
     int abi = 0;
     const prop_info* prop = __system_property_find("ro.product.cpu.abi");
     if (!prop) return 0;
@@ -230,8 +253,8 @@ __asm__(".text\n"
 static volatile sig_atomic_t caught_fetch;
 static void fetch_fault(int signo, siginfo_t* info, void* context) {
     ucontext_t* uc = context;
-    caught_fetch = signo == SIGSEGV && info->si_code == SEGV_ACCERR &&
-                   (uintptr_t)info->si_addr == uc->uc_mcontext.pc;
+    if (signo == SIGSEGV && (uintptr_t)info->si_addr == uc->uc_mcontext.pc)
+        caught_fetch = info->si_code;
     uc->uc_mcontext.pc = uc->uc_mcontext.regs[30];
 }
 
@@ -244,7 +267,11 @@ static int check_fetch_fault(void) {
         ((void (*)(void))page)();
         munmap(page, 4096);
     }
-    return !sigaction(SIGSEGV, &saved, NULL) && caught_fetch;
+    int protected_page = caught_fetch == SEGV_ACCERR;
+    caught_fetch = 0;
+    void (*volatile unmapped)(void) = (void (*)(void))(uintptr_t)4;
+    unmapped();
+    return !sigaction(SIGSEGV, &saved, NULL) && protected_page && caught_fetch == SEGV_MAPERR;
 }
 
 /* Aliases keep the test independent of compiler fortify rewrites. */
@@ -267,14 +294,125 @@ static int check_scope(void) {
     return promoted && promoted() == 19 && local_value() == 42;
 }
 
+static int check_system_cpp(void) {
+    void* cpp = dlopen("libstdc++.so", RTLD_NOW);
+    if (!cpp) return 0;
+    void* (*allocate)(size_t) = dlsym(cpp, "_Znam");
+    void (*destroy)(void*) = dlsym(cpp, "_ZdaPv");
+    int (*acquire)(uint64_t*) = dlsym(cpp, "__cxa_guard_acquire");
+    void (*release)(uint64_t*) = dlsym(cpp, "__cxa_guard_release");
+    void (*cancel)(uint64_t*) = dlsym(cpp, "__cxa_guard_abort");
+    if (!allocate || !destroy || !acquire || !release || !cancel) return 0;
+    /* Code may inspect the guest entry as data before calling it. */
+    if (*(const volatile uint32_t*)(uintptr_t)allocate != 0) return 0;
+    uint64_t guard = 0;
+    if (!acquire(&guard)) return 0;
+    cancel(&guard);
+    if (!acquire(&guard)) return 0;
+    unsigned char* p = allocate(64);
+    if (!p) return 0;
+    memset(p, 42, 64);
+    int value = p[63];
+    destroy(p);
+    release(&guard);
+    return value == 42 && (guard & 1) && !acquire(&guard);
+}
+
+static int only_dots(const struct dirent* d) {
+    return !strcmp(d->d_name, ".") || !strcmp(d->d_name, "..");
+}
+static int reverse_names(const struct dirent** a, const struct dirent** b) {
+    return strcmp((*b)->d_name, (*a)->d_name);
+}
+static int check_process(const char* dir) {
+    struct dirent** list = NULL;
+    int count = scandir(dir, &list, only_dots, reverse_names);
+    if (count < 0) return 0;
+    int sorted = count == 2 && !strcmp(list[0]->d_name, "..") && !strcmp(list[1]->d_name, ".");
+    for (int i = 0; i < count; ++i) free(list[i]);
+    free(list);
+    if (!sorted) return 0;
+    FILE* f = fopen("/proc/self/status", "r");
+    if (!f) return 0;
+    char line[512];
+    unsigned uid = (unsigned)-1;
+    while (fgets(line, sizeof line, f))
+        if (sscanf(line, "Uid: %u", &uid) == 1) break;
+    fclose(f);
+    if (uid != getuid()) return 0;
+    int fd = open("/proc/self/cmdline", O_RDONLY);
+    if (fd < 0) return 0;
+    ssize_t n = read(fd, line, sizeof line);
+    close(fd);
+    return n >= (ssize_t)sizeof "org.aotc.probe" &&
+           !memcmp(line, "org.aotc.probe", sizeof "org.aotc.probe");
+}
+
+/* MPEG-1 Layer III stereo silence. No microphone, network or audio output.
+   Read frames through the extractor and require actual PCM from the codec. */
+static int check_media(int fd) {
+    uint8_t frame[417] = {0xff, 0xfb, 0x90, 0x00}; /* 128 kb/s at 44100 Hz */
+    for (int i = 0; i < 12; ++i)
+        if (write(fd, frame, sizeof frame) != sizeof frame) return 0;
+    AMediaExtractor* ex = AMediaExtractor_new();
+    AMediaFormat* fmt = NULL;
+    AMediaCodec* codec = NULL;
+    int started = 0, pcm = 0, sent = 0;
+    const char* mime = NULL;
+    float rate = 0;
+    if (!ex || AMediaExtractor_setDataSourceFd(ex, fd, 0, 12 * sizeof frame) != AMEDIA_OK ||
+        AMediaExtractor_getTrackCount(ex) != 1 || AMediaExtractor_selectTrack(ex, 0) != AMEDIA_OK)
+        goto done;
+    fmt = AMediaExtractor_getTrackFormat(ex, 0);
+    if (!fmt || !AMediaFormat_getString(fmt, AMEDIAFORMAT_KEY_MIME, &mime) || strcmp(mime, "audio/mpeg"))
+        goto done;
+    codec = AMediaCodec_createDecoderByType(mime);
+    AMediaFormat_setFloat(fmt, "aotc-rate", 1.25f);
+    if (!AMediaFormat_getFloat(fmt, "aotc-rate", &rate) || rate != 1.25f || !codec ||
+        AMediaCodec_configure(codec, fmt, NULL, NULL, 0) != AMEDIA_OK ||
+        AMediaCodec_start(codec) != AMEDIA_OK) goto done;
+    started = 1;
+    for (int i = 0; i < 40 && !pcm; ++i) {
+        ssize_t in = sent < 12 ? AMediaCodec_dequeueInputBuffer(codec, 10000) : -1;
+        if (in >= 0) {
+            size_t cap = 0;
+            uint8_t* data = AMediaCodec_getInputBuffer(codec, in, &cap);
+            ssize_t size = data ? AMediaExtractor_readSampleData(ex, data, cap) : -1;
+            if (size <= 0 || (size_t)size > cap || AMediaCodec_queueInputBuffer(
+                    codec, in, 0, size, AMediaExtractor_getSampleTime(ex), 0) != AMEDIA_OK) break;
+            ++sent;
+            AMediaExtractor_advance(ex);
+        }
+        AMediaCodecBufferInfo info = {0};
+        ssize_t out = AMediaCodec_dequeueOutputBuffer(codec, &info, 20000);
+        if (out >= 0) {
+            size_t cap = 0;
+            uint8_t* data = AMediaCodec_getOutputBuffer(codec, out, &cap);
+            if (data && info.size > 0 && info.offset >= 0 && (size_t)info.offset + info.size <= cap &&
+                !(info.flags & AMEDIACODEC_BUFFER_FLAG_CODEC_CONFIG)) pcm = info.size;
+            if (AMediaCodec_releaseOutputBuffer(codec, out, false) != AMEDIA_OK) pcm = 0;
+        }
+    }
+done:
+    __android_log_print(ANDROID_LOG_INFO, "AotcProbe", "media track=%d started=%d sent=%d pcm=%d",
+                        fmt != NULL, started, sent, pcm);
+    if (started) AMediaCodec_stop(codec);
+    if (codec) AMediaCodec_delete(codec);
+    if (fmt) AMediaFormat_delete(fmt);
+    if (ex) AMediaExtractor_delete(ex);
+    return pcm > 0;
+}
+
 static int check_io(ANativeActivity* activity) {
-    if (!check_scope()) return 0;
+    if (!check_process(activity->internalDataPath)) return 0;
+    if (accept4(-1, NULL, NULL, SOCK_CLOEXEC) != -1 || errno != EBADF) return 0;
+    if (!check_scope() || !check_system_cpp()) return 0;
     if (!check_fetch_fault()) return 0;
     if (table_switch(0) != 40 || table_switch(1) != 43 || table_switch(96) != 42 || table_switch(97) != 0) return 0;
     if (signed_switch(0) != 40 || signed_switch(1) != 43 || signed_switch(96) != 42 || signed_switch(97) != 0) return 0;
     if (link_offset() != 42) return 0;
     if (hidden_switch(0) != 39 || hidden_switch(1) != 40 || hidden_switch(3) != 42) return 0;
-    if (!check_timer_syscalls() || !check_epoll()) return 0;
+    if (!check_timer_syscalls() || !check_epoll() || !check_remap()) return 0;
     errno = ERANGE;
     if (raw_syscall(-1) != -ENOSYS || errno != ERANGE ||
         raw_syscall(172) != getpid() || raw_syscall(178) != gettid()) return 0;
@@ -302,8 +440,17 @@ static int check_io(ANativeActivity* activity) {
     void* page = mmap64(NULL, 8192, PROT_READ | PROT_WRITE, MAP_PRIVATE, file, 0);
     int intact = page != MAP_FAILED && lseek(file, 0, SEEK_END) == 4096;
     if (page != MAP_FAILED) munmap(page, 8192);
-    close(file);
-    if (!allocated || !intact) return 0;
+    int decoded = !ftruncate(file, 0) && !lseek(file, 0, SEEK_SET) && check_media(file);
+    FILE* stream = fdopen(file, "r");
+    if (!stream) {
+        close(file);
+        return 0;
+    }
+    fpos_t pos;
+    int restored = !fseek(stream, 0, SEEK_SET) && !fgetpos(stream, &pos) &&
+                   fgetc(stream) == 0xff && !fsetpos(stream, &pos) && fgetc(stream) == 0xff;
+    fclose(stream);
+    if (!allocated || !intact || !decoded || !restored) return 0;
     if (android_get_device_api_level() != activity->sdkVersion) return 0;
     int fd = open("/proc/self/aotc-missing-file", O_RDONLY);
     if (fd >= 0 || errno != ENOENT) return 0;

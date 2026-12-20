@@ -4,6 +4,17 @@
 
 void aotc_sparse(struct snx_recompiler* r) { r->sparse = 1; }
 
+/* Dispatch recovery has no persistent cache. The instruction budget stops
+   discovery after the first function, so callees retain their AOT entries.
+   The caller holds the same compiler lock as aotc_static. */
+struct snx_recompiled* aotc_recover(struct snx_recompiler* r, const struct snx_code_range* range, uint64_t pc) {
+    char* cache = r->cache;
+    r->cache = NULL;
+    struct snx_recompiled* out = snx_recompile_from(r, range, 1, &pc, 1, 1, NULL, NULL);
+    r->cache = cache;
+    return out;
+}
+
 void aotc_counts(const struct snx_recompiler* r, uint64_t* builds, uint64_t* hits) {
     *builds = r->backend_runs;
     *hits = r->object_hits;

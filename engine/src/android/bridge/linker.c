@@ -17,6 +17,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef __ANDROID__
+#include <sys/mman.h>
+#endif
 #ifdef _WIN32
 #include <io.h>
 #define LIBRARY_OPEN_FLAGS (O_RDONLY | O_BINARY | O_NOINHERIT)
@@ -520,7 +523,7 @@ static bool prepare_entries(Relocating* r, const Elf64_Phdr* ph, uint64_t init,
         size_t n = 0;
         for (size_t j = 0; j < r->count; ++j)
             if (r->targets[j] - at < length) roots[n++] = r->targets[j];
-        bridge_add_code(at, length);
+        bridge_add_code(at, length, !(ph[i].p_flags & PF_W));
         /* lld commonly puts switch tables in an earlier read-only LOAD.
            Include that prefix as data, never as executable text. Exclude
            writable segments and any preceding executable mapping. */
@@ -759,6 +762,32 @@ static bool read_library(const LibraryFile* file, void* out, uint64_t size, uint
            plat_pread_fd(file->fd, out, size, file->start + offset) == (int64_t)size;
 }
 
+/* The caller has reserved and committed this exact PT_LOAD range. Map
+   complete pages privately so relocations never write into the APK and
+   clean pages can be shared. Edges and unaligned ZIP members still use
+   bounded reads, leaving adjacent segments and zero-filled BSS intact. */
+static bool load_segment(const LibraryFile* file, const GuestLibrary* l, const Elf64_Phdr* ph) {
+    uint64_t at = l->base + ph->p_vaddr, size = ph->p_filesz, off = ph->p_offset;
+    if (!contains(l, at, size) || off > file->size || size > file->size - off) return false;
+#ifdef __ANDROID__
+    size_t mask = (size_t)getpagesize() - 1;
+    size_t head = (0 - at) & mask;
+    uint64_t position = file->start + off;
+    if (size > head && ((position ^ at) & mask) == 0) {
+        size_t whole = (size - head) & ~mask;
+        void* page = (void*)(uintptr_t)(at + head);
+        if (whole && mmap(page, whole, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_FIXED,
+                          file->fd, (off_t)(position + head)) != MAP_FAILED) {
+            if (head && !read_library(file, (void*)(uintptr_t)at, head, off)) return false;
+            size_t copied = head + whole;
+            return size == copied ||
+                   read_library(file, (void*)(uintptr_t)(at + copied), size - copied, off + copied);
+        }
+    }
+#endif
+    return read_library(file, (void*)(uintptr_t)at, size, off);
+}
+
 static bool read_header(const LibraryFile* file, Elf64_Ehdr* eh) {
     return read_library(file, eh, sizeof *eh, 0) && !memcmp(eh->e_ident, ELFMAG, SELFMAG) &&
            eh->e_ident[EI_CLASS] == ELFCLASS64 && eh->e_ident[EI_DATA] == ELFDATA2LSB &&
@@ -829,11 +858,19 @@ static GuestLibrary* load_needed(const char* name, bool* hle, char* error, size_
 }
 
 static GuestLibrary* load_file(const char* path, const LibraryFile* file, char* error, size_t error_size) {
-    Elf64_Ehdr eh;
+    Elf64_Ehdr eh = {0};
     Elf64_Phdr ph[64];
-    if (!read_header(file, &eh) || eh.e_phnum > 64 || eh.e_phentsize != sizeof(Elf64_Phdr) ||
+    if (!read_header(file, &eh)) {
+        if (memcmp(eh.e_ident, ELFMAG, SELFMAG))
+            snprintf(error, error_size, "\"%s\" has no readable ELF header", path);
+        else
+            snprintf(error, error_size, "\"%s\" is not a 64-bit ARM shared library (class=%u machine=%u type=%u)",
+                     path, eh.e_ident[EI_CLASS], eh.e_machine, eh.e_type);
+        return NULL;
+    }
+    if (eh.e_phnum > 64 || eh.e_phentsize != sizeof(Elf64_Phdr) ||
         !read_library(file, ph, eh.e_phnum * sizeof *ph, eh.e_phoff)) {
-        snprintf(error, error_size, "\"%s\" is not a 64-bit ARM shared library", path);
+        snprintf(error, error_size, "\"%s\" has an invalid program header table", path);
         return NULL;
     }
     uint64_t lo = UINT64_MAX, hi = 0, align = 0x10000;
@@ -888,7 +925,7 @@ static GuestLibrary* load_file(const char* path, const LibraryFile* file, char* 
     l->path = copy(path);
     for (unsigned i = 0; i < eh.e_phnum; ++i) {
         if (ph[i].p_type != PT_LOAD || !ph[i].p_filesz) continue;
-        if (!read_library(file, (void*)(uintptr_t)(l->base + ph[i].p_vaddr), ph[i].p_filesz, ph[i].p_offset)) {
+        if (!load_segment(file, l, &ph[i])) {
             snprintf(error, error_size, "\"%s\": cannot read its segments", path);
             free(l->path);
             free(l);

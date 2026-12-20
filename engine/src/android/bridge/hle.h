@@ -37,6 +37,9 @@ extern const HleSymbol hle_sync[]; /* hle_sync.c: bionic's mutexes, conds, rwloc
 extern const HleSymbol hle_dl[];
 extern const HleSymbol hle_sles[];
 extern const HleSymbol hle_media[];
+#ifdef __ANDROID__
+uint64_t hle_media_symbol(const char* name);
+#endif
 extern const HleSymbol hle_android[];
 extern const HleSymbol hle_egl[];
 extern const HleSymbol hle_gles[]; /* hle_gles.c: GLES 1.1 over Vulkan */

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
    Copyright 2026 the ScarletNX contributors */
-/* Immutable executable segments are translated before their first guest
-   call. Dispatch never invokes the compiler. */
+/* Translate immutable ELF text before execution. Hybrid mode can recover
+   an indirect landing site missing from an otherwise ready AOT module. */
 #include "android/bridge/bridge.h"
 #include "android/bridge/hle_impl.h"
 #include "android/bridge/hle.h"
@@ -21,6 +21,7 @@
 #include <stdarg.h>
 #include <stdatomic.h>
 #ifdef __ANDROID__
+#include <dlfcn.h>
 #include <errno.h>
 #include <signal.h>
 #include <sys/mman.h>
@@ -62,6 +63,7 @@ typedef struct Module {
     const _Atomic GuestFn* functions;
     size_t count;
     struct snx_recompiled* code; /* owns the descriptor for the life of the process */
+    struct Module* previous; /* previous unit for the same executable segment */
     struct Module* next;
 } Module;
 
@@ -69,6 +71,7 @@ typedef struct {
     uint64_t address;
     size_t size;
     Module* module;
+    bool immutable_text;
 } CodeRange;
 
 static struct {
@@ -77,7 +80,8 @@ static struct {
     uint64_t next;         /* the first free address for a library */
     _Atomic GuestFn* table;
     struct snx_recompiler* recompiler;
-    bool prepare, load_only;
+    bool prepare, load_only, hybrid, trace_imports;
+    _Atomic uint64_t fallbacks;
     _Atomic uint64_t misses;
     _Atomic uint64_t guest_runs;
     _Atomic(Module*) modules;
@@ -114,8 +118,8 @@ typedef struct {
     Dispatch* dispatch;
     unsigned char* stack;
     GuestSignals signals;
-    /* bionic's TLS slots on arm64: TPIDR_EL0 points to slot 0, and slot -1 is bionic's own (tls_defines.h) */
-    uint64_t tls[1 + 8];
+    /* bionic arm64 reserves slots -3 through 7 relative to TPIDR_EL0. */
+    uint64_t tls[3 + 8];
 } Thread;
 static _Thread_local Thread* t_thread;
 
@@ -127,6 +131,12 @@ void aotc_counts(const struct snx_recompiler*, uint64_t*, uint64_t*);
 struct snx_recompiled* aotc_static(struct snx_recompiler*, const struct snx_code_range*,
                                   size_t, const uint64_t*, size_t, int, int);
 size_t aotc_entries(const struct snx_recompiled*, const uint64_t**, const _Atomic GuestFn**);
+struct snx_recompiled* aotc_recover(struct snx_recompiler*, const struct snx_code_range*, uint64_t);
+
+__attribute__((visibility("default")))
+uint64_t aotc_fallback_count(void) {
+    return atomic_load_explicit(&b.fallbacks, memory_order_relaxed);
+}
 
 bool bridge_preparing(void) { return b.prepare; }
 
@@ -172,6 +182,7 @@ static void install_module(CodeRange* r, struct snx_recompiled* m) {
     module->hi = hi;
     module->code = m;
     module->count = aotc_entries(m, &module->addresses, &module->functions);
+    module->previous = r->module;
     r->module = module;
     module->next = atomic_load_explicit(&b.modules, memory_order_relaxed);
     atomic_store_explicit(&b.modules, module, memory_order_release);
@@ -219,26 +230,93 @@ done:
     return ok;
 }
 
+/* Called only after the static lookup misses. Never translate an arbitrary
+   pointer, an anonymous mapping, or a segment whose static build failed.
+   The compiler is shared. Recheck the slot after a competing thread wins. */
+static GuestFn recover_entry(uint64_t pc) {
+    if (!b.hybrid || (pc & 3) || pc < b.lo || pc >= b.exports_base) return NULL;
+    pthread_mutex_lock(&b.lock);
+    CodeRange* r = range_of(pc);
+    _Atomic GuestFn* slot = &b.table[(pc - b.lo) >> 2];
+    GuestFn entry = atomic_load_explicit(slot, memory_order_acquire);
+    if (!entry && r && r->immutable_text && r->module && r->size - (pc - r->address) >= 4) {
+        /* A single indirect landing site, bounded even if a very large
+           function has no return. Cross-window exits use normal dispatch. */
+        const size_t window = 64 * 1024;
+        uint64_t start = pc - (pc - r->address) % window;
+        size_t length = r->size - (start - r->address);
+        struct snx_code_range range = {start, (const void*)(uintptr_t)start, length < window ? length : window};
+        double began = snx_seconds();
+        struct snx_recompiled* unit = aotc_recover(b.recompiler, &range, pc);
+        if (unit) {
+            install_module(r, unit);
+            entry = atomic_load_explicit(slot, memory_order_acquire);
+        }
+        if (entry) {
+            uint64_t n = atomic_fetch_add_explicit(&b.fallbacks, 1, memory_order_relaxed) + 1;
+            if (n <= 8 || !(n & (n - 1)))
+                aotc_logf(4, "aotc-diag", "JIT", "fills=%llu offset=0x%llx entries=%zu ms=%.2f",
+                          (unsigned long long)n, (unsigned long long)(pc - r->address), r->module->count,
+                          (snx_seconds() - began) * 1000);
+        } else {
+            bdiag("RECOVERY_FAILED pc=0x%llx %s", (unsigned long long)pc,
+                  unit ? "missing entry" : snx_recompiler_error(b.recompiler));
+        }
+    }
+    pthread_mutex_unlock(&b.lock);
+    return entry;
+}
+
+#ifdef __ANDROID__
+/* Native libraries can pass a process-local platform function pointer
+   through shared data. Resolve exact, public entries to their existing
+   guest ABI adapters. Never jump to the supplied address or translate it. */
+static uint64_t platform_entry(uint64_t pc) {
+    Dl_info info;
+    void* address = (void*)(uintptr_t)pc;
+    if (!pc || !dladdr(address, &info) || !info.dli_fname || !info.dli_sname || info.dli_saddr != address)
+        return 0;
+    const char* path = info.dli_fname;
+    const char* file = strrchr(path, '/');
+    file = file ? file + 1 : path;
+    if (!strcmp(file, "libart.so") && !strcmp(info.dli_sname, "JNI_GetCreatedJavaVMs"))
+        return hle_symbol("JNI_GetCreatedJavaVMs");
+    if (strcmp(file, "libc.so") && strcmp(file, "libm.so") && strcmp(file, "libdl.so")) return 0;
+    const HleSymbol* s = hle_find(info.dli_sname);
+    if (!s || !s->handler) return 0;
+    /* Confirm the address against our own bionic namespace as well. */
+    if (s->handler == hle_pass ? s->data != address : dlsym(RTLD_DEFAULT, s->name) != address) return 0;
+    return hle_symbol(s->name);
+}
+#endif
+
 /* a guest address with no function in the table */
 static void miss(CPU* c, u64 pc) {
-    if (compiled(pc)) {
-        GuestFn entry = atomic_load_explicit(&b.table[(pc - b.lo) >> 2], memory_order_acquire);
-        if (entry) {
-            entry(c, pc);
-            return;
-        }
+    GuestFn entry = NULL;
+    if (!(pc & 3) && pc >= b.lo && pc < b.hi)
+        entry = atomic_load_explicit(&b.table[(pc - b.lo) >> 2], memory_order_acquire);
+    if (!entry) entry = recover_entry(pc);
+    if (entry) {
+        entry(c, pc);
+        return;
     }
 #ifdef __ANDROID__
     /* An instruction fetch outside the guest code window faults on ARM.
        Let an installed guest handler inspect the original PC and si_addr.
        A missing translation inside the window remains a bridge error. */
     if (pc < b.lo || pc >= b.hi) {
-        c->pc = pc;
         int saved = errno;
+        uint64_t target = platform_entry(pc);
+        errno = saved;
+        if (target >= b.exports_base && target < b.hi && compiled(target)) {
+            atomic_load_explicit(&b.table[(target - b.lo) >> 2], memory_order_acquire)(c, target);
+            return;
+        }
+        c->pc = pc;
         size_t page = (size_t)getpagesize();
         unsigned char resident;
-        int unmapped = mincore((void*)(uintptr_t)(pc & ~(uint64_t)(page - 1)), page, &resident) < 0 &&
-                       errno == ENOMEM;
+        void* page_base = (void*)(uintptr_t)(pc & ~(uint64_t)(page - 1));
+        bool unmapped = !page_base || (mincore(page_base, page, &resident) < 0 && errno == ENOMEM);
         errno = saved;
         if (pc & 3) {
             if (signals_fault(c, SIGBUS, BUS_ADRALN, pc)) return;
@@ -251,8 +329,20 @@ static void miss(CPU* c, u64 pc) {
     if (linker_address(pc, &name, &base, &symbol, &at))
         bdiag("NO_CODE %s+0x%llx LR=0x%llx", name, (unsigned long long)(pc - base),
               (unsigned long long)c->x[30]);
-    else
+    else {
+#ifdef __ANDROID__
+        Dl_info info;
+        if (dladdr((void*)(uintptr_t)pc, &info) && info.dli_fname) {
+            const char* slash = strrchr(info.dli_fname, '/');
+            bdiag("NO_CODE outside guest text: %s+0x%llx (%s) LR=0x%llx",
+                  slash ? slash + 1 : info.dli_fname,
+                  (unsigned long long)(pc - (uintptr_t)info.dli_fbase),
+                  info.dli_sname ? info.dli_sname : "unknown", (unsigned long long)c->x[30]);
+            abort();
+        }
+#endif
         bdiag("NO_CODE pc=0x%llx LR=0x%llx", (unsigned long long)pc, (unsigned long long)c->x[30]);
+    }
     abort();
 }
 
@@ -293,6 +383,7 @@ static void svc(CPU* c, u32 imm) {
 
 static void call_export(CPU* c, u64 entry) {
     Export* e = &b.exports[(entry - b.exports_base) >> 2];
+    if (b.trace_imports) fprintf(stderr, "guest import: %s\n", e->name);
     signals_in_export(entry);
     hle_errno_begin();
     if (e->blocks) {
@@ -393,7 +484,10 @@ bool bridge_init(const char* cache, char* error, size_t error_size) {
     const char* mode = getenv("AOTC_MODE");
     b.prepare = mode && !strcmp(mode, "prepare");
     b.load_only = mode && !strcmp(mode, "load-only");
-    if (mode && *mode && !b.prepare && !b.load_only && strcmp(mode, "static")) {
+    b.hybrid = !mode || !*mode || !strcmp(mode, "hybrid");
+    const char* trace = getenv("AOTC_TRACE_IMPORTS");
+    b.trace_imports = trace && !strcmp(trace, "1");
+    if (!b.hybrid && !b.prepare && !b.load_only && strcmp(mode, "static")) {
         snprintf(error, error_size, "unknown AOTC_MODE");
         return false;
     }
@@ -412,7 +506,15 @@ bool bridge_init(const char* cache, char* error, size_t error_size) {
     }
     void* t = plat_mem_alloc(TABLE_BYTES);
     void* e = plat_mem_alloc(EXPORTS_MAX * sizeof(Export));
-    if (!w || !t || !e) {
+    bool ready = w && t && e;
+#ifdef __ANDROID__
+    /* Guest function pointers may be read as data. Keep the reserved
+       zero pages (A64 UDF #0) read-only and non-executable. Calls still
+       dispatch through the table, never through a host function pointer. */
+    if (ready && plat_mem_protect((char*)w + WINDOW_SIZE - EXPORTS_SIZE, EXPORTS_SIZE, HOST_READ))
+        ready = false;
+#endif
+    if (!ready) {
         snprintf(error, error_size, "cannot reserve the native bridge's code window");
         if (w) plat_mem_release(w, WINDOW_SIZE);
         if (t) plat_mem_release(t, TABLE_BYTES);
@@ -473,10 +575,10 @@ static void append_range(CodeRange range) {
     b.ranges[b.range_count++] = range;
 }
 
-void bridge_add_code(uint64_t address, size_t size) {
+void bridge_add_code(uint64_t address, size_t size, bool immutable_text) {
     if (!size || address < b.lo || address >= b.exports_base || size > b.exports_base - address) return;
     pthread_mutex_lock(&b.lock);
-    append_range((CodeRange){.address = address, .size = size});
+    append_range((CodeRange){.address = address, .size = size, .immutable_text = immutable_text});
     pthread_mutex_unlock(&b.lock);
 }
 
@@ -488,7 +590,7 @@ void bridge_invalidate(uint64_t address, size_t size) {
     for (size_t i = b.range_count; i-- > 0;) {
         CodeRange* r = &b.ranges[i];
         if (address >= r->address + r->size || address + size <= r->address) continue;
-        if (r->module) publish(r->module, false);
+        for (Module* m = r->module; m; m = m->previous) publish(m, false);
         b.ranges[i] = b.ranges[--b.range_count];
     }
     pthread_mutex_unlock(&b.lock);
@@ -499,7 +601,7 @@ void bridge_map_code(uint64_t address, const void* code, size_t size) {
     if (plat_mem_commit((void*)(uintptr_t)address, span)) return;
     memcpy((void*)(uintptr_t)address, code, size);
     plat_mem_protect((void*)(uintptr_t)address, span, HOST_READ);
-    bridge_add_code(address, (size + 3) & ~(size_t)3);
+    bridge_add_code(address, (size + 3) & ~(size_t)3, false);
 }
 
 uint64_t bridge_stack_guard(void) {
@@ -526,8 +628,13 @@ CPU* bridge_cpu(void) {
     }
     /* the lowest page a guard, as a thread's stack has */
     plat_mem_protect(t->stack, 4096, HOST_NONE);
-    t->tls[1 + 5] = b.guard;          /* TLS_SLOT_STACK_GUARD */
-    t->tls[1 + 1] = plat_tid(); /* TLS_SLOT_THREAD_ID: bionic keeps its pthread there, read through its API */
+    uint64_t* tp = t->tls + 3;
+    tp[5] = b.guard; /* TLS_SLOT_STACK_GUARD */
+#ifdef __ANDROID__
+    tp[1] = (uint64_t)pthread_self(); /* TLS_SLOT_THREAD_ID is pthread_t, not gettid(). */
+#else
+    tp[1] = plat_tid();
+#endif
     CPU* c = &t->cpu;
     c->mem = NULL;
     c->rt = &b.rt;
@@ -535,7 +642,7 @@ CPU* bridge_cpu(void) {
     c->code_lo = b.lo;
     c->code_hi = b.hi;
     c->thread = t;
-    c->tpidr = (uint64_t)(uintptr_t)&t->tls[1];
+    c->tpidr = (uint64_t)(uintptr_t)tp;
     c->x[31] = ((uint64_t)(uintptr_t)t->stack + STACK_SIZE) & ~(uint64_t)15;
     t_thread = t;
     signals_thread_start(&t->signals, c);

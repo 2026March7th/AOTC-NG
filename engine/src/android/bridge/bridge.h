@@ -20,8 +20,8 @@ void bridge_set_verbose(bool verbose);
 uint64_t bridge_window_reserve(size_t size, size_t align);
 /* guest code written at address (in the window, page-aligned) from the host's bytes: readable by the compiler */
 void bridge_map_code(uint64_t address, const void* code, size_t size);
-/* Register a code segment. The loader can translate known entries before guest execution. */
-void bridge_add_code(uint64_t address, size_t size);
+/* Only read-only ELF text qualifies for hybrid-mode dispatch recovery. */
+void bridge_add_code(uint64_t address, size_t size, bool immutable_text);
 /* Sort and deduplicate the caller's scratch array in place. */
 bool bridge_precompile(uint64_t address, size_t prefix, uint64_t* roots, size_t count, char* error, size_t capacity);
 bool bridge_preparing(void);

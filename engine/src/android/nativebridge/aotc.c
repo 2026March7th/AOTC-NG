@@ -1,5 +1,8 @@
 /* Android NativeBridge v8. ART owns JNI_OnLoad and supplies the class loader. */
+#include <android/dlext.h>
 #include <dlfcn.h>
+#include <elf.h>
+#include <fcntl.h>
 #include <jni.h>
 #include <pthread.h>
 #include <stdarg.h>
@@ -140,10 +143,83 @@ static bool nb_initialize(const struct NativeBridgeRuntimeCallbacks* cbs,
     idiag("INIT", "result=%d err=%s", g_started ? 1 : 0, g_error);
     return g_started;
 }
+/* An ARM64 class loader can also request an extracted x86-64 JNI helper.
+   Only handle explicit app files requested by ART. Guest DT_NEEDED and
+   dlopen lookups stay in the guest linker. Keep the platform's namespace,
+   file permission and SELinux checks, and pin the validated fd. */
+typedef struct HostLibrary {
+    struct HostLibrary* next;
+    void* handle;
+    unsigned references;
+} HostLibrary;
+static pthread_mutex_t host_lock = PTHREAD_MUTEX_INITIALIZER;
+static HostLibrary* host_libs;
+
+static int host_file(const char* path) {
+    if (strncmp(path, "/data/", 6) || strstr(path, "!/") || strstr(path, "/../") ||
+        geteuid() % 100000 < 10000) return -1;
+    int fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0) return -1;
+    struct stat st;
+    Elf64_Ehdr eh;
+    bool installed = !strncmp(path, "/data/app/", 10);
+    if (fstat(fd, &st) || !S_ISREG(st.st_mode) || (st.st_mode & (S_IWGRP | S_IWOTH)) ||
+        (installed ? st.st_uid != 1000 && st.st_uid != 0 : st.st_uid != geteuid()) ||
+        pread(fd, &eh, sizeof eh, 0) != sizeof eh || memcmp(eh.e_ident, ELFMAG, SELFMAG) ||
+        eh.e_ident[EI_CLASS] != ELFCLASS64 || eh.e_ident[EI_DATA] != ELFDATA2LSB ||
+        eh.e_machine != EM_X86_64 || eh.e_type != ET_DYN) {
+        close(fd);
+        return -1;
+    }
+    return fd;
+}
+
+static void* load_host(const char* path, int fd) {
+    android_dlextinfo ext = {.flags = ANDROID_DLEXT_USE_LIBRARY_FD, .library_fd = fd};
+    void* handle = android_dlopen_ext(path, RTLD_NOW | RTLD_LOCAL, &ext);
+    close(fd);
+    if (!handle) {
+        seterr("native dlopen failed: %s", dlerror());
+        idiag("HOST", "FAIL %s", g_error);
+        return NULL;
+    }
+    pthread_mutex_lock(&host_lock);
+    HostLibrary* lib = host_libs;
+    while (lib && lib->handle != handle) lib = lib->next;
+    if (!lib) {
+        lib = calloc(1, sizeof *lib);
+        if (lib) {
+            lib->handle = handle;
+            lib->next = host_libs;
+            host_libs = lib;
+        }
+    }
+    if (lib) ++lib->references;
+    pthread_mutex_unlock(&host_lock);
+    if (!lib) {
+        dlclose(handle);
+        seterr("out of memory recording host library");
+        return NULL;
+    }
+    idiag("HOST", "OK %s", path);
+    return lib;
+}
+
+static void* host_handle(void* wrapper) {
+    pthread_mutex_lock(&host_lock);
+    HostLibrary* lib = host_libs;
+    while (lib && lib != wrapper) lib = lib->next;
+    void* result = lib ? lib->handle : NULL;
+    pthread_mutex_unlock(&host_lock);
+    return result;
+}
+
 static void* nb_load_library(const char* path, int flag) {
     g_error[0] = 0;
     if (!path || !*path) { seterr("missing library path"); return NULL; }
     if (!g_started) { seterr("bridge not initialized"); idiag("LOAD", "NOT_STARTED %s", path); return NULL; }
+    int fd = bridge_preparing() ? -1 : host_file(path);
+    if (fd >= 0) return load_host(path, fd);
     char err[1024];
     idiag("LOAD", "enter %s", path);
     GuestLibrary* lib = linker_load_app(path, (flag & RTLD_GLOBAL) != 0, err, sizeof err);
@@ -165,6 +241,12 @@ static const char* signature(const char* shorty, uint32_t len, AotcJniCallType t
 static void* nb_typed_trampoline(void* handle, const char* name, const char* shorty, uint32_t len,
                                  AotcJniCallType type) {
     if (bridge_preparing() || !handle || !name) return NULL;
+    void* host = host_handle(handle);
+    if (host) {
+        void* symbol = dlsym(host, name);
+        if (!symbol) seterr("no such native symbol %s", name);
+        return symbol;
+    }
     GuestLibrary* lib = (GuestLibrary*)handle;
     bool vm_callback = !strcmp(name, "JNI_OnLoad") || !strcmp(name, "JNI_OnUnload");
     uint64_t fn = linker_symbol(lib, name);
@@ -248,7 +330,20 @@ static const struct NativeBridgeRuntimeValues* nb_get_app_env(const char* instru
 }
 static bool nb_is_compatible(uint32_t v) { return v != 0 && v <= 8; }
 static NativeBridgeSignalHandlerFn nb_get_signal_handler(int signal) { (void)signal; return NULL; }
-static int nb_unload_library(void* handle) { if (!handle) return -1; return 0; }
+static int nb_unload_library(void* handle) {
+    if (!handle) return -1;
+    pthread_mutex_lock(&host_lock);
+    HostLibrary** link = &host_libs;
+    while (*link && *link != handle) link = &(*link)->next;
+    HostLibrary* lib = *link;
+    void* native = lib ? lib->handle : NULL;
+    if (lib && !--lib->references) {
+        *link = lib->next;
+        free(lib);
+    }
+    pthread_mutex_unlock(&host_lock);
+    return native ? dlclose(native) : 0;
+}
 static const char* nb_get_error(void) { return g_error; }
 /* ART also asks about class-loader search paths, including the system
    WebView provider. Let the platform linker own explicitly host-only paths. */

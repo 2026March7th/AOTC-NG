@@ -400,7 +400,7 @@ log "链接 libaotc.so"
 # Check all imports against the lowest supported platform while linking.
 cat > "$NB/bridge.map" <<'MAP'
 {
-  global: NativeBridgeItf; aotc_translation_stats;
+  global: NativeBridgeItf; aotc_translation_stats; aotc_fallback_count;
   local: *;
 };
 MAP
@@ -432,12 +432,13 @@ COREU=$(nm -D --undefined-only "$SO" 2>/dev/null | grep -cE ' (snx_|hle_|arm32_|
 # Section GC may omit unreferenced ZIP routines. The input objects were
 # checked above and -z defs rejects references without a definition.
 SO_DEFM=$(nm --defined-only "$SO")
-if grep -Eq ' (snx_jit_(service_|wait)|snx_recompile_from|snx_codegen_analyze_from|snx_arm_exec_)' <<<"$SO_DEFM"; then
-  bad "runtime code generator linked into the ARM64 bridge"
+if grep -Eq ' (snx_jit_(service_|wait)|snx_arm_exec_)' <<<"$SO_DEFM"; then
+  bad "unexpected lazy service or interpreter linked into the ARM64 bridge"
 else
-  ok "no ARM64 incremental or lazy compilation backend"
+  ok "no independent lazy compiler service or interpreter"
 fi
 grep -Eq ' [Tt] snx_recompile_ranges$' <<<"$SO_DEFM" && ok "static range compiler" || bad "missing static compiler"
+grep -Eq ' [Tt] snx_recompile_from$' <<<"$SO_DEFM" && ok "bounded dispatch recovery" || bad "missing fallback"
 LDEFUND=$(nm -D --undefined-only "$SO" 2>/dev/null | grep -c 'libdeflate_' || true)
 [ "${LDEFUND:-0}" -eq 0 ] && ok "libdeflate 无残留 UND" || bad "$LDEFUND 个 libdeflate 符号仍 undefined"
 # 9 个图形 HLE 已编入：抽查 gles2 的入口符号必须在 so 内定义。

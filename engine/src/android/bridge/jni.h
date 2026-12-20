@@ -14,6 +14,7 @@ bool bridge_jni_bootstrap(JavaVM* vm);
 /* The guest JavaVM* (backed by the official j.guest_vm/vm_table), passed as the first
  * argument of a guest library's JNI_OnLoad. */
 uint64_t bridge_jni_guest_vm(void);
+uint64_t bridge_jni_created_vms(void);
 /* Look up a RegisterNatives-registered guest method by ART's JNI name
  * ("Java_pkg_Class_method" short form or "Java_pkg_Class_method__argsig" long
  * form).  Used by getTrampoline when the method has no exported ELF symbol.

@@ -13,6 +13,7 @@ cat > Main.java <<'EOF'
 package org.aotc.timing;
 import android.app.Activity;
 import android.os.Bundle;
+import android.os.Debug;
 import android.util.Log;
 public final class Main extends Activity {
     static native int render(int seed);
@@ -20,9 +21,12 @@ public final class Main extends Activity {
         super.onCreate(state);
         System.loadLibrary("render");
         for (int i=0; i<12; ++i) {
+            long cpuStart = Debug.threadCpuTimeNanos();
             long start = System.nanoTime();
             int result = render(i);
             long duration = System.nanoTime() - start;
+            long cpuDuration = Debug.threadCpuTimeNanos() - cpuStart;
+            Log.i("AotcCpu", i + " " + result + " " + cpuDuration);
             Log.i("AotcTiming", i + " " + result + " " + duration);
         }
         finish();

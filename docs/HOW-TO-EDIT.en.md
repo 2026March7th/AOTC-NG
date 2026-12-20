@@ -13,10 +13,18 @@ Edit `engine/src/android/` in this repository. Use a separate ScarletNX build tr
 | A constructor fails only after another library loads | `bridge/linker.c` and `bridge/hle_dl.c` | Reverse the load order. Check the global group, `DT_NEEDED` tree and relocation targets. An unrelated `RTLD_LOCAL` export must stay out of scope. |
 | Wrong JNI argument or return | `bridge/jni.c`, `nativebridge/trampoline.c` and `aotc_stub.S` | ART signatures, integer and floating registers, stack arguments and per-thread `JNIEnv` |
 | Window or input failure | `bridge/activity.c`, `graphics.h` and `hle.c` | libandroid windows, EGL/GLES prototypes and callback adapters |
+| Missing decoder or empty track | `bridge/hle_media.c` | Resolve synchronous methods at runtime. Format keys are pointer variables. Floating arguments live in vector registers. Callbacks and JNI methods need explicit adapters |
+| Incorrect thread identity | `bridge/bridge.c` and `bridge/hle_thread.c` | Check [bionic ARM64 TLS slots](https://android.googlesource.com/platform/bionic/%2B/refs/heads/main/libc/platform/bionic/tls_defines.h). Slot 1 holds `pthread_t`. Use `pthread_gettid_np` for the kernel ID |
 | Incorrect file or timer behavior | `bridge/hle_posix.c` and `hle_libc.c` | Open flags, file length, per-thread errno and Android API level |
 | Slow first run or missing code | `bridge/bridge.c` and `fault.c` | Executable ranges, first compilation, dispatch hits and signal logs |
 
 `system_libraries` in `hle.c` selects bare library names handled by the bridge. Keep `prebuilt/guest/system_libraries.txt` in sync. Direct `svc` uses x8 and x0–x5 with the guest kernel. Unsupported calls return raw `-ENOSYS`. Some missing imports return zero, which can allow execution to continue with incorrect results.
+
+## Mixed-ABI JNI
+
+ART may request a separate x86-64 JNI helper for an ARM64 app. `nativebridge/aotc.c` checks ownership, write permissions and the ELF header of explicitly requested regular files under `/data/` in app processes. It passes the validated file descriptor to [android_dlopen_ext](https://developer.android.com/ndk/reference/group/libdl) with platform access checks in place. Native handles use their own symbol lookup and reference counts. Preparation does not run native helpers. Guest `DT_NEEDED` and `dlopen` still use the guest linker. 32-bit x86 ELF files remain unsupported.
+
+`JNI_GetCreatedJavaVMs` returns a guest invocation table. When guest code obtains a host pointer through process data, `platform_entry` accepts only verified entries with existing adapters. Other host addresses take the guest instruction-fetch fault path and cannot trigger ARM64 compilation.
 
 ## Static compilation and object reuse
 
@@ -26,9 +34,14 @@ The linker gathers relocated pointers, constructors, dynamic symbols and common 
 
 | `AOTC_MODE` | Missing object | Guest execution |
 | --- | --- | --- |
-| `static` (default) | Compile the segment at library load | Yes |
+| `hybrid` (default) | Compile the segment at library load | Yes, with recovery |
+| `static` | Compile the segment at library load | Yes, without recovery |
 | `prepare` | Compile and save, fail on write errors | No |
 | `load-only` | Reject the load | Prepared objects only |
+
+On a dispatch miss, `recover_entry` in `bridge.c` rechecks the slot under the compiler lock. Only aligned targets inside immutable ELF text with a ready static module qualify. `aotc_recover` analyzes one function in a window of at most 64 KiB. Atomic publication only fills empty slots. Recovered entries live in process memory, stay out of the static object store and retire with the mapping. A failed static build still fails the load.
+
+`aotc_fallback_count()` counts successful recoveries in the process. `[JIT] fills` logs the first eight and subsequent powers of two. Store results sum per-process maxima in `reported_jit_fills`. This is a lower bound. It cannot measure the share of time spent in generated code.
 
 Set the mode and `AOTC_CACHE` before bridge initialization. Use a fresh process for each mode. The private `android-aot/` directory stores objects keyed by backend version, architecture features, code addresses, bytes and entry sets. Load order and address changes can cause misses. Never share the object directory across UIDs. Normal Android installation does not invoke the helper automatically.
 

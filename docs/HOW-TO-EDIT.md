@@ -13,10 +13,18 @@
 | 单个库初始化成功，组合加载崩溃 | `bridge/linker.c`、`bridge/hle_dl.c` | 交换加载顺序。检查全局组、`DT_NEEDED` 依赖树和重定位目标。`RTLD_LOCAL` 库的同名导出不能覆盖无关库的符号 |
 | JNI 参数或返回值错误 | `bridge/jni.c`、`nativebridge/trampoline.c` 和 `aotc_stub.S` | 检查 ART 注册签名、整数及浮点寄存器、溢出到栈上的参数、线程的 `JNIEnv` |
 | 窗口或输入异常 | `bridge/activity.c`、`graphics.h`、`hle.c` | 窗口来自 libandroid。EGL/GLES 按 NDK 原型转发。回调需要桥接桩 |
+| 解码器不可用或音轨为空 | `bridge/hle_media.c` | 按设备实际导出解析同步 API。格式键是指针变量，浮点参数来自向量寄存器。携带回调或 JNI 环境的方法需单独适配 |
+| 线程身份不一致 | `bridge/bridge.c`、`bridge/hle_thread.c` | 对照 [bionic 的 ARM64 TLS 槽位](https://android.googlesource.com/platform/bionic/%2B/refs/heads/main/libc/platform/bionic/tls_defines.h)。槽 1 存放 `pthread_t`，系统线程号由 `pthread_gettid_np` 返回 |
 | 文件或计时器行为不符 | `bridge/hle_posix.c`、`hle_libc.c` | 检查 open 标志、文件长度、线程错误码和 Android API 级别 |
 | 首次执行慢或跳到未编译地址 | `bridge/bridge.c`、`fault.c` | 检查可执行区间、首次编译、分发表命中和信号日志 |
 
 `hle.c` 中的 `system_libraries` 决定哪些裸库名由桥处理。更改时同步 `prebuilt/guest/system_libraries.txt`。ARM64 的 `svc` 按 x8 和 x0–x5 调用客体内核，未支持的调用返回原始 `-ENOSYS`。部分缺失接口会返回零，应用可能继续运行但结果错误。
+
+## 混合架构 JNI
+
+ART 有时会要求 ARM64 应用加载额外的 x86-64 JNI 库。`nativebridge/aotc.c` 根据实际 ELF 头检查文件。仅处理普通应用进程显式请求的 `/data/` 常规文件，核对所有者、写权限和 ELF 类型，使用同一已打开的文件描述符调用 [android_dlopen_ext](https://developer.android.com/ndk/reference/group/libdl)。系统仍负责检查加载权限。宿主句柄只查找自己的符号，引用计数归零后释放。`prepare` 不执行宿主辅助库。来宾 `DT_NEEDED` 和 `dlopen` 仍走来宾链接器。32 位 x86 ELF 不在支持范围内。
+
+`JNI_GetCreatedJavaVMs` 返回来宾调用表。来宾通过进程数据拿到宿主函数指针时，`platform_entry` 只接受能够验证的已适配入口。未知宿主地址走来宾取指错误处理，禁止把任意 x86-64 地址当作 ARM64 指令补编。
 
 ## 静态翻译和对象复用
 
@@ -26,9 +34,14 @@
 
 | `AOTC_MODE` | 缓存未命中 | 是否执行来宾代码 |
 | --- | --- | --- |
-| `static`（默认） | 加载该库时静态编译 | 是 |
+| `hybrid`（默认） | 加载该库时静态编译 | 是，允许补编缺失入口 |
+| `static` | 加载该库时静态编译 | 是，禁止补编 |
 | `prepare` | 编译并保存，写入失败会报错 | 否 |
 | `load-only` | 拒绝加载 | 是，仅使用已准备的对象 |
+
+`bridge.c` 的 `recover_entry` 会在取得编译锁后再次查表。仅当目标对齐、属于只读 ELF 代码段且静态对象已就绪，才调用 `aotc_recover`。每次在最多 64 KiB 的窗口内分析一个函数。原子发布仅填空位，静态入口优先。补编结果可在本进程复用，不写入静态缓存。映射失效时一起撤销。静态编译失败仍会导致加载失败。
+
+`aotc_fallback_count()` 记录本进程成功补编的次数。`[JIT] fills` 在前 8 次和此后每个 2 的幂次输出，商店表的 `reported_jit_fills` 按进程取最大值再求和，只代表观测下限。计数无法换算为执行时间占比。
 
 在初始化桥之前设置模式和 `AOTC_CACHE`。同一进程不能切换模式。缓存位于私有目录的 `android-aot/` 下。键包含目标平台、代码生成器版本、指令集、可执行段地址和内容、入口集合等。加载顺序或地址变化可能导致未命中。不要跨应用共享对象或信任外部可写目录。普通 Android 安装流程没有自动调用预编译工具。
 

@@ -1,8 +1,75 @@
-# ARM64 static translation results
+# ARM64 static translation and recovery results
 
 [中文](STATIC-AOT.md) · English · [Build and prepare](BUILD.en.md) · [Design](HOW-TO-EDIT.en.md)
 
-**Experimental branch. Keep the system bridge on daily devices.** These results cover ARM64 libraries in x86-64 emulators. Load-time compilation, missing dispatch targets, native crashes and ANRs still limit use. The tests do not cover every Android release, physical devices, prolonged background use or every app feature.
+**Experimental build. Use a disposable emulator.** These results cover ARM64 libraries in x86-64 emulators. Load-time compilation, missing dispatch targets, native crashes and ANRs still limit use. The tests do not cover every Android release, physical devices, prolonged background use or every app feature.
+
+## Current prebuilt
+
+The `libaotc.so` SHA-256 for [build 5b78c7b](https://github.com/2026March7th/AOTC-NG/actions/runs/50637685131) is `277bba41be4d217fb2579db95fdb9f4cd233d6053bfbed00f4f7245e2379e875`. All five probe stages passed on Android 11, 16 QPR2 and 17. Ordinary calls reused four static objects. The deliberate mid-function jump in hybrid mode needed one recovery. Checks also covered VM enumeration, native helpers, stream positions, socket errors and MP3 decoding.
+
+[Per-app results](measurements/static-50638656236.tsv) come from [13 shards running this binary](https://github.com/2026March7th/AOTC-NG/actions/runs/50638656236). Each app ran on one OS, 63 on Android 16 QPR2 and 57 on Android 17. Each temporary emulator mounted the bridge without the optional guest directory. Public network access was enabled. The account-free test distinguishes privacy taps from feature taps. Resumption requires the same process after Home and no recorded crash or ANR. A screen change alone cannot prove successful feature use.
+
+All 120 packages contained ARM64 code. The logs showed ARM64 library loads for 102 apps. Of the 84 apps that reached the foreground, 65 received taps. We saw 39 apps resume in the original process without a recorded crash or ANR. Among those, 37 showed ARM64 loads, 24 received taps and 5 showed a screen change after a feature tap. Crashes affected 50 apps and ANRs affected 16, with one app in both groups. Successful JIT recovery appeared in 34 apps. Six still reported `NO_CODE`. Bilibili stayed on its splash screen after consent and timed out handling a focus event. Fanqie Changting showed a pop-up on its home screen. The driver detected an ANR in the full log but the saved excerpt did not retain the reason. No app had confirmed media playback.
+
+[KOReader](https://github.com/2026March7th/AOTC-NG/actions/runs/50638706569) is outside the 120-app sample. Screenshots on Android 11 showed page 1, page 2, page 1 again and the navigation menu in order. No crash or ANR appeared in the log.
+
+[Thread CPU times](measurements/static-cpu.tsv) in milliseconds for the smoothing kernel on this build follow. Each row compares modes on one Intel host. [Elapsed times](measurements/static-timings.tsv) are recorded separately.
+
+| System | Native x86-64 | AOTC | NDK Translation | Houdini |
+| --- | ---: | ---: | ---: | ---: |
+| [16 QPR2](https://github.com/2026March7th/AOTC-NG/actions/runs/50639300456) | 2.6249 | 2.8552 | 6.8060 | 2.7080 |
+| [17](https://github.com/2026March7th/AOTC-NG/actions/runs/50638706569) | 1.6096 | 2.8871 | 4.7399 | 2.6553 |
+
+## 120-app retest and CPU time
+
+The `libaotc.so` SHA-256 for [build bfdfffc](https://github.com/2026March7th/AOTC-NG/actions/runs/50634809741) was `6755e91c3bd3ba6e1be2386f474dfe8674550d11c8d86a8496a6b8eb305e4314`. The [13 online shards](https://github.com/2026March7th/AOTC-NG/actions/runs/50635650857) retained the packages, versions and OS assignments of 85a1185. Edge ran in a separate emulator. Each package ran on one OS version. Checks covered APK hashes and the assigned ABI after installation. Columns are independent counts.
+
+| [App records](measurements/static-daily.tsv) | ARM64 | Loaded | Foreground | Tapped | Resumed same process | Resumed after tap | Resumed after feature change | Crash | ANR |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Android 16 QPR2 | 63 | 55 | 44 | 35 | 18 | 11 | 1 | 26 | 7 |
+| Android 17 | 57 | 48 | 39 | 26 | 17 | 7 | 2 | 22 | 6 |
+| Total | 120 | 103 | 83 | 61 | 35 | 18 | 3 | 48 | 13 |
+
+Of the 35 packages that resumed, 33 recorded an ARM64 app library load. One package recorded both a crash and an ANR. 34 packages logged successful JIT recovery. 16 loaded an x86-64 helper, recorded separately as `host_helper`. Nine reported missing dispatch entries, including targets outside guest text. Bilibili crashed on an internal ART address after Accept. Fanqie Changting lost focus after its privacy tap. Playback was unverified.
+
+In the [reader and initial timing run](https://github.com/2026March7th/AOTC-NG/actions/runs/50635701850), KOReader on Android 11 opened a document, displayed pages 1/15, 2/15 and 1/15 in order and showed the navigation menu. No crash or ANR was observed.
+
+The [repeat run](https://github.com/2026March7th/AOTC-NG/actions/runs/50636740726) recorded [calling-thread CPU time](measurements/static-cpu.tsv) and [elapsed time](measurements/static-timings.tsv). Each row compares four modes on one Intel host. All twelve checksums matched before removing two warm-ups and taking the median of ten samples. The table shows CPU milliseconds on the calling thread. It excludes work on other threads. Emulator performance varies by shard.
+
+| System and shard | Native x86-64 | AOTC | NDK Translation | Houdini |
+| --- | ---: | ---: | ---: | ---: |
+| 16 QPR2 · 2 | 3.2756 | 3.8020 | 7.3847 | 3.4296 |
+| 17 · 1 | 2.5942 | 2.9536 | 4.8397 | 2.6611 |
+| 17 · 3 | 1.6092 | 2.8989 | 4.6925 | 2.6817 |
+
+AOTC used 1.14 to 1.80 times the native thread CPU time on this scalar smoothing kernel. It was faster than NDK Translation and slower than Houdini on all three hosts. The kernel excludes cold starts and graphics rendering.
+
+## Media APIs and matched app tests
+
+[Media build a967ebc](https://github.com/2026March7th/AOTC-NG/actions/runs/50632016290) uses Android's synchronous Media NDK APIs. Its SHA-256 was `ed1845d868b400b5597ef156d57eebf31ad568fb5ae13b68a6c726df91aae6b5`. The ARM64 probe extracted MP3 audio and obtained 2,492 bytes of PCM on Android 11, 16 QPR2 and 17 in each of `load-only`, default and `static` modes. Duplicate log lines count once.
+
+The [20-package comparison](measurements/static-media-pair.tsv) ran stock NDK Translation first and then AOTC per container. Shard 4 lost the emulator connection after Edge ran on NDK Translation. The [isolated retry](https://github.com/2026March7th/AOTC-NG/actions/runs/50633917459) also stopped. The table counts only the 15 packages with [paired results](https://github.com/2026March7th/AOTC-NG/actions/runs/50632873552) and confirmed ARM64 on both sides.
+
+| Bridge | Foreground | Tapped | Resumed same process | Resumed after tap | Resumed after feature change | Crash log | ANR |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| NDK Translation | 12 | 11 | 4 | 3 | 1 | 1 | 1 |
+| AOTC a967ebc | 9 | 9 | 4 | 4 | 1 | 4 | 2 |
+
+Both bridges logged an ANR in Bilibili and lost focus after the privacy tap in Fanqie Changting. Neither confirmed playback. CCTV News, Youdao Dictionary and CAD Reader requested x86-64 helpers. This version of AOTC rejected them as invalid ARM64 libraries. Later builds track them separately.
+
+## Recovering missing dispatch entries
+
+The [first hybrid build](https://github.com/2026March7th/AOTC-NG/actions/runs/50628290973) passed the Android 11, 16 QPR2 and 17 probes with zero recoveries on ordinary calls and exactly one for a repeated mid-function jump. Its SHA-256 was `4aa191adaad882257b07ab6756a564d5bd24aa4ef8291974a05ea5700bc8cf2d`. This build also added allocation and initialization adapters for the [system libstdc++ ABI](https://android.googlesource.com/platform/bionic/%2B/refs/tags/android-9.0.0_r45/libc/libstdc%2B%2B.x86_64.map).
+
+The [38-package retest](measurements/static-hybrid.tsv) used the same downloads and Android versions, including all 26 packages with prior `NO_CODE` errors. Counts are independent. Different virtual machines and multiple changes limit causal attribution.
+
+| Build | Missing dispatch | Foreground | Tapped | Resumed same process | Resumed after tap | Resumed after feature change | Crash log | ANR |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Static 85a1185 | 26 | 25 | 24 | 2 | 2 | 2 | 34 | 3 |
+| [Hybrid 4006a84](https://github.com/2026March7th/AOTC-NG/actions/runs/50629204555) | 0 | 32 | 26 | 11 | 6 | 3 | 19 | 2 |
+
+26 apps logged successful recovery. Fanqie Changting progressed to a Scudo deallocation failure. Bilibili still logged a crash and an ANR. Playback was unverified.
 
 ## Linker and static dispatch regression tests
 
@@ -44,7 +111,7 @@ The [nine store retests](measurements/static-cache.tsv) all confirmed ARM64 and 
 
 - ScarletNX translates ELF executable segments using symbols, relocations, unwind metadata, control flow and additional jump table discovery. By default each library is compiled at load time before its constructors run. A later `dlopen` can still incur compilation.
 - `aotc-prepare` builds objects in a separate process. `AOTC_MODE=load-only` rejects cache misses. Package installation does not invoke the tool automatically. Both processes need matching addresses, load order, inputs, CPU features and a private cache.
-- Dispatch misses never trigger compilation from the current PC. JNI stubs adapt calling conventions. Anonymous executable ARM64 pages and self-modifying guest code are unsupported. The `ready` count covers known roots only. It cannot establish full indirect branch coverage.
+- Strict static mode rejects missing targets. The hybrid default can recover entries in already translated immutable ELF text. JNI stubs adapt calling conventions. Anonymous executable ARM64 pages and self-modifying guest code are unsupported. The `ready` count covers known roots only. It cannot establish full indirect branch coverage.
 - Changes include copied switch indices, link-relative targets, ELF string tables, timers, networking, regular expressions and checked formatting. Checks included Clang on 45 C translation units, ShellCheck and the device script fixture. A manual line-by-line review of the entire repository remains incomplete.
 
 ## Tencent YingYongBao

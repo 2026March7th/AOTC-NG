@@ -27,9 +27,11 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     CHECK(!nb->isCompatibleWith(9) && !nb->isCompatibleWith(0));
     setenv("AOTC_CACHE", dir, 1);
     void (*stats)(uint64_t*, uint64_t*, uint64_t*, uint64_t*) = dlsym(bridge, "aotc_translation_stats");
-    CHECK(stats);
+    uint64_t (*fills)(void) = dlsym(bridge, "aotc_fallback_count");
+    CHECK(stats && fills && !fills());
     uint64_t builds, hits, misses, runs;
     if (phase == 3) unsetenv("AOTC_MODE");
+    else if (phase == 4) setenv("AOTC_MODE", "static", 1);
     else setenv("AOTC_MODE", phase == 1 ? "prepare" : "load-only", 1);
     bool started = nb->initialize(NULL, dir, "x86_64");
     if (phase == 0) {
@@ -62,6 +64,8 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     CHECK(nb->loadLibrary(entry, RTLD_NOW) == lib);
     if (phase == 1) {
         CHECK(!nb->getTrampoline(lib, "JNI_OnLoad", NULL, 0));
+        snprintf(entry, sizeof entry, "%s/liblocal.so", dir);
+        CHECK(!nb->loadLibrary(entry, RTLD_NOW));
         snprintf(entry, sizeof entry, "%s!/lib/arm64-v8a/libactivity.so", path);
         CHECK(nb->loadLibrary(entry, RTLD_NOW));
         stats(&builds, &hits, &misses, &runs);
@@ -78,9 +82,23 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     void* sibling = nb->loadLibrary("libsibling.so", RTLD_NOW);
     CHECK(sibling && !nb->getTrampoline(sibling, "JNI_OnLoad", NULL, 0));
     typedef jint (*Answer)(JNIEnv*, jclass, jint);
+    snprintf(entry, sizeof entry, "%s/liblocal.so", dir);
+    CHECK(!nb->isSupported(entry));
+    void* local = nb->loadLibraryExt(entry, RTLD_NOW, NULL);
+    CHECK(local && nb->loadLibrary(entry, RTLD_NOW) == local);
+    CHECK(!nb->getTrampoline(local, "Java_org_aotc_probe_Probe_answer", "II", 2));
+    CHECK(!nb->unloadLibrary(local));
+    Answer local_fn = (Answer)nb->getTrampoline(local, "Java_org_aotc_probe_Probe_local", "II", 2);
+    CHECK(local_fn && !nb->isNativeBridgeFunctionPointer((void*)local_fn) && local_fn(env, cls, 41) == 42);
+    CHECK(!nb->unloadLibrary(local));
     Answer answer = (Answer)nb->getTrampoline(lib, "Java_org_aotc_probe_Probe_answer", "II", 0);
     CHECK(answer);
     CHECK(answer(env, cls, 3) == 12);
+    typedef jint (*Platform)(jlong);
+    Platform platform = (Platform)nb->getTrampolineWithJNICallType(
+        lib, "Java_org_aotc_probe_Probe_platform", "IJ", 2, AOTC_JNI_CRITICAL);
+    void* parse = dlsym(RTLD_DEFAULT, "atoi");
+    CHECK(platform && parse && platform((jlong)(uintptr_t)parse) == 42);
     CHECK(!nb->isNativeBridgeFunctionPointer((void*)answer));
     CHECK(nb->getTrampolineForFunctionPointer((void*)answer, "II", 2, AOTC_JNI_REGULAR) == (void*)answer);
     typedef jint (*Critical)(int, int, int, int, int, int, int, int, int);
@@ -109,7 +127,18 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     stats(&builds, &hits, &misses, &runs);
     __android_log_print(ANDROID_LOG_INFO, "AotcProbe", "phase=%d builds=%" PRIu64 " hits=%" PRIu64
                         " misses=%" PRIu64 " guest=%" PRIu64, phase, builds, hits, misses, runs);
-    CHECK(!builds && hits >= 4 && !misses && runs);
+    CHECK(!builds && hits >= 4 && !misses && runs && !fills());
+    if (phase == 3) {
+        typedef jint (*Intermediate)(int);
+        Intermediate jump = (Intermediate)nb->getTrampolineWithJNICallType(
+            lib, "Java_org_aotc_probe_Probe_intermediate", "II", 2, AOTC_JNI_CRITICAL);
+        CHECK(jump && jump(0) == 41 && !fills());
+        CHECK(jump(1) == 42 && fills() == 1);
+        CHECK(jump(1) == 42 && jump(0) == 41 && fills() == 1);
+        stats(&builds, &hits, &misses, &runs);
+        CHECK(builds == 1 && !misses);
+        __android_log_print(ANDROID_LOG_INFO, "AotcProbe", "hybrid fills=1 reused=1");
+    }
     result = answer(env, cls, 18);
 done:
     (*env)->ReleaseStringUTFChars(env, apk, path);

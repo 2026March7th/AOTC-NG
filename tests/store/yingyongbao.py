@@ -86,9 +86,12 @@ def deny_optional_prompt(sh):
         tree = ET.fromstring(xml)
     except ET.ParseError:
         return False
+    # Google system images may keep the AOSP resource namespace.
+    deny_ids = {package + ":id/permission_deny_button",
+                "com.android.permissioncontroller:id/permission_deny_button"}
     for node in tree.iter("node"):
         if (node.get("package") != package or node.get("enabled") != "true" or
-                node.get("resource-id") != package + ":id/permission_deny_button"):
+                node.get("resource-id") not in deny_ids):
             continue
         bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
         if bounds and sh("dumpsys window | grep -m1 'mCurrentFocus='") == focus:
@@ -113,25 +116,51 @@ def exercise(row, folder, component, pid):
     pkg = row["package"]
     dialogs = os.getenv("AOTC_QQ_DIALOGS") == "1"
     actions = row["actions"] = []
-    for step in range(5):
-        if deny_optional_prompt(sh):
-            row["denied_permission"] = True
-            time.sleep(1)
+
+    def dismiss_permission():
+        if not deny_optional_prompt(sh):
+            return False
+        row["denied_permission"] = True
+        time.sleep(1)
+        return True
+
+    def has_focus():
+        # A window transition can briefly have no resumed activity.
+        # A PID change or another foreground window must stop the test.
+        if foreground(pkg):
+            return True
+        if not pid or sh("pidof " + pkg).split() != pid:
+            return False
+        focus = sh("dumpsys window | grep -m1 'mCurrentFocus='")
+        if "mCurrentFocus=null" not in focus and " " + pkg + "/" not in focus:
+            return False
+        time.sleep(1)
+        return foreground(pkg)
+
+    for step in range(8):
+        if dismiss_permission():
             continue
         xml = sh("uiautomator dump /data/local/tmp/ui.xml >/dev/null && cat /data/local/tmp/ui.xml", seconds=8)
         choice, labels = choose(xml, pkg, not dialogs or row.get("privacy"), {a["label"] for a in actions})
-        if not foreground(pkg):
+        if not has_focus():
+            # A permission request may arrive while uiautomator is waiting
+            # for idle. Never tap coordinates from the now stale XML.
+            if dismiss_permission():
+                continue
             return "lost-focus"
         (folder / f"screen-{step}.json").write_text(json.dumps(labels, ensure_ascii=False))
         before = shot(folder / f"screen-{step}.png")
         if not choice:
-            if step < 3 and (not labels or step == 0 or (actions and actions[-1]["role"] == "privacy")):
+            if (not labels and step < 5) or (step < 3 and
+                    (step == 0 or (actions and actions[-1]["role"] == "privacy"))):
                 time.sleep(3)
                 continue
             break
         role, label, x, y = choice
         focus = sh("dumpsys window | grep -m1 'mCurrentFocus='")
         if " " + pkg + "/" not in focus or not foreground(pkg):
+            if dismiss_permission():
+                continue
             return "overlay"
         if sh(f"input tap {x} {y}"):
             return "input-failed"
@@ -139,11 +168,9 @@ def exercise(row, folder, component, pid):
         actions.append(action)
         row[role] = True
         time.sleep(3)
-        if not foreground(pkg):
-            if deny_optional_prompt(sh):
-                row["denied_permission"] = True
-                time.sleep(1)
-            if not foreground(pkg):
+        if not has_focus():
+            dismiss_permission()
+            if not has_focus():
                 return "left-app"
         after = shot(folder / f"after-{step}.png")
         action["change"] = changed_pixels(before, after)

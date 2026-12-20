@@ -1,9 +1,13 @@
 """Offline checks for the store driver. No emulator or account needed."""
+import hashlib
+import io
 import json
 from pathlib import Path
+from subprocess import CompletedProcess
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+import zipfile
 
 from PIL import Image
 import drive
@@ -13,6 +17,43 @@ import report
 
 
 class DriverTest(unittest.TestCase):
+    def test_download_resume_and_cache(self):
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w") as apk:
+            apk.writestr("lib/arm64-v8a/libsample.so", b"test")
+        payload = data.getvalue()
+        app = dict(package="org.test", url="https://imtt.dd.qq.com/test.apk",
+                   abis="arm64-v8a", sha256=hashlib.sha256(payload).hexdigest())
+        with TemporaryDirectory() as tmp, patch("builtins.print"):
+            folder = Path(tmp)
+            target = folder / "org.test.apk"
+            target.write_bytes(b"stale")
+
+            def transfer(args):
+                self.assertFalse(target.exists())
+                path = Path(args[args.index("-o") + 1])
+                if "--continue-at" not in args:
+                    path.write_bytes(payload[:12])
+                    return CompletedProcess(args, 28)
+                self.assertEqual(args[args.index("--continue-at") + 1], "-")
+                path.write_bytes(path.read_bytes() + payload[12:])
+                return CompletedProcess(args, 0)
+
+            with patch.object(fetch_qq.subprocess, "run", side_effect=transfer) as run:
+                fetch_qq.fetch(app, folder)
+                self.assertEqual(target.read_bytes(), payload)
+                fetch_qq.fetch(app, folder)
+                self.assertEqual(run.call_count, 2)
+                fetch_qq.fetch(dict(app, sha256="f" * 64), folder)
+                self.assertFalse(target.exists())
+                self.assertEqual(run.call_count, 4)
+
+    def test_fallback_reports_are_cumulative_per_process(self):
+        log = "\n".join(f"01-02 12:34:00.000 {pid} 42 I aotc-diag: [JIT] fills={n} offset=0x40"
+                        for pid, n in ((1, 2), (1, 1), (1, 2), (2, 8)))
+        self.assertEqual(drive.reported_fills(log), 10)
+        self.assertEqual(drive.reported_fills(""), 0)
+
     def test_timing_relaunch_keeps_first_run(self):
         trial = "".join(f"{i} {100 + i} 90\n" for i in range(12))
         repeat = "0 100 1\n1 101 2\n"
@@ -21,6 +62,20 @@ class DriverTest(unittest.TestCase):
         for invalid in (repeat, repeat + trial, trial + "0 101 1\n", trial + "12 100 1\n",
                         trial.replace("11 111 90", "11 111 0")):
             self.assertFalse(report.first_trial(invalid))
+
+    def test_cpu_time_requires_matching_wall_trial(self):
+        with TemporaryDirectory() as tmp, patch("builtins.print") as output:
+            folder = Path(tmp)
+            trial = "".join(f"{i} {100 + i} 9000000\n" for i in range(12))
+            (folder / "timing-native.txt").write_text(trial)
+            cpu = folder / "cpu-native.txt"
+            cpu.write_text(trial.replace("9000000", "2000000"))
+            report.timings(folder)
+            output.assert_any_call(folder.name, "native", "thread CPU median ms", 2.0)
+            output.reset_mock()
+            cpu.write_text(trial.replace("111 ", "112 "))
+            report.timings(folder)
+            output.assert_any_call(cpu, "incomplete or inconsistent")
 
     def test_module_counts(self):
         lines = ["01-02 12:34:00.000 " + pid + " 123 I aotc-diag: [AOT] ready=3 roots=3 entries=5 "
@@ -66,8 +121,28 @@ class DriverTest(unittest.TestCase):
         shell = Mock(side_effect=[focus, xml, focus, ""])
         self.assertTrue(yingyongbao.deny_optional_prompt(shell))
         shell.assert_called_with("input tap 30 21")
+        google = "com.google.android.permissioncontroller"
+        window = focus.replace(owner, google)
+        mixed = xml.replace(owner, google, 1)
+        self.assertTrue(yingyongbao.deny_optional_prompt(Mock(side_effect=[window, mixed, window, ""])))
         self.assertFalse(yingyongbao.deny_optional_prompt(Mock(side_effect=[focus, xml, "changed"])))
         self.assertFalse(yingyongbao.deny_optional_prompt(Mock(side_effect=[focus, xml.replace("deny", "allow")])))
+
+    def test_permission_during_ui_dump_discards_old_coordinates(self):
+        row = {"package": "org.test"}
+        xml = ('<hierarchy><node package="org.test" enabled="true" clickable="true" '
+               'text="Play" bounds="[0,0][10,10]"/></hierarchy>')
+        with TemporaryDirectory() as folder, patch("time.sleep"), \
+                patch.object(drive, "sh", return_value=xml) as shell, \
+                patch.object(drive, "foreground", return_value=False), \
+                patch.object(yingyongbao, "deny_optional_prompt", side_effect=[False, True, False, False]):
+            status = yingyongbao.exercise(row, Path(folder), "org.test/.Main", ["7"])
+        self.assertTrue(row["denied_permission"])
+        self.assertEqual(status, "lost-focus")
+        self.assertEqual(row["actions"], [])
+        commands = [call.args[0] for call in shell.call_args_list]
+        self.assertEqual(sum(cmd.startswith("uiautomator dump") for cmd in commands), 2)
+        self.assertTrue(all(cmd.startswith(("uiautomator dump", "pidof ")) for cmd in commands))
 
     def test_separate_avd(self):
         apps = [{"package": pkg} for pkg in ("a", "b", "c", "d", "e")]

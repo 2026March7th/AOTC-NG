@@ -12,7 +12,8 @@ FIELDS = ("mode", "package", "version", "status", "abi", "loaded", "mapped", "co
           "action", "new_labels", "removed_labels", "back_sent", "back_delta", "restored", "assertion", "move",
           "api", "shard", "aot_ready", "privacy", "guest", "feature", "feature_changed", "background",
           "resumed", "playback", "controls", "crash", "anr", "backend_calls", "object_hits",
-          "dispatch_entries", "translation_ms", "missing_imports", "bridge_errors")
+          "dispatch_entries", "translation_ms", "missing_imports", "bridge_errors", "reported_jit_fills",
+          "host_helper")
 STABLE = {"observed", "unchanged"}
 
 
@@ -44,6 +45,14 @@ def timings(shard):
             ns = median(r[2] for r in rows[2:])
             print(shard.name, mode, "elapsed median ms", round(ns / 1e6, 4),
                   "time/native", round(ns / median(r[2] for r in trials["native"][2:]), 3))
+            cpu = shard / f"cpu-{mode}.txt"
+            if cpu.exists():
+                samples = first_trial(cpu.read_text())
+                if [r[:2] for r in samples] != [r[:2] for r in rows]:
+                    print(cpu, "incomplete or inconsistent")
+                else:
+                    print(shard.name, mode, "thread CPU median ms",
+                          round(median(r[2] for r in samples[2:]) / 1e6, 4))
 
 
 def read_results(folder, restart=0):
@@ -142,7 +151,18 @@ if __name__ == "__main__":
     parser.add_argument("--restart", choices=(1, 2), type=int, default=0,
                         help="report only this force-stop restart, ignoring first launches")
     parser.add_argument("--tsv", type=Path)
+    parser.add_argument("--timings-only", action="store_true",
+                        help="summarize CPU probes without requiring store app logs")
     args = parser.parse_args()
+    if args.timings_only:
+        if args.restart or args.tsv:
+            parser.error("--timings-only cannot be combined with --restart or --tsv")
+        shards = sorted(args.results.glob("store-*/timing-native.txt"))
+        if not shards:
+            parser.error("no native timing samples found")
+        for log in shards:
+            timings(log.parent)
+        raise SystemExit
     data = read_results(args.results, args.restart)
     summarize(data, args.restart)
     if args.tsv:

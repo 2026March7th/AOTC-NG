@@ -1,0 +1,121 @@
+mode	package	version	status	abi	loaded	mapped	cold_ms	display_ms	opened	target	tapped	same_process	idle_delta	tap_delta	restart_ms	action	new_labels	removed_labels	back_sent	back_delta	restored	assertion	move	api	shard	aot_ready	privacy	guest	feature	feature_changed	background	resumed	playback	controls	crash	anr	backend_calls	object_hits	dispatch_entries	translation_ms	missing_imports	bridge_errors	reported_jit_fills	host_helper
+aotc	cn.cntvnews	10.15.0	launch	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-0	3	-	-	-	-	-	-	-	-	False	False	1	0	7	6.5		-	0	True
+aotc	cn.etouch.ecalendar	10.1.10	tap-only	arm64-v8a	True	True	2114	2114	True	同意	True	True	-	-	-	click	-	-	-	-	-	-	-	36	store-10	51282	True	-	-	-	True	True	-	同意	False	False	41	2	2104948	23908.8		-	16	False
+aotc	cn.kuwo.player	12.2.8.0	no-control	arm64-v8a	True	True	5007	5007	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	37	store-11	27392	-	-	-	-	True	True	-	-	False	False	8	0	1046551	4055.2		-	0	False
+aotc	cn.ledongli.ldl	10.16.0	tap-only	arm64-v8a	True	True	1489	1489	True	同意	True	True	-	-	-	click	-	-	-	-	-	-	-	36	store-0	41999	True	-	-	-	True	True	-	同意	False	False	200	3	1795121	14246.4		-	128	False
+aotc	cn.missevan	6.8.4	anr	arm64-v8a	True	True	4200	4200	True	同意	True	True	-	-	-	click	-	-	-	-	-	-	-	37	store-1	252610	True	-	-	-	True	False	-	同意	False	True	35	19	8123916	29366.3	pthread_atfork	-	0	False
+aotc	cn.wenyu.bodian	6.0.8	no-control	arm64-v8a	True	True	20213	20213	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	37	store-5	80094	-	-	-	-	True	True	-	-	False	False	27	0	4753012	22132.5		-	0	False
+aotc	cn.wps.moffice_eng	26.12.1	crash-log	arm64-v8a	True	True	3001	3001	True	Agree	True	True	-	-	-	click	-	-	-	-	-	-	-	36	store-0	43577	True	-	-	-	True	True	-	Agree	True	False	10	24	947979	3227.1		-	0	False
+aotc	cn.wps.yun	3.15.5	tap-only	arm64-v8a	True	True	2393	2393	True	同意	True	True	-	-	-	click	-	-	-	-	-	-	-	36	store-6	4813	True	-	-	-	True	True	-	同意	False	False	6	0	250692	1254.2		-	0	False
+aotc	cn.xiaochuankeji.tieba	7.5.10	crash-log	arm64-v8a	True	True	2697	2697	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-7	27473	True	-	-	-	-	-	-	同意	True	False	21	3	959826	3896.1		-	7	False
+aotc	com.alicloud.databox	6.22.0	crash-log	arm64-v8a	True	False	1230	1230	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-4	12385	True	-	-	-	-	-	-	同意	True	False	105	0	476657	1659.1		-	64	False
+aotc	com.anjuke.android.app	17.46.2	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-5	512	-	-	-	-	-	-	-	-	True	False	2	0	20770	480.8		-	0	False
+aotc	com.autonavi.minimap	17.06.0.2020	anr	arm64-v8a	True	True	1862	1862	True	Agree and continue	True	False	-	-	-	click	-	-	-	-	-	-	-	37	store-3	755968	True	-	-	-	False	True	-	Agree and continue	False	True	50	23	15366902	42679.7		-	64	False
+aotc	com.baidu.BaiduMap	22.4.0	anr	arm64-v8a	True	True	2793	2793	True	同意	True	False	-	-	-	click	-	-	-	-	-	-	-	36	store-2	79967	True	-	-	-	True	False	-	同意	True	True	33	16	4439263	38465.0		-	1	False
+aotc	com.baidu.baidutranslate	12.7.2	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-5	1923	-	-	-	-	-	-	-	-	True	False	2	0	113462	1107.6		-	0	False
+aotc	com.baidu.haokan	8.16.5.10	crash-log	arm64-v8a	True	True	4251	4251	True	同意并继续	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-3	18826	True	-	-	-	-	-	-	同意并继续	True	False	25	3	721321	3754.7		-	1	False
+aotc	com.baidu.homework	14.57.0	no-control	arm64-v8a	True	True	1373	1373	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	37	store-9	1123	-	-	-	-	True	True	-	-	False	False	2	0	51532	345.6		-	0	False
+aotc	com.baidu.input	13.4.0.13	tap-only	arm64-v8a	True	True	2922	2922	True	同意并继续	True	True	-	-	-	click	-	-	-	-	-	-	-	37	store-7	16661	True	-	-	-	True	True	-	同意并继续	False	False	12	0	809534	3010.4		-	2	False
+aotc	com.baidu.netdisk	13.39.7	crash-log	arm64-v8a	True	True	1731	1731	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-3	5668	True	-	-	-	-	-	-	同意	True	False	12	0	261552	1400.0		-	0	False
+aotc	com.baidu.newapp	5.24.0.10	anr	arm64-v8a	True	True	1816	1816	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-7	53026	True	-	-	-	-	-	-	同意	False	True	10	0	1804208	6874.6		-	0	False
+aotc	com.baidu.searchbox	15.88.0.10	crash-log	arm64-v8a	True	True	3282	3282	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-9	24644	True	-	-	-	-	-	-	同意	True	False	21	0	742242	5132.0		-	0	False
+aotc	com.baidu.searchbox.lite	7.31.0.10	crash-log	arm64-v8a	True	True	1765	1765	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-1	5771	True	-	-	-	-	-	-	同意	True	False	13	0	146625	1007.1		-	0	False
+aotc	com.baidu.searchcraft	6.0.0.10	crash-log	arm64-v8a	True	True	2110	2110	True	同意并继续	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-8	3411	True	-	-	-	-	-	-	同意并继续	True	False	9	0	131701	1607.4		-	0	False
+aotc	com.baidu.tieba	23.0.1.0	crash-log	arm64-v8a	True	True	2187	2187	True	同意并继续	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-6	10600	True	-	-	-	-	-	-	同意并继续	True	False	13	0	443899	2219.5		-	0	False
+aotc	com.baidu.video	8.15.32	crash-log	arm64-v8a	True	False	2865	2865	True	同意并继续	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-9	431	True	-	-	-	-	-	-	同意并继续	True	False	2	0	16911	200.3		-	0	False
+aotc	com.baidu.wenku	10.4.80	crash-log	arm64-v8a	True	True	2771	2771	True	同意并继续	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-2	53778	True	-	-	-	-	-	-	同意并继续	True	False	18	2	984719	15440.6		-	1	False
+aotc	com.baidu.xin.aiqicha	3.16.0	crash-log	arm64-v8a	True	False	1020	1020	True	同意并继续	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-9	7703	True	-	-	-	-	-	-	同意并继续	True	False	14	0	268089	752.3		-	3	False
+aotc	com.baidu.youavideo	6.43.2	crash-log	arm64-v8a	True	True	1910	1910	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-7	3320	True	-	-	-	-	-	-	同意	True	False	4	0	150500	1386.7		-	0	False
+aotc	com.bilibili.comic	7.8.0	crash-log	arm64-v8a	True	-	3155	3155	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-9	24014	-	-	-	-	-	-	-	-	True	False	11	0	849758	2405.9		-	0	False
+aotc	com.cainiao.wireless	8.11.1207	crash-log	arm64-v8a	True	False	1527	1527	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-0	3935	True	-	-	-	-	-	-	同意	True	False	75	0	229783	1647.0		-	64	False
+aotc	com.campmobile.snowcamera	15.5.10	left-app	arm64-v8a	False	True	1490	1490	True	Not Now	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-0	3	-	True	-	-	-	-	-	Not Now	False	False	1	0	7	12.7		-	0	False
+aotc	com.chaozh.iReaderFree	8.8.2	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-0	1580	-	-	-	-	-	-	-	-	True	False	3	0	69039	714.5		-	0	False
+aotc	com.cmcc.cmvideo	6.8.15	launch	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-1	3	-	-	-	-	-	-	-	-	False	False	1	0	7	2.4		-	0	True
+aotc	com.cubic.autohome	21.2.8	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-3	3	-	-	-	-	-	-	-	-	True	False	1	0	7	2.4		-	0	False
+aotc	com.didapinche.booking	10.43.0	crash-log	arm64-v8a	True	False	1637	1637	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-7	2936	True	-	-	-	-	-	-	同意	True	False	4	0	141085	404.9		-	0	False
+aotc	com.douban.book.reader	6.12.10	no-control	arm64-v8a	False	False	1338	1338	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	37	store-9	3	-	-	-	-	True	True	-	-	False	False	1	0	7	2.2		-	0	False
+aotc	com.dragon.read	7.4.9.32	anr	arm64-v8a	True	True	6084	1368	True	同意并继续	True	True	-	-	-	click	-	-	-	-	-	-	-	37	store-11	100737	True	-	-	-	True	True	-	同意并继续	False	True	67	0	3262330	32729.8		-	8	False
+aotc	com.eco.global.app	3.18.2	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-0	1729	-	-	-	-	-	-	-	-	True	False	2	0	126094	1441.5		-	16	False
+aotc	com.eusoft.frhelper	26.12.0	tap-only	arm64-v8a	True	True	7535	7535	True	同意并进入	True	True	-	-	-	click	-	-	-	-	-	-	-	36	store-4	19468	True	-	-	-	True	True	-	同意并进入	False	False	5	1	1613710	6092.7		-	0	False
+aotc	com.fenbi.android.gaozhong	9.38.2	tap-only	arm64-v8a	True	True	1951	1951	True	同意并开始使用	True	True	-	-	-	click	-	-	-	-	-	-	-	37	store-7	1181	True	-	-	-	True	True	-	同意并开始使用	False	False	2	0	55242	290.8		-	0	False
+aotc	com.fenbi.android.servant	6.19.16	tap-only	arm64-v8a	True	False	3579	3579	True	同意并继续	True	True	-	-	-	click	-	-	-	-	-	-	-	36	store-6	5634	True	-	-	-	True	True	-	同意并继续	False	False	7	1	242186	2444.9		-	0	True
+aotc	com.firebear.androil	4.0.5-r1	tap-only	arm64-v8a	True	True	2973	2973	True	同意并继续	True	True	-	-	-	click	-	-	-	-	-	-	-	36	store-2	41432	True	-	-	-	True	True	-	同意并继续	False	False	45	1	1928477	19907.7	pthread_atfork	-	16	False
+aotc	com.funinput.digit	4.5.14	no-control	arm64-v8a	True	True	3345	3345	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	37	store-3	18797	-	-	-	-	True	True	-	-	False	False	5	2	655224	2299.5		-	1	False
+aotc	com.google.android.apps.translate	10.47.83.1045337667.6-release	no-control	arm64-v8a	True	True	2670	2670	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	36	store-8	5923	-	-	-	-	True	True	-	-	False	False	2	0	105735	775.3		-	0	False
+aotc	com.gotokeep.keep	9.1.170	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-7	3	-	-	-	-	-	-	-	-	True	False	1	0	7	5.0		-	0	True
+aotc	com.growing.topwidgets	4.4.6	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-5	588	-	-	-	-	-	-	-	-	True	False	3	0	126709	1039.8		-	0	False
+aotc	com.gstarmc.android	5.22.0	anr	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-6	3	-	-	-	-	-	-	-	-	False	True	1	0	7	6.4		-	0	True
+aotc	com.handsgo.jiakao.android	8.99.8	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-10	1226	-	-	-	-	-	-	-	-	True	False	2	0	62414	601.6		NO_CODE	0	False
+aotc	com.henzanapp.miaomiaozhe	4.0.0	feature-observed	arm64-v8a	True	True	8429	8429	True	我的	True	True	-	-	-	click	-	-	-	-	-	-	-	36	store-0	42212	True	-	True	True	True	True	-	同意并使用 > 我的	False	False	6	1	865281	7006.5		-	1	False
+aotc	com.huodao.hdphone	9.6.42	tap-only	arm64-v8a	True	True	1647	1647	True	同意	True	True	-	-	-	click	-	-	-	-	-	-	-	36	store-8	8070	True	-	-	-	True	True	-	同意	False	False	8	2	269890	2257.1		-	5	False
+aotc	com.intsig.camscanner	7.31.5.2612100000	launch	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-11	3	-	-	-	-	-	-	-	-	False	False	1	0	7	10.0		-	0	True
+aotc	com.jd.app.reader	4.80.5	no-control	arm64-v8a	True	True	1368	1368	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	37	store-11	1648	-	-	-	-	True	True	-	-	False	False	5	0	71772	379.0		-	2	False
+aotc	com.jd.iots	2.5.1	no-control	arm64-v8a	True	True	9716	9716	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	36	store-0	17867	-	-	-	-	True	True	-	-	False	False	8	0	670316	5296.5		-	2	False
+aotc	com.jdd.motorfans	3.69.00	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-2	512	-	-	-	-	-	-	-	-	True	False	2	0	20770	242.2		-	0	False
+aotc	com.jim.qrcode	2.1.11	resume-failed	arm64-v8a	True	False	-	-	True	同意	True	True	-	-	-	click	-	-	-	-	-	-	-	37	store-3	37943	True	-	-	-	True	False	-	同意	False	False	3	0	766700	3316.8		-	0	False
+aotc	com.jujie.xbreader	5.13.0	feature-observed	arm64-v8a	True	True	15556	15556	True	书架	True	True	-	-	-	click	-	-	-	-	-	-	-	37	store-5	74264	True	-	True	True	True	True	-	同意 > 本地文件 > 书架	False	False	6	0	3448511	14282.3		-	0	False
+aotc	com.kkeji.news.client	5.6.0	crash-log	arm64-v8a	True	True	2322	2322	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-7	6374	True	-	-	-	-	-	-	同意	True	False	3	0	232835	809.4		-	0	False
+aotc	com.kuaikan.comic	8.28.0	crash-log	arm64-v8a	True	True	1507	1507	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-1	4411	True	-	-	-	-	-	-	同意	True	False	7	0	212124	976.2		NO_CODE	0	False
+aotc	com.kugou.android	22.0.0	tap-only	arm64-v8a	True	-	2681	2681	True	不同意协议，进入基本功能模式	True	True	-	-	-	click	-	-	-	-	-	-	-	37	store-1	3	-	True	-	-	True	True	-	不同意协议，进入基本功能模式	False	False	1	0	7	10.4		-	0	False
+aotc	com.le123.ysdq	6.3.7	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-10	201	-	-	-	-	-	-	-	-	True	False	3	0	11371	324.5		-	0	True
+aotc	com.lemon.faceu	7.3.2	crash-log	arm64-v8a	True	True	971	971	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-11	9246	True	-	-	-	-	-	-	同意	True	False	11	0	806295	2469.3		NO_CODE	3	False
+aotc	com.lemon.lv	22.5.0	anr	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-8	48065	-	-	-	-	-	-	-	-	False	True	15	0	1426959	11426.6		-	0	False
+aotc	com.luna.music	22.1.0	launch	arm64-v8a	True	-	15005	15005	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-3	50984	-	-	-	-	-	-	-	-	False	False	26	0	1537691	12247.4		-	3	False
+aotc	com.meitu.meiyancamera	13.5.00	no-control	arm64-v8a	True	True	1691	1691	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	37	store-1	84950	-	-	-	-	True	True	-	-	False	False	18	0	4068886	17098.7		-	0	False
+aotc	com.meitu.wink	3.25.0	anr	arm64-v8a	True	True	1701	1701	True	Agree	True	True	-	-	-	click	-	-	-	-	-	-	-	36	store-4	170868	True	-	-	-	True	False	-	Agree	False	True	41	0	6762045	36075.3		-	0	False
+aotc	com.microsoft.emmx	159.0.4402.56	anr	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-12	24818	-	-	-	-	-	-	-	-	False	True	4	0	1206381	12608.5		-	0	False
+aotc	com.microsoft.office.onenote	16.0.19725.20156	anr	arm64-v8a	True	False	1930	1930	True	I Agree	True	False	-	-	-	click	-	-	-	-	-	-	-	37	store-5	163574	True	-	-	-	False	True	-	I Agree	False	True	24	1	3030499	34423.3		-	0	False
+aotc	com.microsoft.office.word	16.0.20618.20008	anr	arm64-v8a	True	False	2031	2031	True	I Agree	True	True	-	-	-	click	-	-	-	-	-	-	-	36	store-6	186312	True	-	-	-	True	False	-	I Agree	False	True	27	0	3462911	26414.4		-	0	False
+aotc	com.mm.android.lc	10.10.2.1218	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-6	13602	-	-	-	-	-	-	-	-	True	False	6	0	447961	3795.9		-	0	False
+aotc	com.mt.mtxx.mtxx	12.26.5	tap-only	arm64-v8a	True	True	7286	7286	True	Discover	True	True	-	-	-	click	-	-	-	-	-	-	-	36	store-2	45536	True	-	True	False	True	True	-	Agree > Discover	False	False	15	0	992550	17936.0		-	0	False
+aotc	com.mygolbs.mybus	7.5.5	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-8	46	-	-	-	-	-	-	-	-	True	False	2	0	10557	63.8		GUEST_BRK	0	True
+aotc	com.netease.edu.ucmooc	5.6.6	no-control	arm64-v8a	True	True	3025	3025	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	36	store-4	2631	-	-	-	-	True	True	-	-	False	False	4	0	128268	381.0		-	0	True
+aotc	com.netease.yanxuan	9.7.9	crash-log	arm64-v8a	True	True	1264	1264	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	37	store-9	3693	True	-	-	-	-	-	-	同意	True	False	8	0	174066	722.1		-	0	False
+aotc	com.newskyer.draw	7.0.10	crash-log	arm64-v8a	True	True	2712	2712	True	Agree	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-2	4038	True	-	-	-	-	-	-	Agree	True	False	4	0	158280	1048.9		-	0	True
+aotc	com.nowcasting.activity	7.65.0	no-control	arm64-v8a	True	False	1976	1976	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	36	store-10	1625	-	-	-	-	True	True	-	-	False	False	2	0	77775	636.2		-	0	False
+aotc	com.qiyi.video	17.12.2	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-4	1380	-	-	-	-	-	-	-	-	True	False	4	0	57318	765.3	clone	NO_CODE	0	False
+aotc	com.qiyi.video.lite	6.12.2	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-7	1380	-	-	-	-	-	-	-	-	True	False	4	0	57318	462.3	clone	NO_CODE	0	False
+aotc	com.qq.ac.android	13.3.3	crash-log	arm64-v8a	True	True	11511	11511	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-0	63345	True	-	-	-	-	-	-	同意	True	False	15	0	1583036	11356.8	vfork	GUEST_EXIT	0	False
+aotc	com.qq.qcloud	6.10.20	lost-focus	arm64-v8a	True	True	2471	2471	True	Agree	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-8	37789	True	-	-	-	-	-	-	Agree	False	False	20	12	1634704	6387.9	sem_unlink	-	3	False
+aotc	com.quark.browser	10.23.5.1210	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-0	2134	-	-	-	-	-	-	-	-	True	False	3	0	115776	865.2		-	0	False
+aotc	com.rednet.moment	15.3	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-10	6	-	-	-	-	-	-	-	-	True	False	1	1	14	13.7		-	0	True
+aotc	com.sankuai.movie	9.85.0	crash-log	arm64-v8a	True	False	1450	1450	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-2	26902	True	-	-	-	-	-	-	同意	True	False	108	6	1197056	11735.0		-	192	False
+aotc	com.shuqi.controller	12.7.3.271	crash-log	arm64-v8a	True	True	5773	5773	True	同意并继续	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-0	15330	True	-	-	-	-	-	-	同意并继续	True	False	3	0	843795	4531.0		-	0	False
+aotc	com.skyplatanus.crucio	5.42.01	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-9	2961	-	-	-	-	-	-	-	-	True	False	3	0	149972	470.5		-	0	False
+aotc	com.smzdm.client.android	11.2.10	crash-log	arm64-v8a	True	True	2103	2103	True	同意并继续	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-10	53217	True	-	-	-	-	-	-	同意并继续	True	False	6	0	1750204	11222.6		NO_CODE	0	False
+aotc	com.sohu.sohuvideo	10.2.91	anr	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-7	23614	-	-	-	-	-	-	-	-	False	True	5	0	1301854	9663.1		-	0	False
+aotc	com.ss.android.article.news	19.5.0	resume-failed	arm64-v8a	True	True	8525	8525	True	精选	True	True	-	-	-	click	-	-	-	-	-	-	-	36	store-10	110838	True	-	True	True	True	False	-	同意 > 视频 > 精选	False	False	73	0	2822107	38109.4		-	8	False
+aotc	com.tencent.docs	3.15.0	resume-failed	arm64-v8a	True	True	-	-	True	-	-	False	-	-	-	none	-	-	-	-	-	-	-	37	store-3	103822	-	-	-	-	False	False	-	-	False	False	8	8	6480636	16772.1		-	0	False
+aotc	com.tencent.karaoke	11.6.38.278	tap-only	arm64-v8a	True	True	8402	8402	True	同意	True	True	-	-	-	click	-	-	-	-	-	-	-	36	store-2	41789	True	-	-	-	True	True	-	同意	False	False	21	1	1815806	34221.2		-	3	False
+aotc	com.tencent.map	11.9.0	launch	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-4	65014	-	-	-	-	-	-	-	-	False	False	13	0	2321883	21613.4		-	0	False
+aotc	com.tencent.mtt	20.9.0.0041	tap-only	arm64-v8a	True	True	7856	7856	True	同意并继续	True	True	-	-	-	click	-	-	-	-	-	-	-	36	store-10	43333	True	-	-	-	True	True	-	同意并继续	False	False	18	13	1727742	23427.4		-	0	False
+aotc	com.tencent.news	8.1.00	feature-observed	arm64-v8a	True	True	3809	3809	True	要闻	True	True	-	-	-	click	-	-	-	-	-	-	-	37	store-9	102632	True	-	True	True	True	True	-	同意 > 视频 > 要闻	False	False	23	3	3797004	17810.1		-	2	False
+aotc	com.tencent.qqlive	9.05.06.32669	resume-failed	arm64-v8a	True	True	11945	11945	True	同意并继续	True	True	-	-	-	click	-	-	-	-	-	-	-	36	store-6	195438	True	-	-	-	True	False	-	同意并继续	False	False	32	28	6665088	86198.7		-	1	False
+aotc	com.tencent.qqmusic	21.0.7.8	tap-only	arm64-v8a	True	True	3201	3201	True	播放	True	True	-	-	-	click	-	-	-	-	-	-	-	36	store-0	71558	True	-	True	False	True	True	False	同意 > 播放	False	False	30	9	3244034	46585.2		-	0	False
+aotc	com.tencent.qqmusicpad	6.9.0.7	tap-only	arm64-v8a	True	True	2497	2497	True	同意	True	True	-	-	-	click	-	-	-	-	-	-	-	36	store-6	63250	True	-	-	-	True	True	-	同意	False	False	18	0	2847193	21998.5		-	3	False
+aotc	com.tencent.tmgp.hcr2	2.0.7	resume-failed	arm64-v8a	True	False	-	-	True	-	-	False	-	-	-	none	-	-	-	-	-	-	-	37	store-11	9711	-	-	-	-	False	False	-	-	False	False	3	7	386491	1031.7		-	0	True
+aotc	com.tencent.tmgp.supercell.hayday	1.75.1	resume-failed	arm64-v8a	True	True	-	-	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	37	store-11	213629	-	-	-	-	True	False	-	-	False	False	23	0	7123949	23408.7		-	1	False
+aotc	com.tencent.zebra	4.3.7.697	no-control	arm64-v8a	True	True	7805	7805	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	36	store-2	17092	-	-	-	-	True	True	-	-	False	False	12	0	886020	6158.6		-	0	False
+aotc	com.tudou.android	11.0.83	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-8	2136	-	-	-	-	-	-	-	-	True	False	2	0	61439	846.8		-	0	False
+aotc	com.upupoo.apu.mobile	5.1.2	lost-focus	arm64-v8a	True	-	-	-	True	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-8	56071	-	-	-	-	-	-	-	-	False	False	14	0	2570882	15157.8		-	0	False
+aotc	com.vgjump.jump	3.30.47	feature-observed	arm64-v8a	True	True	1738	1738	True	设置	True	True	-	-	-	click	-	-	-	-	-	-	-	37	store-9	22236	True	-	True	True	True	True	-	同意 > 设置	False	False	6	3	802770	8079.5		-	6	False
+aotc	com.wondertek.paper	12.1.2	tap-only	arm64-v8a	True	False	1161	1161	True	同意	True	True	-	-	-	click	-	-	-	-	-	-	-	37	store-3	21576	True	-	-	-	True	True	-	同意	False	False	9	0	517738	6350.7		-	2	False
+aotc	com.wuba.zhuanzhuan	12.23.0	crash-log	arm64-v8a	True	False	1188	1188	True	同意	True	-	-	-	-	click	-	-	-	-	-	-	-	36	store-4	78979	True	-	-	-	-	-	-	同意	True	False	63	0	3328938	13264.6		-	0	False
+aotc	com.x.istar	2.1.8	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-6	3	-	-	-	-	-	-	-	-	True	False	1	0	7	4.1		-	0	False
+aotc	com.ximalaya.ting.android	10.0.0.3	no-control	arm64-v8a	True	True	4362	4362	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	36	store-10	2877	-	-	-	-	True	True	-	-	False	False	6	0	149872	2559.2		-	0	False
+aotc	com.xs.fm	6.8.6.32	anr	arm64-v8a	True	True	8119	8119	True	同意	True	True	-	-	-	click	-	-	-	-	-	-	-	37	store-5	191021	True	-	-	-	True	True	-	同意	False	True	77	5	5100558	39651.6		-	5	False
+aotc	com.xt.retouch	16.5.0	resume-failed	arm64-v8a	True	True	2966	2966	True	同意	True	True	-	-	-	click	-	-	-	-	-	-	-	37	store-9	471622	True	-	-	-	True	False	-	同意	False	False	73	0	15202281	49127.5		-	16	False
+aotc	com.xtuone.android.syllabus	9.9.57	launch	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-9	3	-	-	-	-	-	-	-	-	False	False	1	0	7	1.5		-	0	True
+aotc	com.youdao.dict	12.0.15	no-control	arm64-v8a	True	True	1572	1572	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	37	store-3	1317	-	-	-	-	True	True	-	-	False	False	2	0	60551	373.5		-	0	True
+aotc	com.youdao.translator	4.3.56	anr	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-7	3	-	-	-	-	-	-	-	-	False	True	1	0	7	4.7		-	0	True
+aotc	com.youku.phone	11.2.31	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-5	2136	-	-	-	-	-	-	-	-	True	False	2	0	61439	813.7		-	0	False
+aotc	com.youloft.calendar	7.5.9	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-6	3	-	-	-	-	-	-	-	-	True	False	1	0	7	5.2		-	0	True
+aotc	com.yozo.office	3.2.2587.7	tap-only	arm64-v8a	True	False	1575	1575	True	同意	True	True	-	-	-	click	-	-	-	-	-	-	-	36	store-6	499	True	-	-	-	True	True	-	同意	False	False	2	0	29967	183.5		-	0	False
+aotc	com.zhihu.android	11.20.0	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-2	614	-	-	-	-	-	-	-	-	True	False	4	0	26177	543.9		-	0	False
+aotc	com.zhihu.android.lite	10.93.0	crash-log	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	37	store-9	18132	-	-	-	-	-	-	-	-	True	False	7	0	482566	1375.1		-	0	False
+aotc	com.zhihu.daily.android	3.6.9	tap-only	arm64-v8a	True	False	850	850	True	我同意	True	True	-	-	-	click	-	-	-	-	-	-	-	37	store-3	979	True	-	-	-	True	True	-	我同意	False	False	4	0	35749	762.9		-	0	False
+aotc	com.zivn.cloudbrush3	2.5.8	feature-observed	arm64-v8a	True	False	943	943	True	精选	True	True	-	-	-	click	-	-	-	-	-	-	-	36	store-10	2336	True	-	True	True	True	True	-	同意 > 发现 > 精选	False	False	5	0	104652	594.9		-	0	False
+aotc	com.zy.flt_yishang	3.3.400	tap-only	arm64-v8a	True	False	-	10831	True	同意并继续	True	True	-	-	-	click	-	-	-	-	-	-	-	36	store-0	44139	True	-	-	-	True	True	-	同意并继续	False	False	7	0	1289666	9926.2		-	7	False
+aotc	org.daai.netcheck	2.3.0	no-control	arm64-v8a	False	False	1143	1143	True	-	-	True	-	-	-	none	-	-	-	-	-	-	-	37	store-1	3	-	-	-	-	True	True	-	-	False	False	1	0	7	40.0		-	0	False
+aotc	tv.danmaku.bili	9.24.0	anr	arm64-v8a	True	True	15154	15154	True	Accept	True	True	-	-	-	click	-	-	-	-	-	-	-	36	store-6	405767	True	-	-	-	True	False	-	Accept	False	True	41	54	12642162	89311.1		-	0	False
+aotc	tv.danmaku.bilibilihd	2.5.0	anr	arm64-v8a	True	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-	-	36	store-2	47132	-	-	-	-	-	-	-	-	False	True	11	0	1282074	15174.1		-	0	False
