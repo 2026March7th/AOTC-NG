@@ -858,11 +858,19 @@ static GuestLibrary* load_needed(const char* name, bool* hle, char* error, size_
 }
 
 static GuestLibrary* load_file(const char* path, const LibraryFile* file, char* error, size_t error_size) {
-    Elf64_Ehdr eh;
+    Elf64_Ehdr eh = {0};
     Elf64_Phdr ph[64];
-    if (!read_header(file, &eh) || eh.e_phnum > 64 || eh.e_phentsize != sizeof(Elf64_Phdr) ||
+    if (!read_header(file, &eh)) {
+        if (memcmp(eh.e_ident, ELFMAG, SELFMAG))
+            snprintf(error, error_size, "\"%s\" has no readable ELF header", path);
+        else
+            snprintf(error, error_size, "\"%s\" is not a 64-bit ARM shared library (class=%u machine=%u type=%u)",
+                     path, eh.e_ident[EI_CLASS], eh.e_machine, eh.e_type);
+        return NULL;
+    }
+    if (eh.e_phnum > 64 || eh.e_phentsize != sizeof(Elf64_Phdr) ||
         !read_library(file, ph, eh.e_phnum * sizeof *ph, eh.e_phoff)) {
-        snprintf(error, error_size, "\"%s\" is not a 64-bit ARM shared library", path);
+        snprintf(error, error_size, "\"%s\" has an invalid program header table", path);
         return NULL;
     }
     uint64_t lo = UINT64_MAX, hi = 0, align = 0x10000;

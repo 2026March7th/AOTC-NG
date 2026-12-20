@@ -1,8 +1,21 @@
-# ARM64 static translation results
+# ARM64 static translation and recovery results
 
 [中文](STATIC-AOT.md) · English · [Build and prepare](BUILD.en.md) · [Design](HOW-TO-EDIT.en.md)
 
-**Experimental branch. Keep the system bridge on daily devices.** These results cover ARM64 libraries in x86-64 emulators. Load-time compilation, missing dispatch targets, native crashes and ANRs still limit use. The tests do not cover every Android release, physical devices, prolonged background use or every app feature.
+**Experimental build. Use a disposable emulator.** These results cover ARM64 libraries in x86-64 emulators. Load-time compilation, missing dispatch targets, native crashes and ANRs still limit use. The tests do not cover every Android release, physical devices, prolonged background use or every app feature.
+
+## Recovering missing dispatch entries
+
+The [first hybrid build](https://github.com/2026March7th/AOTC-NG/actions/runs/50628290973) passed the Android 11, 16 QPR2 and 17 probes with zero recoveries on ordinary calls and exactly one for a repeated mid-function jump. Its SHA-256 was `4aa191adaad882257b07ab6756a564d5bd24aa4ef8291974a05ea5700bc8cf2d`. This build also added allocation and initialization adapters for the [system libstdc++ ABI](https://android.googlesource.com/platform/bionic/%2B/refs/tags/android-9.0.0_r45/libc/libstdc%2B%2B.x86_64.map).
+
+The [38-package retest](measurements/static-hybrid.tsv) used the same downloads and Android versions, including all 26 packages with prior `NO_CODE` errors. Counts are independent. Different virtual machines and multiple changes limit causal attribution.
+
+| Build | Missing dispatch | Foreground | Tapped | Resumed same process | Resumed after tap | Resumed after feature change | Crash log | ANR |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Static 85a1185 | 26 | 25 | 24 | 2 | 2 | 2 | 34 | 3 |
+| [Hybrid 4006a84](https://github.com/2026March7th/AOTC-NG/actions/runs/50629204555) | 0 | 32 | 26 | 11 | 6 | 3 | 19 | 2 |
+
+26 apps logged successful recovery. Fanqie Changting progressed to a Scudo deallocation failure. Bilibili still logged a crash and an ANR. Playback was unverified.
 
 ## Linker and static dispatch regression tests
 
@@ -44,7 +57,7 @@ The [nine store retests](measurements/static-cache.tsv) all confirmed ARM64 and 
 
 - ScarletNX translates ELF executable segments using symbols, relocations, unwind metadata, control flow and additional jump table discovery. By default each library is compiled at load time before its constructors run. A later `dlopen` can still incur compilation.
 - `aotc-prepare` builds objects in a separate process. `AOTC_MODE=load-only` rejects cache misses. Package installation does not invoke the tool automatically. Both processes need matching addresses, load order, inputs, CPU features and a private cache.
-- Dispatch misses never trigger compilation from the current PC. JNI stubs adapt calling conventions. Anonymous executable ARM64 pages and self-modifying guest code are unsupported. The `ready` count covers known roots only. It cannot establish full indirect branch coverage.
+- Strict static mode rejects missing targets. The hybrid default can recover entries in already translated immutable ELF text. JNI stubs adapt calling conventions. Anonymous executable ARM64 pages and self-modifying guest code are unsupported. The `ready` count covers known roots only. It cannot establish full indirect branch coverage.
 - Changes include copied switch indices, link-relative targets, ELF string tables, timers, networking, regular expressions and checked formatting. Checks included Clang on 45 C translation units, ShellCheck and the device script fixture. A manual line-by-line review of the entire repository remains incomplete.
 
 ## Tencent YingYongBao

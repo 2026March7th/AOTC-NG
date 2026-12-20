@@ -154,6 +154,8 @@ static uint64_t system_cpp(const char* name) {
 
 uint64_t hle_symbol(const char* name) {
 #ifdef __ANDROID__
+    if (!strncmp(name, "AMedia", 6) || !strncmp(name, "AMEDIAFORMAT_KEY_", 17))
+        return hle_media_symbol(name);
     if (name[0] == '_' && (name[1] == 'Z' || !strncmp(name, "__cxa_", 6))) {
         uint64_t cpp = system_cpp(name);
         if (cpp) return cpp;

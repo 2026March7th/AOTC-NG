@@ -2,6 +2,9 @@
 #define _GNU_SOURCE 1
 #include <android/configuration.h>
 #include <android/looper.h>
+#include <android/log.h>
+#include <media/NdkMediaCodec.h>
+#include <media/NdkMediaExtractor.h>
 #include <android/api-level.h>
 #include <android/native_activity.h>
 #include <dlfcn.h>
@@ -340,6 +343,61 @@ static int check_process(const char* dir) {
            !memcmp(line, "org.aotc.probe", sizeof "org.aotc.probe");
 }
 
+/* MPEG-1 Layer III stereo silence. No microphone, network or audio output.
+   Read frames through the extractor and require actual PCM from the codec. */
+static int check_media(int fd) {
+    uint8_t frame[417] = {0xff, 0xfb, 0x90, 0x00}; /* 128 kb/s at 44100 Hz */
+    for (int i = 0; i < 12; ++i)
+        if (write(fd, frame, sizeof frame) != sizeof frame) return 0;
+    AMediaExtractor* ex = AMediaExtractor_new();
+    AMediaFormat* fmt = NULL;
+    AMediaCodec* codec = NULL;
+    int started = 0, pcm = 0, sent = 0;
+    const char* mime = NULL;
+    float rate = 0;
+    if (!ex || AMediaExtractor_setDataSourceFd(ex, fd, 0, 12 * sizeof frame) != AMEDIA_OK ||
+        AMediaExtractor_getTrackCount(ex) != 1 || AMediaExtractor_selectTrack(ex, 0) != AMEDIA_OK)
+        goto done;
+    fmt = AMediaExtractor_getTrackFormat(ex, 0);
+    if (!fmt || !AMediaFormat_getString(fmt, AMEDIAFORMAT_KEY_MIME, &mime) || strcmp(mime, "audio/mpeg"))
+        goto done;
+    codec = AMediaCodec_createDecoderByType(mime);
+    AMediaFormat_setFloat(fmt, "aotc-rate", 1.25f);
+    if (!AMediaFormat_getFloat(fmt, "aotc-rate", &rate) || rate != 1.25f || !codec ||
+        AMediaCodec_configure(codec, fmt, NULL, NULL, 0) != AMEDIA_OK ||
+        AMediaCodec_start(codec) != AMEDIA_OK) goto done;
+    started = 1;
+    for (int i = 0; i < 40 && !pcm; ++i) {
+        ssize_t in = sent < 12 ? AMediaCodec_dequeueInputBuffer(codec, 10000) : -1;
+        if (in >= 0) {
+            size_t cap = 0;
+            uint8_t* data = AMediaCodec_getInputBuffer(codec, in, &cap);
+            ssize_t size = data ? AMediaExtractor_readSampleData(ex, data, cap) : -1;
+            if (size <= 0 || (size_t)size > cap || AMediaCodec_queueInputBuffer(
+                    codec, in, 0, size, AMediaExtractor_getSampleTime(ex), 0) != AMEDIA_OK) break;
+            ++sent;
+            AMediaExtractor_advance(ex);
+        }
+        AMediaCodecBufferInfo info = {0};
+        ssize_t out = AMediaCodec_dequeueOutputBuffer(codec, &info, 20000);
+        if (out >= 0) {
+            size_t cap = 0;
+            uint8_t* data = AMediaCodec_getOutputBuffer(codec, out, &cap);
+            if (data && info.size > 0 && info.offset >= 0 && (size_t)info.offset + info.size <= cap &&
+                !(info.flags & AMEDIACODEC_BUFFER_FLAG_CODEC_CONFIG)) pcm = info.size;
+            if (AMediaCodec_releaseOutputBuffer(codec, out, false) != AMEDIA_OK) pcm = 0;
+        }
+    }
+done:
+    __android_log_print(ANDROID_LOG_INFO, "AotcProbe", "media track=%d started=%d sent=%d pcm=%d",
+                        fmt != NULL, started, sent, pcm);
+    if (started) AMediaCodec_stop(codec);
+    if (codec) AMediaCodec_delete(codec);
+    if (fmt) AMediaFormat_delete(fmt);
+    if (ex) AMediaExtractor_delete(ex);
+    return pcm > 0;
+}
+
 static int check_io(ANativeActivity* activity) {
     if (!check_process(activity->internalDataPath)) return 0;
     if (!check_scope() || !check_system_cpp()) return 0;
@@ -376,8 +434,9 @@ static int check_io(ANativeActivity* activity) {
     void* page = mmap64(NULL, 8192, PROT_READ | PROT_WRITE, MAP_PRIVATE, file, 0);
     int intact = page != MAP_FAILED && lseek(file, 0, SEEK_END) == 4096;
     if (page != MAP_FAILED) munmap(page, 8192);
+    int decoded = !ftruncate(file, 0) && !lseek(file, 0, SEEK_SET) && check_media(file);
     close(file);
-    if (!allocated || !intact) return 0;
+    if (!allocated || !intact || !decoded) return 0;
     if (android_get_device_api_level() != activity->sdkVersion) return 0;
     int fd = open("/proc/self/aotc-missing-file", O_RDONLY);
     if (fd >= 0 || errno != ENOENT) return 0;

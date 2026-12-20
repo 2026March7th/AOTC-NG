@@ -41,7 +41,7 @@ bash tests/device-fixture.sh
 bash engine/src/android/tests/apk/run.sh out/libaotc.so
 ```
 
-脚本用独立进程验证四种情况。空缓存下 `load-only` 必须拒绝启动。`prepare` 生成对象，来宾执行次数必须为 0。再次启动的 `load-only` 和默认模式都要输出 `PASS arm64 result=42`，后端调用和分派缺失均为 0。测试结束后卸载 APK。
+探针启动五个独立进程。先验证空缓存下 `load-only` 拒绝启动，再验证 `prepare` 生成对象且来宾执行次数为 0。之后的 `load-only`、默认 `hybrid` 和 `static` 都必须复用四个对象，常规调用无补编。仅混合模式额外跳到函数中间的未发布入口，首次补编返回 42，再次调用复用结果。日志必须出现 `hybrid fills=1 reused=1`。测试结束后卸载 APK。
 
 当输入的桥接库与 `aotc-prepare` 位于同一目录时，脚本还会在独立的临时缓存中连续运行四次预编译。第三次前会截断其中一个文件。应依次看到 4、0、1、0 次编译，命中数为 0、4、3、4，全部满足 `misses=0 guest=0`。
 

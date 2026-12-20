@@ -26,9 +26,14 @@ The linker gathers relocated pointers, constructors, dynamic symbols and common 
 
 | `AOTC_MODE` | Missing object | Guest execution |
 | --- | --- | --- |
-| `static` (default) | Compile the segment at library load | Yes |
+| `hybrid` (default) | Compile the segment at library load | Yes, with recovery |
+| `static` | Compile the segment at library load | Yes, without recovery |
 | `prepare` | Compile and save, fail on write errors | No |
 | `load-only` | Reject the load | Prepared objects only |
+
+On a dispatch miss, `recover_entry` in `bridge.c` rechecks the slot under the compiler lock. Only aligned targets inside immutable ELF text with a ready static module qualify. `aotc_recover` analyzes one function in a window of at most 64 KiB. Atomic publication only fills empty slots. Recovered entries live in process memory, stay out of the static object store and retire with the mapping. A failed static build still fails the load.
+
+`aotc_fallback_count()` counts successful recoveries in the process. `[JIT] fills` logs the first eight and subsequent powers of two. Store results sum per-process maxima in `reported_jit_fills`. This is a lower bound. It cannot measure the share of time spent in generated code.
 
 Set the mode and `AOTC_CACHE` before bridge initialization. Use a fresh process for each mode. The private `android-aot/` directory stores objects keyed by backend version, architecture features, code addresses, bytes and entry sets. Load order and address changes can cause misses. Never share the object directory across UIDs. Normal Android installation does not invoke the helper automatically.
 

@@ -19,7 +19,7 @@ cd "$tmp"
 "$tc/x86_64-linux-android26-clang" -shared -fPIC -I"$here/../../nativebridge" \
     "$here/probe.c" -ldl -llog -o "$host/libprobe.so"
 cc=("$tc/aarch64-linux-android26-clang" -fPIC -shared -O2 "-Wl,-z,max-page-size=16384")
-"${cc[@]}" -fno-builtin "$here/activity.c" -landroid -ldl -o "$arm/libactivity.so"
+"${cc[@]}" -fno-builtin "$here/activity.c" -landroid -lmediandk -ldl -llog -o "$arm/libactivity.so"
 # Hidden function pointers in RELR data must work without export names,
 # unwind tables, or a first-call compiler. Exceed the old 128-root limit.
 {

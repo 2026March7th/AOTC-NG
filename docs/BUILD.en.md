@@ -41,7 +41,7 @@ bash tests/device-fixture.sh
 bash engine/src/android/tests/apk/run.sh out/libaotc.so
 ```
 
-The probe starts four processes. An empty cache must fail in `load-only` mode. `prepare` must save objects with zero guest executions. The next `load-only` and default runs must each produce `PASS arm64 result=42` with zero backend calls and zero dispatch misses. The APK is uninstalled afterward.
+The probe starts five processes. An empty cache must fail in `load-only` mode. `prepare` must save objects with zero guest executions. The following `load-only`, default `hybrid` and `static` runs must reuse four objects with no recovery on ordinary calls. Only the hybrid test then jumps to an unpublished mid-function entry. It must return 42 twice and log `hybrid fills=1 reused=1`. The APK is uninstalled afterward.
 
 With `aotc-prepare` beside the input bridge, the script also runs the CLI four times in a separate temporary cache. It truncates one object before the third run. Expect 4, 0, 1 and 0 builds, with 0, 4, 3 and 4 hits respectively. Every run must report `misses=0 guest=0`.
 

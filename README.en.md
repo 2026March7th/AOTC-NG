@@ -4,7 +4,7 @@
 
 AOTC-NG is an experimental Android NativeBridge for x86-64. ScarletNX compiles ARM64 ELF executable segments to x86-64 objects before each library’s constructors run. By default compilation happens on first library load. A separate `aotc-prepare` process can build those objects ahead of time for a load-only runtime. ART handles Java and Kotlin.
 
-[Static modes and limits](docs/HOW-TO-EDIT.en.md) · Cold compilation can delay startup. Dispatch misses cannot start the compiler. Generated or modified ARM64 code and undiscovered indirect targets can prevent an app from running.
+[Translation modes and limits](docs/HOW-TO-EDIT.en.md) · The default `hybrid` mode loads or builds a static object first. JIT recovery handles missing indirect entries only within translated, immutable ELF text. Set `AOTC_MODE=static` to disable recovery. Anonymous executable pages and self-modifying code remain unsupported.
 
 **Read the [compatibility and performance results](docs/STATIC-AOT.en.md) first.** Initial launches may include compilation. Some apps fail during initialization, rendering or background work. ABI selection, a visible window and successful feature use are separate checks.
 
