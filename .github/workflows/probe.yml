@@ -13,35 +13,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0]
+        shard: [36, 37]
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v5
-        with:
-          name: aotc-x86_64
-          run-id: 50587376457
-          github-token: ${{ github.token }}
-          path: smoke
-      - run: cd smoke && sha256sum -c SHA256SUMS
-      - name: Fetch pinned store APKs
-        env:
-          SHARD: ${{ matrix.shard }}
-          TOTAL: 1
-          LIMIT: 177
+      - name: Prepare system bridge probe
         run: |
-          set -eu
-          cp tests/store/{*.py,*.tsv,*.sh} smoke/
+          mkdir -p smoke/evidence
+          cp prebuilt/libaotc.so tests/store/{*.py,*.sh} smoke/
           cd smoke
-          mkdir evidence
-          sha256sum libaotc.so
-          head -n 3 apps.tsv > retry.tsv
-          cp retry.tsv apps.tsv
-          python3 fetch.py
-          cp selection.tsv evidence/
+          touch selection.tsv
+          sed -i '/^adb shell id/a adb shell "getprop ro.build.fingerprint; getprop ro.build.version.sdk; getprop ro.build.version.sdk_minor; getprop ro.build.version.release; getprop ro.product.cpu.abilist; getprop ro.build.version.incremental" | tee evidence/props.txt' run.sh
       - name: Build timing probes on a matched sample
-        if: false
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-34" "build-tools;34.0.0" >bt.log 2>&1 || { tail -c 600 bt.log; exit 1; }
           cd smoke && bash benchmark.sh
@@ -49,12 +33,18 @@ jobs:
         run: |
           set -eu
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-          image='system-images;android-30;google_apis;x86_64'
-          sdkmanager --install "emulator" "$image" >sdk.log 2>&1 || { tail -c 1200 sdk.log; exit 1; }
+          sdkmanager --list --channel=3 > packages.txt 2>sdkerr.log
+          awk '$1 ~ /system-images;android-(3[67]|Cinn).*;x86_64$/ {print $1}' packages.txt | tee smoke/evidence/available.txt
+          api=${{ matrix.shard }}
+          image=$(grep -E "^system-images;android-$api([.][0-9]+)?;google_apis;x86_64$" smoke/evidence/available.txt | sort -Vr | head -1)
+          echo "Image: $image"
+          test -n "$image"
+          target=$(echo "$image" | cut -d';' -f2)
+          sdkmanager --channel=3 --install "emulator" "$image" >sdk.log 2>&1 || { tail -c 1200 sdk.log; exit 1; }
           export ANDROID_AVD_HOME="$PWD/smoke/avd"
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd -f -n aotc -k "$image" -d pixel_2 -p "$ANDROID_AVD_HOME/aotc.avd"
-          printf 'avd.ini.encoding=UTF-8\npath=%s/aotc.avd\ntarget=android-30\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/aotc.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s/aotc.avd\ntarget=%s\n' "$ANDROID_AVD_HOME" "$target" > "$ANDROID_AVD_HOME/aotc.ini"
           cat >Dockerfile <<'DOCKER'
           ARG BASE
           FROM ${BASE}
@@ -74,7 +64,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: store-${{ matrix.shard }}
+          name: api-${{ matrix.shard }}
           path: smoke/evidence/
           if-no-files-found: warn
           retention-days: 4
