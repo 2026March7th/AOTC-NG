@@ -252,8 +252,8 @@ __asm__(".text\n"
 static volatile sig_atomic_t caught_fetch;
 static void fetch_fault(int signo, siginfo_t* info, void* context) {
     ucontext_t* uc = context;
-    caught_fetch = signo == SIGSEGV && info->si_code == SEGV_ACCERR &&
-                   (uintptr_t)info->si_addr == uc->uc_mcontext.pc;
+    if (signo == SIGSEGV && (uintptr_t)info->si_addr == uc->uc_mcontext.pc)
+        caught_fetch = info->si_code;
     uc->uc_mcontext.pc = uc->uc_mcontext.regs[30];
 }
 
@@ -266,7 +266,11 @@ static int check_fetch_fault(void) {
         ((void (*)(void))page)();
         munmap(page, 4096);
     }
-    return !sigaction(SIGSEGV, &saved, NULL) && caught_fetch;
+    int protected_page = caught_fetch == SEGV_ACCERR;
+    caught_fetch = 0;
+    void (*volatile unmapped)(void) = (void (*)(void))(uintptr_t)4;
+    unmapped();
+    return !sigaction(SIGSEGV, &saved, NULL) && protected_page && caught_fetch == SEGV_MAPERR;
 }
 
 /* Aliases keep the test independent of compiler fortify rewrites. */
