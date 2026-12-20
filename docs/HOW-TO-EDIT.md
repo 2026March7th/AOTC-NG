@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 系统未加载桥 | `nativebridge/aotc.c` | `NativeBridgeItf` 实现 v8。检查启动属性、应用 ABI 和缓存目录的所有权 |
 | 找不到 `.so` | `bridge/linker.c` | 区分显式路径、APK 中未压缩的条目和裸库名。先找应用目录，再找 `/system/lib64/aotc/guest` |
+| 单个库初始化成功，组合加载崩溃 | `bridge/linker.c`、`bridge/hle_dl.c` | 交换加载顺序。检查全局组、`DT_NEEDED` 依赖树和重定位目标。`RTLD_LOCAL` 库的同名导出不能覆盖无关库的符号 |
 | JNI 参数或返回值错误 | `bridge/jni.c`、`nativebridge/trampoline.c` 和 `aotc_stub.S` | 检查 ART 注册签名、整数及浮点寄存器、溢出到栈上的参数、线程的 `JNIEnv` |
 | 窗口或输入异常 | `bridge/activity.c`、`graphics.h`、`hle.c` | 窗口来自 libandroid。EGL/GLES 按 NDK 原型转发。回调需要桥接桩 |
 | 文件或计时器行为不符 | `bridge/hle_posix.c`、`hle_libc.c` | 检查 open 标志、文件长度、线程错误码和 Android API 级别 |
