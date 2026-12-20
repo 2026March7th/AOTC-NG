@@ -1,0 +1,22 @@
+mode	package	version	status	abi	loaded	mapped	cold_ms	display_ms	opened	target	tapped	same_process	idle_delta	tap_delta	restart_ms	action	new_labels	removed_labels	back_sent	back_delta	restored	assertion
+aotc	io.github.pastthepixels.freepaint	1.2.0	observed	arm64-v8a	False	False	802	802	True	draw	True	True	0.0	0.00237	-	gesture	0	0	-	-	-	-
+aotc	com.sidhant.binarypuzzle	1.0.2	observed	arm64-v8a	True	False	9527	9527	True	Play	True	True	0.0	0.499	2116	click	7	6	True	0.0	True	-
+aotc	com.github.stsaz.phiola	2.16	unchanged	arm64-v8a	True	False	905	905	True	Play	True	True	0.0	0.0	-	click	0	0	-	-	-	-
+aotc	universe.constellation.orion.viewer	0.97.8	observed	arm64-v8a	False	False	791	791	True	NOT NOW	True	True	0.0	0.99999	767	click	10	2	True	-	-	-
+aotc	com.nkls.nekovideo	1.13.0	observed	arm64-v8a	False	False	693	693	True	Options	True	True	0.0	0.75242	-	click	5	4	True	0.0	True	-
+aotc	com.brouken.player	0.217	observed	arm64-v8a	False	False	744	744	True	scroll	True	True	0.0	0.44075	736	gesture	0	0	-	-	-	-
+houdini	io.github.pastthepixels.freepaint	1.2.0	unchanged	arm64-v8a	False	False	1007	1007	True	draw	True	True	0.0	0.00199	-	gesture	-	-	-	-	-	-
+houdini	com.sidhant.binarypuzzle	1.0.2	observed	arm64-v8a	False	True	1682	1682	True	Play	True	True	0.0	0.499	1485	click	-	-	-	-	-	-
+houdini	com.github.stsaz.phiola	2.16	unchanged	arm64-v8a	False	False	870	870	True	Play	True	True	0.0	0.0	-	click	-	-	-	-	-	-
+houdini	universe.constellation.orion.viewer	0.97.8	observed	arm64-v8a	False	False	783	783	True	NOT NOW	True	True	0.0	0.99999	769	click	-	-	-	-	-	-
+houdini	com.nkls.nekovideo	1.13.0	observed	arm64-v8a	False	False	721	721	True	Options	True	True	0.0	0.75242	-	click	-	-	-	-	-	-
+houdini	com.brouken.player	0.217	observed	arm64-v8a	False	False	775	775	True	scroll	True	True	0.0	0.44075	742	gesture	-	-	-	-	-	-
+native	com.sidhant.binarypuzzle	1.0.2	observed	x86_64	False	True	1230	1230	True	Play	True	True	0.0	0.499	975	click	-	-	-	-	-	-
+native	universe.constellation.orion.viewer	0.97.8	observed	x86_64	False	False	844	844	True	NOT NOW	True	True	0.0	0.99999	858	click	-	-	-	-	-	-
+native	com.brouken.player	0.217	observed	x86_64	False	False	736	736	True	scroll	True	True	0.0	0.44075	715	gesture	-	-	-	-	-	-
+ndk	io.github.pastthepixels.freepaint	1.2.0	observed	arm64-v8a	False	False	795	795	True	draw	True	True	0.0	0.00222	-	gesture	-	-	-	-	-	-
+ndk	com.sidhant.binarypuzzle	1.0.2	crash-log	arm64-v8a	False	-	-	-	-	-	-	-	-	-	-	none	-	-	-	-	-	-
+ndk	com.github.stsaz.phiola	2.16	unchanged	arm64-v8a	False	False	973	973	True	Play	True	True	0.0	0.0	-	click	-	-	-	-	-	-
+ndk	universe.constellation.orion.viewer	0.97.8	observed	arm64-v8a	False	False	890	890	True	NOT NOW	True	True	0.0	0.99999	980	click	-	-	-	-	-	-
+ndk	com.nkls.nekovideo	1.13.0	observed	arm64-v8a	False	False	835	835	True	Options	True	True	0.0	0.75242	-	click	-	-	-	-	-	-
+ndk	com.brouken.player	0.217	observed	arm64-v8a	False	False	894	894	True	scroll	True	True	0.0	0.44075	866	gesture	-	-	-	-	-	-
