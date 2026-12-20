@@ -8,7 +8,7 @@ Edit `engine/src/android/` in this repository. Use a separate ScarletNX build tr
 
 | Symptom | Start here | Check |
 | --- | --- | --- |
-| Bridge missing | `nativebridge/aotc.c` | `NativeBridgeItf` v3, boot properties, selected ABI and cache ownership |
+| Bridge missing | `nativebridge/aotc.c` | `NativeBridgeItf` v8, boot properties, selected ABI and cache ownership |
 | Missing library | `bridge/linker.c` | Explicit paths, stored APK entries and bare names. App libraries precede `/system/lib64/aotc/guest` |
 | Wrong JNI argument or return | `bridge/jni.c`, `nativebridge/trampoline.c` and `aotc_stub.S` | ART signatures, integer and floating registers, stack arguments and per-thread `JNIEnv` |
 | Window or input failure | `bridge/activity.c`, `graphics.h` and `hle.c` | libandroid windows, EGL/GLES prototypes and callback adapters |

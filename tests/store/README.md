@@ -1,10 +1,19 @@
 # 商店应用测试 · Store app tests
 
-在 GitHub Actions 手动运行 [Isolated store APK comparison](../../.github/workflows/compatibility.yml)。工作流分 16 组，每组使用独立的 Android 11 Google APIs x86-64 模拟器。下载在宿主完成，应用运行在断网的 Docker 容器内。需要 Linux、KVM 和兼容的 Android SDK。该工作流不会在提交时自动运行。
+在 GitHub Actions 手动运行 [Isolated store APK comparison](../../.github/workflows/compatibility.yml)。工作流分 16 组，默认选择 Android 11。选择 `yingyongbao` 可在 Android 16 QPR2 和 17 上分组测试。下载在宿主完成，应用运行在断网的 Docker 容器内。需要 Linux、KVM 和兼容的 Android SDK。该工作流不会在提交时自动运行。
 
-Run the workflow manually on GitHub Actions. Each shard starts its own Android 11 Google APIs x86-64 AVD inside a Docker container with networking disabled. Package downloads run on the host. Use only disposable runners with KVM. Do not point the driver at a personal device.
+Run the workflow manually on GitHub Actions. Each shard starts its own Google APIs x86-64 AVD inside a Docker container with networking disabled. Package downloads run on the host. Use only disposable runners with KVM. Do not point the driver at a personal device.
 
-## 样本和操作 · Inputs and actions
+## 应用宝 · YingYongBao
+
+- `yingyongbao.tsv` 包含 137 个新包，和 `apps.tsv` 按包名去重。来源是 `https://a.app.qq.com/o/simple.jsp?pkgname=<package>` 的 `apkUrl64`。采集时核对商店文件名中的摘要，用 `aapt` 比较包名和版本，运行 `apksigner verify --print-certs` 记录签名证书。`cert` 是证书指纹。复测时校验整个 APK 的 SHA-256 和唯一原生目录 `arm64-v8a`，安装后再检查系统的 ABI 选择。
+- 偶数组用 SDK 镜像 36.1，奇数组用 37.0。每个包只分配到一个系统。使用同一份 APK 先测系统自带 NDK Translation，再切换为预构建的 AOTC。用 `mount.txt` 和 `props.txt` 确认桥文件和系统版本。缺少分组、记录或安装包均不算通过。
+- `offline_dialogs` 默认关闭。只在无外网的临时模拟器启用。驱动要求前台包名、焦点和控件标签匹配，避开年龄、监护人、登录和支付操作。权限对话框只尝试系统的拒绝按钮。`controls` 按顺序列出实际点击。`privacy`、`guest` 和 `feature` 分开记录。`feature-observed` 要求功能点击前后至少 2% 的像素发生变化，按 Home 后同一进程恢复到前台，并且未发现崩溃或 ANR。动画、离线页和错误弹窗都能造成画面变化，业务成功还要单独确认。
+- `aot_ready` 汇总目标进程日志中在 ELF 构造器之前已编译的入口数，和 `loaded` 分开。它不代表该应用所有函数均已编译，也不能证明某个函数实际执行过。
+
+Select `yingyongbao` for the pinned Tencent-only set. Even shards run SDK image 36.1 and odd shards run 37.0. Each package is tested on one image with both bridges. The downloader checks the whole APK digest and the sole native ABI. The installer checks the selected ABI. Keep `offline_dialogs` off unless testing ordinary privacy prompts in a disposable offline AVD. The driver separates privacy, guest and feature clicks. `feature-observed` requires a screen change of at least 2% and the same process returning after Home with no detected crash or ANR. Inspect the evidence for actual feature completion. `aot_ready` counts statically prepared entry points.
+
+## Android 11 · Inputs and actions
 
 - `apps.tsv` 固定包名、商店版本、文件和 SHA-256。单文件名来自 [F-Droid](https://f-droid.org/repo/)，腾讯链接来自应用宝的[番茄畅听](https://a.app.qq.com/o/simple.jsp?pkgname=com.xs.fm)和[哔哩哔哩](https://a.app.qq.com/o/simple.jsp?pkgname=tv.danmaku.bili)页面。下载失败或摘要不符记为缺失。仓库不提供 APK。
 - `fetch.py` rejects duplicate packages, checks SHA-256 and requires the exact ABI set in `lib/*/*.so`. The optional x86-64 APK has the same version name. Original APKs are neither repacked nor signed again.

@@ -2,7 +2,7 @@
 
 [中文](README.md) · English
 
-AOTC-NG is an experimental Android NativeBridge for x86-64. ART uses `libaotc.so` to load ARM64 libraries from apps. ScarletNX compiles reachable functions on demand and caches the resulting x86-64 code in an app-private directory. ART continues to run Java and Kotlin code.
+AOTC-NG is an experimental Android NativeBridge for x86-64. ART uses `libaotc.so` to load ARM64 libraries from apps. After relocation, ScarletNX compiles a batch of known entry points and reachable functions before the library runs its constructors. It translates other entries and generated code on demand and caches x86-64 objects in the app’s private directory. ART continues to run Java and Kotlin code.
 
 **Read the [compatibility and performance results](docs/RESULTS.en.md) first.** Initial launches may include compilation. Some apps fail during initialization, rendering or background work. ABI selection, a visible window and successful feature use are separate checks.
 
