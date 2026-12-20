@@ -19,6 +19,8 @@ jobs:
           "$RUNNER_TEMP/static-entries"
           clang -std=c11 -Wall -Wextra -Werror tests/source_map.c -o "$RUNNER_TEMP/source-map"
           "$RUNNER_TEMP/source-map"
+          clang -std=c11 -Wall -Wextra -Werror tests/placement.c -o "$RUNNER_TEMP/placement"
+          "$RUNNER_TEMP/placement"
           python3 scripts/test_review.py
           bash tests/device-fixture.sh
           git init -q ScarletNX

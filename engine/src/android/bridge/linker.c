@@ -904,7 +904,7 @@ static GuestLibrary* load_file(const char* path, const LibraryFile* file, char* 
             return NULL;
         }
     }
-    uint64_t span = hi - lo, at = bridge_window_reserve(span, align);
+    uint64_t span = hi - lo, at = bridge_library_reserve(path, span, align);
     if (!at || plat_mem_commit((void*)(uintptr_t)at, span)) {
         snprintf(error, error_size, "\"%s\": no room in the code window", path);
         return NULL;

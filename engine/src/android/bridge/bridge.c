@@ -550,6 +550,8 @@ void bridge_set_verbose(bool verbose) {
     b.verbose = verbose;
 }
 
+#include "android/bridge/placement.inc"
+
 bool bridge_init(const char* cache, char* error, size_t error_size) {
     if (b.window) return true;
     /* before anything of the bridge is kept: b.window says it started, and a start that failed is tried whole again */
@@ -610,8 +612,14 @@ bool bridge_init(const char* cache, char* error, size_t error_size) {
     b.exports_base = b.hi - EXPORTS_SIZE;
     /* a phone's CPU: Armv8.2, without pointer authentication (getauxval's HWCAP says the same) */
     snx_recompiler_set_a64_target(b.recompiler, SNX_RECOMPILER_A64_ANDROID);
-    if (cache && snx_recompiler_set_cache(b.recompiler, cache))
-        fprintf(stderr, "scarletnx-android: %s; compiling without a cache\n", snx_recompiler_error(b.recompiler));
+    if (cache) {
+        if (snx_recompiler_set_cache(b.recompiler, cache)) {
+            fprintf(stderr, "scarletnx-android: %s; compiling without a cache\n", snx_recompiler_error(b.recompiler));
+        }
+#ifdef __ANDROID__
+        else placement_open(cache);
+#endif
+    }
     profile_open(cache);
     snx_runtime_defaults(&b.rt);
     b.rt.svc = svc;
@@ -631,8 +639,23 @@ bool bridge_init(const char* cache, char* error, size_t error_size) {
 }
 
 uint64_t bridge_window_reserve(size_t size, size_t align) {
+    return bridge_library_reserve(NULL, size, align);
+}
+
+uint64_t bridge_library_reserve(const char* path, size_t size, size_t align) {
     if (!size || !align || (align & (align - 1)) || align > WINDOW_SIZE) return 0;
     pthread_mutex_lock(&b.lock);
+#ifdef __ANDROID__
+    if (path) {
+        uint64_t slot = placement_lookup(path, size, align);
+        if (slot) {
+            pthread_mutex_unlock(&b.lock);
+            return slot;
+        }
+    }
+#else
+    (void)path;
+#endif
     uint64_t at = (b.next + align - 1) & ~(uint64_t)(align - 1);
     uint64_t address = at <= b.exports_base && size <= b.exports_base - at ? at : 0;
     if (address) b.next = at + size;

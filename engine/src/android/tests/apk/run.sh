@@ -236,14 +236,21 @@ if [[ -f aotc-prepare ]]; then
     adb shell "mkdir -m 700 $remote && mkdir -m 700 $remote/cache"
     adb push aotc-prepare "$host/libaotc.so" probe.apk "$remote/"
     adb shell "chmod 700 $remote/aotc-prepare"
+    layout="AOTC_LAYOUT=record"
     for expected in "builds=4 hits=0" "builds=0 hits=4" "builds=1 hits=3" "builds=0 hits=4"; do
         if [[ $expected == "builds=1 hits=3" ]]; then
             # Damage one file in this probe's private cache between processes.
             adb shell "set -- $remote/cache/android-aot/*.objs; test \$# = 4 && printf bad > \"\$1\""
         fi
-        adb shell "$remote/aotc-prepare $remote/libaotc.so $remote/cache $remote/probe.apk!/lib/arm64-v8a/libanswer.so $remote/probe.apk!/lib/arm64-v8a/libactivity.so" | tee cli.log
+        adb shell "$layout $remote/aotc-prepare $remote/libaotc.so $remote/cache $remote/probe.apk!/lib/arm64-v8a/libanswer.so $remote/probe.apk!/lib/arm64-v8a/libactivity.so" | tee cli.log
         grep -F "$expected misses=0 guest=0" cli.log
+        layout=""
     done
+    # Static cache keys include addresses. Reverse the library load order
+    # and require the same four cached objects without executing guest code.
+    adb shell "test -s $remote/cache/android-aot/placement-v1"
+    adb shell "$remote/aotc-prepare $remote/libaotc.so $remote/cache $remote/probe.apk!/lib/arm64-v8a/libactivity.so $remote/probe.apk!/lib/arm64-v8a/libanswer.so" | tee cli.log
+    grep -F "builds=0 hits=4 misses=0 guest=0" cli.log
     adb shell "rm -rf $remote"
 fi
 timeout 60 adb install --no-incremental probe.apk
