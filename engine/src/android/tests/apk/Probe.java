@@ -13,6 +13,10 @@ import java.nio.file.StandardCopyOption;
 public final class Probe extends Activity {
     private static native int run(String apk, String cache, int phase);
     private static native int inspect(Bitmap image);
+    private static float ratio;
+    private static double scale;
+    private static byte signedByte;
+    private static float mixFloat(float x, double y) { return (float)(x + y); }
     private static native int reflect(java.lang.reflect.Method method, String text, int[] values);
 
     private static int combine(long n, double d, String text, int[] values) {

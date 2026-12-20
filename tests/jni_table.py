@@ -30,9 +30,9 @@ def header_slots(header):
 
 def check(header, source):
     body = source.split("functions[JNI_FUNCTIONS] = {", 1)[1].split("};", 1)[0]
-    rows = re.findall(r'''{\s*"(\w+)",\s*'([IVFD])',\s*([01])\s*}''', body)
+    rows = re.findall(r'\{"(\w+)", \w+\}, /\* ([IVFD]) ([01]) \*/', body)
     expected = list(header_slots(header))
-    if len(rows) != 233 or len(expected) != 233 or not re.search(r"JNI_FUNCTIONS\s*=\s*233\b", source):
+    if len(rows) != 233 or len(expected) != 233 or not re.search(r"JNI_FUNCTIONS\s*=\s*233\b", SOURCE.read_text(encoding="utf-8")):
         raise ValueError(f"expected 233 JNI slots, got bridge {len(rows)}, header {len(expected)}")
     for index, (actual, declared) in enumerate(zip(rows, expected)):
         if actual != declared:
@@ -40,5 +40,5 @@ def check(header, source):
 
 
 if __name__ == "__main__":
-    check(Path(sys.argv[1]).read_text(encoding="utf-8"), SOURCE.read_text(encoding="utf-8"))
+    check(Path(sys.argv[1]).read_text(encoding="utf-8"), Path(sys.argv[2]).read_text(encoding="utf-8"))
     print("PASS: all 233 JNI 1.6 slots, return classes and variadic flags")

@@ -159,6 +159,19 @@ static jint reflect(JNIEnv* env, jclass cls, jobject method, jstring text, jintA
     jstring copy = (*env)->NewStringUTF(env, utf);
     (*env)->ReleaseStringUTFChars(env, text, utf);
     if (!copy || len < 10 || (*env)->GetStringLength(env, copy) != 5) return -3;
+    if ((*env)->GetArrayLength(env, values) != 2) return -4;
+    jfieldID ratio = (*env)->GetStaticFieldID(env, cls, "ratio", "F");
+    jfieldID scale = (*env)->GetStaticFieldID(env, cls, "scale", "D");
+    jfieldID byte = (*env)->GetStaticFieldID(env, cls, "signedByte", "B");
+    if (!ratio || !scale || !byte) return -5;
+    (*env)->SetStaticFloatField(env, cls, ratio, -2.5f);
+    (*env)->SetStaticDoubleField(env, cls, scale, 3.125);
+    (*env)->SetStaticByteField(env, cls, byte, -57);
+    if ((*env)->GetStaticFloatField(env, cls, ratio) != -2.5f ||
+        (*env)->GetStaticDoubleField(env, cls, scale) != 3.125 ||
+        (*env)->GetStaticByteField(env, cls, byte) != -57) return -6;
+    jmethodID mix = (*env)->GetStaticMethodID(env, cls, "mixFloat", "(FD)F");
+    if (!mix || (*env)->CallStaticFloatMethod(env, cls, mix, -2.5, 3.125) != 0.625f) return -7;
     return (*env)->CallStaticIntMethod(env, cls, id, (jlong)0x123456789LL, 0.25, copy, values);
 }
 static jint plus_one(JNIEnv* env, jclass cls, jint n) { return n + 1; }
