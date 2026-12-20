@@ -37,7 +37,7 @@ jobs:
           cd smoke
           sed -i '/^  timeout 20 adb uninstall org.aotc.timing/i\  adb logcat -d > "evidence/all-$1.log"' run.sh
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/26.3.11579264"
-          sdkmanager --install 'ndk;26.3.11579264' >ndk.log 2>&1 || { tail -c 600 ndk.log; exit 1; }
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;26.3.11579264' >ndk.log 2>&1 || { tail -c 600 ndk.log; exit 1; }
           AOTC_EXTENDED=1 bash benchmark.sh
           sha256sum bench-*.apk | tee evidence/probes.txt
       - name: Fetch the pinned Houdini comparison build
