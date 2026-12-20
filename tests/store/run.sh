@@ -16,7 +16,7 @@ for i in {1..100}; do
   sleep 2
 done
 sleep 5
-for attempt in {1..5}; do
+for _ in {1..5}; do
   timeout 10 adb root || true
   sleep 3
   timeout 20 adb wait-for-device || continue
@@ -72,7 +72,7 @@ echo "Bridge mounted in emulator: $actual"
 test "$actual" = "$(sha256sum libaotc.so | awk '{print $1}')"
 adb logcat -c
 adb shell start
-for i in {1..45}; do
+for _ in {1..45}; do
   if timeout 4 adb shell cmd package list packages 2>/dev/null | grep -q 'com.android.settings'; then break; fi
   sleep 2
 done

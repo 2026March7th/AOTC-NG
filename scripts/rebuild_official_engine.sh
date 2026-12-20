@@ -16,6 +16,7 @@
 #   Android NDK r26 (默认 /opt/android-ndk，可用 NDK= 环境变量覆盖)
 # ============================================================================
 set -euo pipefail
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 BASE="${1:-$(cd "$(dirname "$0")" && pwd)}"
 mkdir -p "$BASE"
@@ -37,6 +38,7 @@ if printf '%s' "$BASE" | LC_ALL=C grep -q '[^ -~]'; then
     [ -d "$BASE/gfx-deps" ] && cp -a "$BASE/gfx-deps" "$WORK/"
     cp "$(cd "$(dirname "$0")" && pwd)/$(basename "$0")" "$WORK/rebuild_official_engine.sh"
     chmod +x "$WORK/rebuild_official_engine.sh"
+    cp "$SCRIPT_DIR/graphics_api.py" "$WORK/"
     AOTC_ORIG_BASE="$BASE" exec bash "$WORK/rebuild_official_engine.sh" "$WORK"
   fi
 fi
@@ -275,6 +277,7 @@ for f in src/gnuabi/kernel/*.c; do comp "$f" "k2_$(basename $f .c)"; done
 for f in src/android/bridge/arm32.c src/android/bridge/arm32_libc.c src/android/bridge/arm32_jni.c \
          src/android/bridge/arm32_posix.c src/android/bridge/arm32_thread.c src/android/bridge/arm32_shim.c; do comp "$f" "a32_$(basename $f .c)"; done
 # G. 编译同步后的 HLE 索引、图形表和 Android NDK 入口。
+python3 "$SCRIPT_DIR/graphics_api.py" "$SYS" > "$NB/gfx_abi.inc"
 comp src/android/bridge/hle.c hle_full
 # G2. 官方 Android bridge 的 9 个图形 HLE 中的 8 个（hle.c 已在上面 G 编译）。
 #     这 8 个此前因缺 volk/VulkanHeaders/SDL3/SPIR-V 头而 FAIL=9，现在全部编入。
@@ -329,8 +332,10 @@ for f in src/common/cpu/arm/a32.c src/common/cpu/arm/thumb.c; do
   "$CC24" "${ARMC[@]}" -c "$f" -o "$FULL/armhlp_$(basename $f .c).o" 2>"$FULL/a.err" \
     && OK=$((OK+1)) || { echo "FAIL $(basename $f)"; FAIL=$((FAIL+1)); }
 done
-for f in $(ls src/common/cpu/arm/*.c | grep -vE '/(a32|thumb)\.c$') \
-         src/common/cpu/aarch64/cpu_helpers.c src/common/utilities/c_locale.c; do comp "$f" "armhlp_$(basename $f .c)"; done
+for f in src/common/cpu/arm/*.c src/common/cpu/aarch64/cpu_helpers.c src/common/utilities/c_locale.c; do
+  case "$f" in */a32.c|*/thumb.c) continue ;; esac
+  comp "$f" "armhlp_$(basename "$f" .c)"
+done
 comp src/common/runtime/linux_signal.c lsig_linux_signal
 # H3. recompiler API + runtime
 comp src/common/cpu/recompiler/library.c lib_snx
@@ -512,7 +517,6 @@ fi
 
 echo ""
 echo "========== 结果: PASS=$PASS FAIL=$FAILV =========="
-MD5=$(md5sum "$SO" | cut -d' ' -f1)
 [ "$FAILV" -eq 0 ] || die "验证有 $FAILV 项失败"
 
 # ---------------------------------------------------------------------------

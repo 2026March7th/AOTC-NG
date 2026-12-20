@@ -1476,7 +1476,8 @@ void hle_set_network(bool on) {
 static bool reachable(const void* address, snx_socklen size) {
     if (g_posix.online || !address) return true;
     SnxSockAddr a;
-    struct sockaddr head;
+    struct sockaddr head = {0};
+    if (size < (snx_socklen)sizeof head.sa_family) return false;
     memcpy(&head, address, size < (snx_socklen)sizeof head ? (size_t)size : sizeof head);
 #ifdef AF_UNIX
     if (head.sa_family == AF_UNIX) return true;

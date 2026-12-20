@@ -232,6 +232,7 @@ static Shim s_attrib_pointerv = {"glGetVertexAttribPointerv", "", NULL, false};
 /* glGetVertexAttribPointerv(index, pname, pointer): a host pointer back as the guest's, an offset as it is */
 static void gl_get_vertex_attrib_pointerv(SnxArmCPU* c, void* data) {
     (void)data;
+    if (!arm32_mem || !R(2)) return;
     const HleSymbol* fn = find(&s_attrib_pointerv);
     void* p = NULL;
     uint64_t x[3] = {R(0), R(1), (uint64_t)(uintptr_t)&p};
@@ -298,7 +299,7 @@ static void looper_prepare(SnxArmCPU* c, void* data) {
             pthread_cond_init(&l->cond, NULL);
             memcpy(arm32_mem + g, &l, sizeof l);
             t_looper = g;
-        }
+        } else free(l);
     }
     R(0) = t_looper;
 }

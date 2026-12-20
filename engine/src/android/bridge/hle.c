@@ -3,6 +3,9 @@
 /* The HLE libraries' symbols (hle.h), found by name through one sorted index of every table */
 #include "android/bridge/hle.h"
 #include "android/bridge/activity.h"
+#ifdef __ANDROID__
+#include "android/bridge/graphics.h"
+#endif
 #include "android/bridge/gles2.h"
 #include "android/bridge/hle_vulkan.h"
 #include "common/utilities/common.h"
@@ -118,6 +121,10 @@ const HleSymbol* hle_find(const char* name) {
 
 uint64_t hle_symbol(const char* name) {
 #ifdef __ANDROID__
+    /* eglGetProcAddress itself stays on the guest-side resolver. */
+    if ((!strncmp(name, "egl", 3) && strcmp(name, "eglGetProcAddress")) ||
+        (!strncmp(name, "gl", 2) && name[2] >= 'A' && name[2] <= 'Z'))
+        return android_graphics(name);
     if (*name == 'A') {
         uint64_t activity = bridge_activity_symbol(name);
         if (activity) return activity;

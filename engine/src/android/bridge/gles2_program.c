@@ -133,7 +133,7 @@ static void shader_source(Gles2Context* gl, uint32_t shader, int count, const un
                           const unsigned char* lengths) {
     size_t total = 0;
     char* to = NULL;
-    if (count < 0) {
+    if (count < 0 || (count && !strings)) {
         gles2_error(gl, GL_INVALID_VALUE_);
         return;
     }
@@ -146,7 +146,11 @@ static void shader_source(Gles2Context* gl, uint32_t shader, int count, const un
             if (lengths) memcpy(&len, lengths + 4 * (size_t)i, 4);
             const char* text = (const char*)(uintptr_t)p;
             size_t l = !text ? 0 : len < 0 ? strlen(text) : (size_t)len;
-            if (pass) memcpy(to + n, text, l);
+            if (l > (pass ? total : SIZE_MAX - 1) - n) {
+                gles2_error(gl, GL_INVALID_VALUE_);
+                return;
+            }
+            if (pass && l) memcpy(to + n, text, l);
             n += l;
         }
         if (!pass) {

@@ -17,7 +17,7 @@ cp "${1:?path to libaotc.so}" "$tmp/$host/libaotc.so"
 cd "$tmp"
 "$tc/x86_64-linux-android26-clang" -shared -fPIC -I"$here/../../nativebridge" \
     "$here/probe.c" -ldl -llog -o "$host/libprobe.so"
-cc=("$tc/aarch64-linux-android26-clang" -fPIC -shared -O2 -Wl,-z,max-page-size=16384)
+cc=("$tc/aarch64-linux-android26-clang" -fPIC -shared -O2 "-Wl,-z,max-page-size=16384")
 "${cc[@]}" -fno-builtin "$here/activity.c" -landroid -o "$arm/libactivity.so"
 "${cc[@]}" -Wl,-soname,libsibling.so -x c - -o "$arm/libsibling.so" <<'C'
 static int bias;
@@ -75,7 +75,7 @@ trap 'timeout 15 adb uninstall org.aotc.probe >/dev/null || true; rm -rf "$tmp"'
 since="$(adb shell "date '+%m-%d %H:%M:%S.%3N'" | tr -d '\r')"
 # The probe finishes in onCreate, before there is a first frame for am -W to observe.
 timeout 15 adb shell am start -n org.aotc.probe/.Probe
-for i in {1..30}; do
+for _ in {1..30}; do
     timeout 8 adb logcat -t "$since" -s AotcProbe:I aotc-diag:I aotc-fatal:I > run.log
     if grep -Eq 'AotcProbe.*(PASS|FAIL)' run.log; then break; fi
     sleep 1
