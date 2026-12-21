@@ -1,0 +1,11 @@
+# The guest libraries' manifest, the device scripts and the patch the build
+# applies to ScarletNX are compared byte for byte: sha256sum -c SHA256SUMS
+# checks the first two, and patch --fuzz=0 applies the third. A checkout that
+# turns them into CRLF fails both. A checkout that fails the digest check
+# invites a repair that breaks the manifest for everyone else.
+* text=auto eol=lf
+
+# The bridge and the guest's ARM64 libraries are binary.
+*.so binary
+prebuilt/guest/bin/arm64/app_process64 binary
+prebuilt/guest/bin/arm64/linker64 binary
