@@ -1,4 +1,5 @@
 path	kind	blob	lines	reviewed
+.gitattributes	source	3226f65805fc08cf85ee218a317b3ed0ab0a7c4e	8	0
 .github/workflows/compatibility.yml	source	5388e284e5b8ed7fd687f2199fbda17da13f1ba0	132	132
 .github/workflows/prebuilt.yml	source	5351b71b54097306e3d505ddea03a1cf8e13c2f0	161	161
 .gitignore	documentation	4531d6188a7bdd86d4fdb17ed833d3024056af9c	9	0
@@ -12,8 +13,8 @@ docs/BUILD.en.md	documentation	7815d3fcb5bd667d768f0106b67664fda05f3442	60	0
 docs/BUILD.md	documentation	105d60653b1bcfc3330c63fbf6939cd015cfb00b	60	0
 docs/HOW-TO-EDIT.en.md	documentation	f4adcb5b75a7621c3a6ccf33bebab7ab420634ff	57	0
 docs/HOW-TO-EDIT.md	documentation	be9303fc45e7b9e645ce2bc494be59fdd55321fd	57	0
-docs/RESULTS.en.md	documentation	ffa24e490adb207e03e463568d33b7094483929f	53	0
-docs/RESULTS.md	documentation	725afbac0c0993d7d57d8963e2d9f90b6b1490e4	53	0
+docs/RESULTS.en.md	documentation	64daa8c6433d34a57a922227574eea2ef1828e6f	68	0
+docs/RESULTS.md	documentation	3b6842680cc2d35689cc87495d5a2292ba2c8658	68	0
 docs/STATIC-AOT.en.md	documentation	a5cf89648d597cb0dbd222026c9a3da7961c74b7	176	0
 docs/STATIC-AOT.md	documentation	a59e61a56c73a2d6bcc23d5a325d1e6fb0be4315	176	0
 docs/measurements/api34.tsv	data	7c9ec1a00aa9ffec42ec84639e3ffbe9d5fdb020	37	0

@@ -52,17 +52,17 @@ Two independent runners gave CPU time ratios of 1.82 and 1.29 relative to native
 
 ### Sensitivity of the pairing rule
 
-The 1.73 and 6.54 above are medians over a filtered subset, and the filter decides the result. The table recomputes them from the same [per-package records](measurements/arena.tsv) and changes one condition only: whether an AOTC load record is required.
+The table shows the median of the per-package AOTC-to-reference first-frame time ratios, rounded to three decimals. Each pair in the [records](measurements/arena.tsv) used the same app version, recorded both frame times and kept both original processes stable after a tap. Only the AOTC load requirement varies.
 
-| Rule | Against NDK Translation | Against native x86-64 |
+| Pairing rule | Against NDK Translation | Against native x86-64 |
 | --- | ---: | ---: |
-| Both stable, both frame times, AOTC load recorded | 1.764 (27 packages) | 6.538 (13 packages) |
-| Both stable, both frame times, no load record required | 1.015 (51 packages) | 4.623 (18 packages) |
+| Recorded ARM64 library load required for AOTC | 1.726 (27 packages) | 6.538 (13 packages) |
+| No load record required | 1.009 (51 packages) | 4.623 (18 packages) |
 
-Without the load-record condition the ratio against NDK Translation returns to 1.015, so on the paired samples AOTC and the system bridge show no difference in first-frame time. The 1.73 figure follows from requiring that AOTC actually loaded an ARM64 library. It is not a conclusion about all paired samples.
+Relaxing the rule lowers the median against NDK Translation from 1.726 to 1.009. The 24 additional packages lack evidence that AOTC loaded an ARM64 library, so the larger sample cannot establish that the two translators perform equally.
 
-The paired subsets are sensitive to a few outliers. The 27 ratios run from 0.673 to 4.700 and split into two groups: 12 below 1.2, one at 1.69, and the remaining 14 between 1.73 and 4.70. Dropping the three slowest lowers the median from 1.764 to 1.431. Dropping the five slowest lowers it to 1.171. The two subsets share only two packages (Qalculate! and Lotus) and cannot corroborate each other.
+For the 27 packages with load records, ratios range from 0.673 to 4.700, with 12 below 1.2. Excluding the three highest ratios lowers the median to 1.431. Excluding the five highest lowers it to 1.171. Only Qalculate! and Lotus also appear in the 13 native pairs, so the two medians cannot directly compare the reference implementations.
 
-This matches the 0.973 and 0.989 in the [Android 16 and 17 runs](ANDROID16-17.en.md), where the same limitation is already noted: these are first-frame times of surviving samples only. The Android 11 data carries the same restriction.
+As in the [Android 16 and 17 runs](ANDROID16-17.en.md), these medians describe only qualifying pairs and exclude failures.
 
 The median first-frame ratio against the [previous release](https://github.com/YHYxxc/AOTC-NG/blob/0f319d6c6b05451c4fdf0232ed1d5f3691c23ddb/docs/RESULTS.en.md) was 0.644 across 82 stable matched packages with load and frame evidence. Runner conditions and interaction scripts changed, so the difference cannot be attributed entirely to the engine. On-demand compilation and rendering contribute to cold starts. Sustained frame rates, power use, login, online streaming and ARM32 compatibility were not tested.
