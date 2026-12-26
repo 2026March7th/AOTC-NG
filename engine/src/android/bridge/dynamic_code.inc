@@ -26,7 +26,8 @@ bool bridge_dynamic_memory(long nr, const uint64_t a[6], bool libc_call, long* r
     return dynamic_memory(nr, a, libc_call, result);
 }
 
-enum { DYNAMIC_UNITS = 512, DYNAMIC_BUCKETS = 1024 };
+/* Keep a full 4 KiB ARM64 instruction page before arena turnover. */
+enum { DYNAMIC_UNITS = 1024, DYNAMIC_BUCKETS = 2048 };
 typedef struct DynamicUnit {
     DynamicImage image;
     struct snx_recompiled* object;
@@ -68,7 +69,7 @@ static void release_arena(DynamicArena* arena) {
 
 /* One reference per thread with active links. On a nested miss the old
    arena can still contain the return address of a linked call. */
-enum { LINK_COUNT = 64 };
+enum { LINK_COUNT = 128 };
 typedef struct {
     uint64_t pc, epoch;
     GuestFn fn;
@@ -136,14 +137,14 @@ static void hybrid_miss(CPU* c, u64 pc) {
     Thread* t = c->thread;
     DynamicLinks* links = t->links;
     if (links) {
-        DynamicLink link = links->slots[link_slot(pc)];
+        const DynamicLink* link = &links->slots[link_slot(pc)];
         Dispatch* frame = t->dispatch;
-        if (link.pc == pc && link.fn && link.epoch == atomic_load_explicit(&dynamic_epoch, memory_order_acquire)
+        if (link->pc == pc && link->fn && link->epoch == atomic_load_explicit(&dynamic_epoch, memory_order_acquire)
             && (!frame || frame->top <= (uintptr_t)&frame + (256u << 10))
-            && (!link.writable || dynamic_word_matches(pc, link.epoch, link.word))) {
+            && (!link->writable || dynamic_word_matches(pc, link->epoch, link->word))) {
             ++links->depth;
             count_dynamic(true);
-            link.fn(c, pc);
+            link->fn(c, pc);
             --links->depth;
             return;
         }

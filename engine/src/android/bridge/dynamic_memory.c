@@ -49,6 +49,12 @@ static bool overlaps(uint64_t lo, uint64_t size) {
     return lo > UINT64_MAX - size || (i < memory.count && memory.spans[i].lo < lo + size);
 }
 
+static bool executable(uint64_t lo, uint64_t hi) {
+    for (size_t i = find(lo); i < memory.count && memory.spans[i].lo < hi; ++i)
+        if (memory.spans[i].prot & PROT_EXEC) return true;
+    return false;
+}
+
 /* A replacement needs at most two edge fragments and the new span.
    Reserve for both source and destination before changing any mappings. */
 static bool reserve(void) {
@@ -115,6 +121,9 @@ static long remap_guest(const uint64_t a[6], uint64_t old_size) {
     size_t i = find(a[0]);
     if (i == memory.count || a[0] < memory.spans[i].lo || a[0] + old_size > memory.spans[i].hi) return -EFAULT;
     int prot = memory.spans[i].prot;
+    /* A non-executable source can replace an executable destination. */
+    if ((flags & MREMAP_FIXED) && !(prot & PROT_EXEC) && executable(a[4], a[4] + new_size))
+        atomic_fetch_add_explicit(&dynamic_epoch, 1, memory_order_release);
     void* p = mremap((void*)(uintptr_t)a[0], old_size, new_size, flags, (void*)(uintptr_t)a[4]);
     if (p == MAP_FAILED) return -errno;
     replace(a[0], a[0] + old_size, -1);
@@ -139,7 +148,7 @@ bool dynamic_memory(long nr, const uint64_t a[6], bool libc_call, long* result) 
     uint64_t hi = lo + size;
     /* Withdraw direct links before the kernel can change an existing page.
        The lock serializes snapshot publication with the transition. */
-    if ((nr != DYN_MAP || (a[3] & MAP_FIXED)) && overlaps(lo, size))
+    if ((nr != DYN_MAP || (a[3] & MAP_FIXED)) && executable(lo, hi))
         atomic_fetch_add_explicit(&dynamic_epoch, 1, memory_order_release);
     if (nr == DYN_MAP && !libc_call && !(a[3] & MAP_ANONYMOUS)) {
         /* File descriptors for a raw SVC belong to the guest kernel. */

@@ -80,7 +80,15 @@ int main(void) {
     assert(!dynamic_word_matches(pc, a.link_epoch, 41));
     assert(dynamic_fetch(pc + page - 4, &end) && end.count == 1);
     no_host_exec(pc);
+    /* Unrelated allocator activity must not evict executable links. */
+    uint64_t data = allocate(page, RW);
+    protect(data, page, PROT_READ);
+    protect(data, page, RW);
+    assert(!request(DYN_ADVISE, data, page, MADV_DONTNEED, 0, 0));
+    release(data, page);
+    assert(atomic_load(&dynamic_epoch) == a.link_epoch);
     protect(pc, page, PROT_NONE);
+    assert(atomic_load(&dynamic_epoch) != a.link_epoch);
     assert(!dynamic_fetch(pc, &b));
     protect(pc, page, RX);
     assert(dynamic_fetch(pc, &b) && !dynamic_same(&a, &b));
@@ -117,6 +125,19 @@ int main(void) {
     assert(!dynamic_word_matches(lo, a.link_epoch, 0));
     assert(dynamic_fetch(lo, &b) && !dynamic_same(&a, &b));
     release(lo, 3 * page);
+
+    /* A plain data source moved onto an executable destination must
+       still revoke the old code. Check both ends of the move. */
+    data = allocate(page, RW);
+    lo = allocate(page, RX);
+    assert(dynamic_fetch(lo, &a));
+    *(uint32_t*)(uintptr_t)data = 42;
+    assert(request(DYN_REMAP, data, page, page, MREMAP_MAYMOVE | MREMAP_FIXED, lo) == (long)lo);
+    assert(atomic_load(&dynamic_epoch) != a.link_epoch);
+    assert(!dynamic_fetch(lo, &a) && !dynamic_fetch(data, &b));
+    protect(lo, page, RX);
+    assert(dynamic_fetch(lo, &a) && a.words[0] == 42);
+    release(lo, page);
 
     lo = allocate(page, RW);
     *(uint32_t*)(uintptr_t)lo = 41;

@@ -166,9 +166,9 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
         /* One dynamic loop and one dynamic leaf. Two ways use each. */
         CHECK(compiled == 2 && calls == 2 * 14 * (50000 + 1) && !changed);
     } else if (phase == 6) {
-        /* 14 timed sequences, six new ones, then revisit the first. */
-        CHECK(calls == 96 * (14 * 501 + 7) && changed == 13);
-        CHECK(compiled >= 7 * 96 + 13 && compiled <= 8 * 96 + 13);
+        /* 14 timed sequences, twelve new ones, then revisit the first. */
+        CHECK(calls == 96 * (14 * 501 + 13) && changed == 13);
+        CHECK(compiled == 14 * 96 + 13);
     } else CHECK(!compiled && !calls && !changed);
     stats(&builds, &hits, &misses, &runs);
     __android_log_print(ANDROID_LOG_INFO, "AotcProbe", "phase=%d builds=%" PRIu64 " hits=%" PRIu64
