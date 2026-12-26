@@ -1,4 +1,5 @@
 """Offline checks for the store driver. No emulator or account needed."""
+import csv
 import hashlib
 import io
 import json
@@ -34,7 +35,6 @@ class DriverTest(unittest.TestCase):
                 patch.object(cache_pair, "sh", side_effect=lambda cmd: "ready" if "mkdir" in cmd else "4096"), \
                 patch.object(cache_pair, "compile_objects") as compile_call:
             compile_call.side_effect = [cold, cold] + [warm] * 24
-            import csv
             output = io.StringIO()
             cache_pair.compare("org.demo", "test", csv.writer(output), hashes)
             self.assertEqual(len(output.getvalue().splitlines()), 26)
@@ -384,6 +384,28 @@ class DriverTest(unittest.TestCase):
         self.assertFalse(yingyongbao.audio_active(audio, "10124"))
         self.assertFalse(yingyongbao.audio_active(audio, "1012"))
         self.assertFalse(yingyongbao.audio_active(audio, "TIMEOUT"))
+
+    def test_position_requires_one_matching_session(self):
+        position = yingyongbao.media_position
+        playing = " package=org.player\n state=PlaybackState {state=PLAYING(3), position=54, buffered position=95}"
+        self.assertEqual(position(playing, "org.player", 3), 54)
+        self.assertIsNone(position(playing, "org.player", 2))
+        self.assertIsNone(position(playing, "org.play", 3))
+        self.assertIsNone(position(playing + "\n" + playing, "org.player", 3))
+        self.assertIsNone(position(playing.replace("position=54, ", ""), "org.player", 3))
+        self.assertIsNone(position(playing.replace("54", "-1"), "org.player", 3))
+
+    def test_listening_needs_one_complete_run(self):
+        required = ("opened", "background", "resumed", "same_process", "arm64_executed", "feature",
+                    "playback", "audio_active", "paused", "played_again", "background_playing", "background_audio")
+        row = dict.fromkeys(required, True)
+        row.update(package="com.xs.fm", version="6.8.6.32", status="feature-observed",
+                   media_progress_ms=3000, anr=False, crash=False)
+        self.assertTrue(daily_matrix.listening_pass(row))
+        for field in required + ("crash", "anr"):
+            self.assertFalse(daily_matrix.listening_pass({**row, field: not row[field]}), field)
+        for value in (0, -1, None, True, "100"):
+            self.assertFalse(daily_matrix.listening_pass(dict(row, media_progress_ms=value)))
 
     def test_deny_button(self):
         owner = "com.android.permissioncontroller"

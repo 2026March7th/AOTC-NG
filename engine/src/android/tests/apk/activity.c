@@ -188,6 +188,7 @@ static int check_runtime(void) {
 /* Indirect destinations after a return and a conditional branch.
    No relocation names the individual cases. */
 extern int hidden_switch(unsigned index);
+extern int inline_words(unsigned index);
 extern int link_offset(void);
 extern int table_switch(unsigned index);
 extern int signed_switch(unsigned index);
@@ -255,6 +256,17 @@ __asm__(".text\n"
         "mov w0, #0\n"
         "mov w0, #42\n"
         "mov x30, x9\n"
+        "ret\n"
+        ".hidden inline_words\n"
+        "inline_words:\n"
+        "adr x8, 1f\n"
+        "add x8, x8, w0, uxtw #2\n"
+        "br x8\n"
+        "1: ret\n"
+        ".rept 5\n"
+        "nop\n"
+        ".endr\n"
+        "mov w0, #42\n"
         "ret\n"
         ".hidden hidden_switch\n"
         "hidden_switch:\n"
@@ -433,6 +445,7 @@ static int check_io(ANativeActivity* activity) {
     if (table_switch(0) != 40 || table_switch(1) != 43 || table_switch(96) != 42 || table_switch(97) != 0) return 0;
     if (signed_switch(0) != 40 || signed_switch(1) != 43 || signed_switch(96) != 42 || signed_switch(97) != 0) return 0;
     if (link_offset() != 42) return 0;
+    if (inline_words(0) || inline_words(6) != 42) return 0;
     if (hidden_switch(0) != 39 || hidden_switch(1) != 40 || hidden_switch(3) != 42) return 0;
     if (!check_timer_syscalls() || !check_epoll() || !check_remap()) return 0;
     errno = ERANGE;

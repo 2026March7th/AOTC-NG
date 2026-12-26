@@ -12,7 +12,7 @@ from report import read_results
 APIS = ("36", "37")
 COLUMNS = ("api", "package", "version", "status", "abi", "loaded", "opened", "background", "resumed", "same_process",
            "crash", "anr", "recovered", "tapped", "feature_changed", "playback", "audio_active", "paused",
-           "played_again", "background_playing", "background_audio", "arm64_executed",
+           "played_again", "background_playing", "background_audio", "media_progress_ms", "listening_pass", "arm64_executed",
            "prepared", "prepare_ms", "aot_dispatches", "jit_dispatches", "jit_percent", "jit_fills", "object_hits", "backend_calls",
            "static_build_ms", "static_load_ms", "jit_ms", "compile_wait_ms", "cold_ms", "display_ms", "fault_blocks",
            "fault_instructions", "bridge_errors", "shard", "bridge_sha256")
@@ -22,6 +22,14 @@ def recovered(row):
     return (row["status"] in {"feature-observed", "tap-only", "no-control"}
             and all(row.get(k) is True for k in ("opened", "background", "resumed", "same_process"))
             and all(row.get(k) is False for k in ("crash", "anr")))
+
+
+def listening_pass(row):
+    progress = row.get("media_progress_ms")
+    return (row.get("package") == "com.xs.fm" and row.get("version") == "6.8.6.32"
+            and recovered(row) and type(progress) is int and progress > 0
+            and all(row.get(k) is True for k in ("arm64_executed", "feature", "playback", "audio_active",
+                                                "paused", "played_again", "background_playing", "background_audio")))
 
 
 def matrix(folder, records, apps, digest, baseline=False):
@@ -48,6 +56,8 @@ def matrix(folder, records, apps, digest, baseline=False):
         counts = [row.get(k) for k in ("aot_dispatches", "jit_dispatches")]
         if all(isinstance(n, int) for n in counts):
             result["arm64_executed"] = row.get("abi") == "arm64-v8a" and sum(counts) > 0
+        if pkg == "com.xs.fm" and "media_progress_ms" in result:
+            result["listening_pass"] = listening_pass(result)
         yield result
     for api, pkg in expected.keys() - seen:
         yield dict(api=api, package=pkg, version=expected[api, pkg]["version"], status="missing")
