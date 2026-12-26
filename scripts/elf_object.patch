@@ -1,0 +1,20 @@
+--- a/src/common/cpu/recompiler/object/elf_object.c
++++ b/src/common/cpu/recompiler/object/elf_object.c
+@@ -204,4 +204,9 @@
+     }
+     if (!o->syms) return snx_link_fail(error, error_size, "%s: no symbol table%s", input->name, "");
++    /* A symbol name is terminated iff its offset is no greater than the
++       last NUL. Normal string tables end in NUL, so one byte load replaces
++       a memchr per symbol. Trailing non-strings remain inaccessible. */
++    size_t name_limit = o->strtab_size;
++    while (name_limit && o->strtab[name_limit - 1]) --name_limit;
+     /* a symbol's section indexes the arrays above, which hold e_shnum entries: one past them is no section, but for
+        an absolute symbol's and a common one's, which snx_elf_collect_globals refuses by name */
+@@ -212,6 +217,5 @@
+         /* its name inside the linked string table and ended there: each reader takes it with strlen or strcmp */
+         if (ELF64_ST_TYPE(o->syms[j].st_info) != STT_SECTION &&
+-            (o->syms[j].st_name >= o->strtab_size ||
+-             !memchr(o->strtab + o->syms[j].st_name, 0, o->strtab_size - o->syms[j].st_name))) {
++            o->syms[j].st_name >= name_limit) {
+             snprintf(what, sizeof(what), "symbol %zu's name at %u passes its %zu-byte string table", j,
+                      (unsigned)o->syms[j].st_name, o->strtab_size);
