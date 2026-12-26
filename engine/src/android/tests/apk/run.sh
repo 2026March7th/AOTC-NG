@@ -289,7 +289,13 @@ timeout 60 adb install --no-incremental probe.apk
 timeout 10 adb shell pm path org.aotc.probe | grep -F base.apk
 trap 'timeout 15 adb uninstall org.aotc.probe >/dev/null || true; rm -rf "$tmp"' EXIT
 phase=0
-for pass in missing prepare load-only default static hybrid-bench; do
+for pass in missing prepare load-only default static hybrid-bench mutable-bench; do
+    # When comparing different releases, diagnostic counters in the default
+    # probe are version-specific. Run that check in each release's own CI.
+    if [[ ${2:-} == --benchmark && $pass == default ]]; then
+        phase=$((phase + 1))
+        continue
+    fi
     echo "Testing $pass code cache"
     adb shell am force-stop org.aotc.probe
     # Android 8 toybox prints a literal N for fractional seconds. Identify

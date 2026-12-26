@@ -90,3 +90,38 @@ static int call_benchmark(int phase) {
     if (copy && munmap(copy, page)) return -24;
     return result;
 }
+
+/* Time a single changed word separately from redispatch of stable words.
+   Each call traverses the entire sequence, including after arena turnover. */
+static int mutable_benchmark(void) {
+    enum { WORDS = 96, REPEATS = 500, ROUNDS = 14, COPIES = 7 };
+    size_t page = (size_t)getpagesize();
+    if (WORDS * COPIES * sizeof(uint32_t) > page) return -25;
+    uint32_t* code = mmap(NULL, page, PROT_READ | PROT_WRITE | PROT_EXEC,
+                          MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (code == MAP_FAILED) return -26;
+    for (unsigned i = 0; i < WORDS * COPIES; ++i)
+        code[i] = (i + 1) % WORDS ? add_w0(1) : 0xd65f03c0; /* ret */
+    LeafFn leaf = (LeafFn)code;
+    int result = -27;
+    for (unsigned round = 0; round < ROUNDS; ++round) {
+        code[WORDS / 2] = add_w0(round + 2);
+        uint64_t begin = call_time();
+        uint32_t first = leaf(round);
+        uint64_t ready = call_time();
+        uint32_t value = 0;
+        for (unsigned i = 0; i < REPEATS; ++i) value = leaf(value);
+        uint64_t end = call_time();
+        if (!begin || ready <= begin || end <= ready || first != WORDS + 2 * round ||
+            value != (WORDS + round) * REPEATS) goto done;
+        __android_log_print(ANDROID_LOG_INFO, "AotcProbe",
+            "MUTABLE round=%u words=%d count=%d first_ns=%llu ns=%llu value=%u",
+            round, WORDS, REPEATS, (unsigned long long)(ready - begin), (unsigned long long)(end - ready), value);
+    }
+    /* More than 512 distinct PCs. Re-enter the first sequence afterwards. */
+    for (unsigned i = 1; i < COPIES; ++i)
+        if (((LeafFn)(code + i * WORDS))(1) != WORDS) goto done;
+    if (leaf(1) == WORDS + ROUNDS) result = 2;
+done:
+    return munmap(code, page) ? -28 : result;
+}

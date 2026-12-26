@@ -648,6 +648,10 @@ static void start(ANativeActivity* activity) {
         *state = call_benchmark(5);
         return;
     }
+    if (state[1] == 6) {
+        *state = mutable_benchmark();
+        return;
+    }
     if (state[1] == 3) {
         *state = dynamic_arithmetic();
         return;
