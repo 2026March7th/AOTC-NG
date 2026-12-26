@@ -1,0 +1,22 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#ifndef AOTC_DYNAMIC_MEMORY_H
+#define AOTC_DYNAMIC_MEMORY_H
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+/* AArch64 Linux ABI. Call only in hybrid mode, outside the ELF window.
+   A false return leaves the request to the existing compatibility layer. */
+enum { DYN_UNMAP = 215, DYN_REMAP = 216, DYN_MAP = 222, DYN_PROTECT = 226, DYN_ADVISE = 233 };
+bool dynamic_memory(long nr, const uint64_t args[6], bool libc_call, long* result);
+
+/* A copy, never a pointer into memory which the application can replace.
+   Writable code is fetched one instruction at a time. */
+typedef struct {
+    uint64_t pc, generation;
+    size_t count;
+    uint32_t words[64];
+} DynamicImage;
+bool dynamic_fetch(uint64_t pc, DynamicImage* image);
+bool dynamic_same(const DynamicImage* a, const DynamicImage* b);
+#endif
