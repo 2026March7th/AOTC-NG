@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* Check two independent exit paths in translated ARM64 code. */
+/* ARM64 thread exit, nested once initialization and concurrent system exports. */
+#include <android/configuration.h>
 #include <dlfcn.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -46,21 +47,49 @@ static void init_outer(void) {
     usleep(10000);
     if (!pthread_once(&inner, init_inner)) ++initialized;
 }
+
+typedef struct {
+    void* library;
+    AConfiguration* (*create)(void);
+    void (*destroy)(AConfiguration*);
+} ExportCheck;
+
 static void* once_worker(void* arg) {
-    for (int i = 0; i < 64; ++i)
+    ExportCheck* check = arg;
+    for (int i = 0; i < 64; ++i) {
         if (pthread_once(&outer, init_outer) || initialized != 42) return NULL;
+        AConfiguration* (*create)(void) = dlsym(check->library, "AConfiguration_new");
+        void (*destroy)(AConfiguration*) = dlsym(check->library, "AConfiguration_delete");
+        if (!create || !destroy || (i && (check->create != create || check->destroy != destroy))) return NULL;
+        check->create = create;
+        check->destroy = destroy;
+        AConfiguration* config = create();
+        if (!config) return NULL;
+        destroy(config);
+    }
     return arg;
 }
+
 static int check_once(void) {
     pthread_t threads[4];
+    void* library = dlopen("libandroid.so", RTLD_NOW);
+    if (!library) return 0;
+    ExportCheck checks[4] = {0};
     size_t made = 0;
-    while (made < 4 && !pthread_create(&threads[made], NULL, once_worker, &initialized)) ++made;
+    for (; made < 4; ++made) {
+        checks[made].library = library;
+        if (pthread_create(&threads[made], NULL, once_worker, &checks[made])) break;
+    }
     int ok = made == 4;
     for (size_t i = 0; i < made; ++i) {
         void* result = NULL;
-        if (pthread_join(threads[i], &result) || result != &initialized) ok = 0;
+        if (pthread_join(threads[i], &result) || result != &checks[i]) ok = 0;
     }
-    return ok && atomic_load(&calls) == 2;
+    if (dlclose(library)) return 0;
+    if (!ok || atomic_load(&calls) != 2) return 0;
+    for (size_t i = 1; i < made; ++i)
+        if (checks[i].create != checks[0].create || checks[i].destroy != checks[0].destroy) return 0;
+    return 1;
 }
 
 int check_thread_exit(void) {
