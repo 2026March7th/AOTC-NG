@@ -164,9 +164,11 @@ static jint reflect(JNIEnv* env, jclass cls, jobject method, jstring text, jintA
     if (!copy || len < 10 || (*env)->GetStringLength(env, copy) != 5) return -3;
     if ((*env)->GetArrayLength(env, values) != 2) return -4;
     jfieldID ratio = (*env)->GetStaticFieldID(env, cls, "ratio", "F");
+    if (!ratio) return -5;
     jfieldID scale = (*env)->GetStaticFieldID(env, cls, "scale", "D");
+    if (!scale) return -5;
     jfieldID byte = (*env)->GetStaticFieldID(env, cls, "signedByte", "B");
-    if (!ratio || !scale || !byte) return -5;
+    if (!byte) return -5;
     (*env)->SetStaticFloatField(env, cls, ratio, -2.5f);
     (*env)->SetStaticDoubleField(env, cls, scale, 3.125);
     (*env)->SetStaticByteField(env, cls, byte, -57);
