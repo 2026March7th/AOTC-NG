@@ -1,17 +1,24 @@
 package	libraries
+cn.etouch.ecalendar	EcalendarLib ucrash du panglearmor pangleflipped tobEmbedEncrypt sgcore umeng-spy n ods Pglbizssdk_ml speechengine
+cn.ledongli.ldl	mmkv sgmainso-6.8.260602 tnet zstd pexcore pexwebp pexgif leveldb runner runnerutil fulltrace zcachecore pexapng LedongliCPP
 cn.missevan	blkv msr msrkn blog shadowhook bytehook bili_core jl_bluetooth ignet bili bilicr.113.0.5672.177 sentry sentry-android avif glide-decoder bvclive-jni umeng-spy sqlcipher ffmpegJNI
 com.autonavi.minimap	c++_shared mmkv amapcrash serverkey amapaccount amapnsq amapmain amapstore amaplog ajxbiz2 amapr amapdsl map_kit assembly_kit amapsync loc_base amaploc location_kit OSL_MNN amapml
 com.baidu.BaiduMap	wmAliAgainstId c++_shared baidumap_breakpad xcrash app_BaiduVIlib app_BaiduMapBaselib aime app_BaiduMapApplib mpcr fire yalog base64encoder_v2_0 Qt msaoaidsec
 com.baidu.input	mmkv c++_shared marsxlog fire xcrash chiperencoder_v1_2_1 iptcore yoga fastassets
 com.baidu.newapp	c++_shared swanKV coroner protobuf-lite ai-entry yalog base64encoder_v2 fire zeuswebviewchromium
 com.dragon.read	c++_shared mmkv flipped dragoncore zoin keva jato sysoptimizer videodec monitorcollector-lib metasec_ml imagepipeline vcbasekit ttcrypto shadowhook sscronet ttheif_dec bdheif ttboringssl avmdlbase bytehook lynxsecurity lynxservice alog Encryptor npth lynxbase
+com.firebear.androil	objectbox-jni Bugly_Native panglearmor pangleflipped um-utunnel Pglbizssdk_ml tobEmbedEncrypt umeng-spy sgcore plt-base
 com.gstarmc.android	gstarcadmc
 com.lemon.lv	flipped keva jato metasec_ml sscronet gecko_encrypt res_pool
 com.meitu.wink	mmkv stephen_strange mttmo labdeviceinfo c++_shared Manis mtcrypt mtlabrecord vldp PVGLive vllog vlgru nativeff vlai MTLReportTool AIModelKit xcrash ffmpeg PVGVideoCodec mtmvcore mtmcollector ali-id-lib turingad pag httpelf aidetectionplugin glide-webp n Qt
 com.microsoft.emmx	oneds telclient mip_core_gn
 com.microsoft.office.onenote	c++_shared plat 7zofficeassetdecoder stg appcodemarkerandroid logger msxml xmllite dwritecore dwriteshim gdi wic skiaoffice crypto mso20android csisoap mso30android licensebridge mso40uiandroid OcsClient ssl csiandroid mso50android mso98android
 com.microsoft.office.word	c++_shared plat 7zofficeassetdecoder stg appcodemarkerandroid dwritecore dwriteshim gdi wic skiaoffice msxml xmllite crypto mso20android csisoap mso30android licensebridge hockey_exception_handler jsi sdxruntime mso40uiandroid OcsClient ssl csiandroid mso50android mso98android msoandroid
+com.qq.ac.android	fg c++_shared mmkv cryptutils Bugly_Native flutter monitor objectbox-jni ffavc pag qimei knobs marsxlog qmp httpdns TPCore-tvideo tvkbeaconid xgVipSecurity panglearmor pangleflipped tobEmbedEncrypt Kcsdk-2.0.9 Pglbizssdk_ml rdefense tencent-avif ImSDK
 com.sohu.sohuvideo	mmkv c++_shared marsxlog sofaplayer
+com.tencent.qqlive	rdefense mmkv fg tquic_static c++_shared marsxlog un7zip qimei turingbase vlQuickjs Kcsdk-2.0.9 Bugly_Native TPCore-tvideo monet vlyoga imagepipeline avif-jni DownloadProxy tvkplayer dt_player_jni
+com.tencent.qqmusic	fg mmkv boot_boost_lib mer util qmashmem NLog audio_common FireEye-rqd c++_shared TMEMars marsxlog tmachine ffavc pag qmp SuperSound3 WnsLiteNetwork turingbase WeiyunSDK usbaudio QPlayAuto tmesec ostar fd_scan_setter tmeshield netbase
+com.tencent.qqmusicpad	mmkv c++_shared marsxlog tquic Xquic matrix-traffic mer FireEye-rqd NLog ostar SuperSound3 tp2p netbase WnsLiteNetwork audio_common pag tmachine
 com.xs.fm	c++_shared dragoncore flipped mmkv jato keva v_repair metasec_ml shadowhook bytehook sscronet bdzstd imagepipeline ttheif_dec bdheif npth vcbasekit ttcrypto ttboringssl vcn avmdlbase avmdlv2 preload ByteVC1_dec byteVC2dec ttffmpeg ttmplayer ttmpaflns lynxbase lynx wasm quick
 tv.danmaku.bili	blkv shadowhook bytehook bili_core blog breflect ignet ijkffmpeg avif
 tv.danmaku.bilibilihd	blkv blog shadowhook bytehook bili_core breflect ignet ijkffmpeg avif
