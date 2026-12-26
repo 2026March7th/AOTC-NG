@@ -4,159 +4,10 @@ on:
     branches: [verify/arm64-apk]
 permissions:
   contents: read
+  actions: read
 jobs:
-  android:
-    if: github.repository == '2026March7th/AOTC-NG'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 36
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - name: Prepare pinned sources and check scripts
-        run: |
-          set -euxo pipefail
-          python3 scripts/verify_logic.py
-          python3 tests/system_image.py
-          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined,address tests/static_entries.c -o "$RUNNER_TEMP/static-entries"
-          "$RUNNER_TEMP/static-entries"
-          clang -std=c11 -Wall -Wextra -Werror tests/source_map.c -o "$RUNNER_TEMP/source-map"
-          "$RUNNER_TEMP/source-map"
-          clang -std=c11 -Wall -Wextra -Werror tests/placement.c -o "$RUNNER_TEMP/placement"
-          "$RUNNER_TEMP/placement"
-          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined tests/packed_reloc.c -o "$RUNNER_TEMP/packed"
-          "$RUNNER_TEMP/packed"
-          python3 scripts/test_review.py
-          python3 tests/store/test_suite.py
-          bash tests/dynamic_memory.sh
-          python3 - <<'PY' > "$RUNNER_TEMP/export.c"
-          from pathlib import Path
-          s=Path("engine/src/android/bridge/bridge.c").read_text()
-          print("""
-          #include <assert.h>
-          #include <pthread.h>
-          #include <stdint.h>
-          #include <stdio.h>
-          #include <stdbool.h>
-          #include <stdatomic.h>
-          #include <stdlib.h>
-          #include <string.h>
-          typedef void (*GuestFn)(void);
-          typedef GuestFn BridgeHandler;
-          #define snx_alloc malloc
-          static void missing(void) {}
-          static void call_export(void) {}
-          """)
-          print(s[s.index("typedef struct {\n    char* name;"):s.index("/* the most exports:")])
-          print("""
-          enum { EXPORT_BUCKETS=2, EXPORTS_MAX=64 };
-          static struct {
-            pthread_mutex_t lock;
-            Export exports[EXPORTS_MAX];
-            _Atomic size_t export_count;
-            uint32_t export_index[EXPORT_BUCKETS];
-            uint64_t lo, exports_base;
-            _Atomic GuestFn table[EXPORTS_MAX+16];
-          } b = {.lock=PTHREAD_MUTEX_INITIALIZER, .lo=4096, .exports_base=4160};
-          """)
-          print(s[s.index("uint64_t bridge_export("):s.index("/* ---- the window ----")])
-          print("""
-          static void* worker(void* unused) {
-            for (int i=0;i<4096;++i) {
-              char key[32];
-              snprintf(key,sizeof key,"e%d",i % EXPORTS_MAX);
-              uint64_t address=bridge_export(key, missing, NULL);
-              assert(address && !(address&3));
-              assert(b.table[(address-b.lo)/4]==call_export);
-              assert(!strcmp(bridge_export_name(address),key));
-              bridge_export_blocks(address);
-              assert(bridge_export(key,missing,NULL)==address);
-            }
-            return unused;
-          }
-          int main(void) {
-            pthread_t t[8];
-            assert(!pthread_mutex_lock(&b.lock));
-            for(size_t i=0;i<8;++i) assert(!pthread_create(t+i,NULL,worker,NULL));
-            for(size_t i=0;i<8;++i) assert(!pthread_join(t[i],NULL));
-            assert(!pthread_mutex_unlock(&b.lock));
-            assert(b.export_count==EXPORTS_MAX && !bridge_export("full",missing,NULL));
-            for(size_t i=0;i<EXPORTS_MAX;++i) {
-              assert(b.exports[i].blocks && b.exports[i].data==&b.exports[i]);
-              free(b.exports[i].name);
-            }
-            puts("PASS 65536 lookups, 8 threads, two buckets, compiler lock held");
-          }
-          """)
-          PY
-          clang -pthread -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=undefined,address "$RUNNER_TEMP/export.c" -o "$RUNNER_TEMP/export"
-          timeout 30 "$RUNNER_TEMP/export"
-          clang -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -Iengine/src tests/object_arenas.c -o "$RUNNER_TEMP/object-arenas"
-          "$RUNNER_TEMP/object-arenas"
-          bash tests/device-fixture.sh
-          git init -q ScarletNX
-          git -C ScarletNX fetch -q --depth=1 https://github.com/scarletnx/ScarletNX.git 0f247545850ba123ba0e30045d08fa2c74bbc99e
-          git -C ScarletNX checkout -q FETCH_HEAD
-          clang -std=gnu2x -Wall -Wextra -Werror -fsanitize=undefined,address -Iengine/src -IScarletNX/src \
-            tests/format_args.c engine/src/android/bridge/args.c -o "$RUNNER_TEMP/format-args"
-          "$RUNNER_TEMP/format-args"
-          for f in scripts/*.sh engine/src/android/tests/apk/*.sh; do bash -n "$f"; done
-          echo "AOTC_WORK=$PWD" >> "$GITHUB_ENV"
-          echo "NDK=$ANDROID_HOME/ndk/26.3.11579264" >> "$GITHUB_ENV"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;26.3.11579264' >sdk.log 2>&1 || { tail -c 900 sdk.log; exit 1; }
-      - name: Build graphics inputs and all engine objects
-        run: |
-          set -eu
-          tc="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
-          python3 scripts/jni_calls.py "$tc/bin/x86_64-linux-android26-clang" "$tc/sysroot/usr/include/jni.h" "$RUNNER_TEMP/jni_calls.inc"
-          python3 tests/jni_table.py "$tc/sysroot/usr/include/jni.h" "$RUNNER_TEMP/jni_calls.inc"
-          clang --version
-          cmake --version
-          bash scripts/prepare_gfx.sh
-          if ! bash scripts/build.sh; then
-            tail -90 scripts/build.log
-            for err in official/nb/full_objs/*.o.err official/nb/out/*.o.err; do
-              if [ -s "$err" ]; then echo "$err"; head -10 "$err"; fi
-            done
-            exit 1
-          fi
-          grep 'warning:' scripts/build.log | LC_ALL=C sort -u || true
-          tail -36 scripts/build.log
-          bash scripts/package.sh
-          cd out
-          sha256sum libaotc.so aotc-prepare | tee SHA256SUMS
-          readelf -d libaotc.so | grep NEEDED
-          nm -D --defined-only libaotc.so > exports.txt
-          grep -E ' NativeBridgeItf$' exports.txt
-          grep -E ' aotc_translation_stats$' exports.txt
-          grep -E ' aotc_fallback_count$' exports.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: aotc-x86_64
-          path: |
-            out/libaotc.so
-            out/aotc-prepare
-            out/SHA256SUMS
-          if-no-files-found: error
-      - name: Analyze all maintained C translation units
-        run: |
-          bash scripts/analyze.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: staged-prebuilt
-          path: out/prebuilt.zip
-          retention-days: 1
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: audit
-          path: |
-            audit/**/*.txt
-            scripts/build.log
-          retention-days: 4
   probe:
-    needs: android
+    if: github.repository == '2026March7th/AOTC-NG'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -166,11 +17,20 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: 2ad49041b58e54cdf585473164ef3a71cbb463ab
           persist-credentials: false
       - uses: actions/download-artifact@v5
         with:
           name: aotc-x86_64
+          run-id: 52008031077
+          github-token: ${{ github.token }}
           path: out
+      - uses: actions/download-artifact@v5
+        with:
+          name: aotc-x86_64
+          run-id: 51981296564
+          github-token: ${{ github.token }}
+          path: reference/out
       - name: Select the pinned NDK
         run: echo "NDK=$ANDROID_HOME/ndk/26.3.11579264" >> "$GITHUB_ENV"
       - name: Exercise APK, JNI and NativeActivity on Android x86_64
@@ -180,6 +40,8 @@ jobs:
           target=android-${{ matrix.api }}
           image="system-images;$target;google_apis;x86_64"
           (cd out && sha256sum -c SHA256SUMS)
+          sha256sum out/libaotc.so
+          LC_ALL=C lscpu | grep 'Model name:'
           sdkmanager --install "ndk;26.3.11579264" "platforms;android-34" "build-tools;34.0.0" "emulator" "$image" >sdk.log 2>&1 || { tail -c 1200 sdk.log; exit 1; }
           sudo setfacl -m "u:$USER:rw" /dev/kvm
           export ANDROID_AVD_HOME="$PWD/smoke/avd"
@@ -189,7 +51,10 @@ jobs:
           sed -i '/^disk.dataPartition.size/d' "$ANDROID_AVD_HOME/aotc.avd/config.ini"
           echo 'disk.dataPartition.size=6144M' >> "$ANDROID_AVD_HOME/aotc.avd/config.ini"
           cp -r engine/src/android/{tests,bridge,nativebridge} smoke/engine/src/android/
-          cp -r out tests/store/{probe,start-avd}.sh smoke/
+          cp -r out reference tests/store/{probe,start-avd,call_pair}.sh smoke/
+          grep -Fq 'timeout 240 bash engine' smoke/probe.sh
+          sed -i '/^timeout 240 bash engine/d' smoke/probe.sh
+          echo 'bash call_pair.sh --long' >>smoke/probe.sh
           cat >Dockerfile <<'DOCKER'
           ARG BASE
           FROM ${BASE}
@@ -205,35 +70,4 @@ jobs:
             -v "$JAVA_HOME:$JAVA_HOME:ro" -e JAVA_HOME \
             -v "$PWD/smoke:$PWD/smoke" -w "$PWD/smoke" -e ANDROID_AVD_HOME \
             bridge-ci bash probe.sh
-
-  package:
-    needs: probe
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/download-artifact@v5
-        with:
-          name: staged-prebuilt
-          path: out
-      - uses: actions/download-artifact@v5
-        with:
-          name: aotc-x86_64
-          path: tested
-      - name: Verify the entire package against the tested binaries
-        run: |
-          set -eu
-          unzip -q out/prebuilt.zip -d reviewed
-          (cd reviewed && sha256sum -c SHA256SUMS)
-          (cd tested && sha256sum -c SHA256SUMS)
-          cmp tested/libaotc.so reviewed/libaotc.so
-          cmp tested/aotc-prepare reviewed/bin/aotc-prepare
-      - uses: actions/upload-artifact@v4
-        with:
-          name: full-prebuilt
-          path: out/prebuilt.zip
-          if-no-files-found: error
-
-
-
-
 

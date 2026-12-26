@@ -104,7 +104,7 @@ static struct {
     uint64_t guard;
     bool verbose;      /* bridge_set_verbose's */
     RtAPI rt;
-    pthread_mutex_t lock; /* the compiler and code ranges */
+    pthread_mutex_t lock; /* the compiler, exports and ranges */
     /* a thread's ThreadState: a key's value, whose destructor runs in a thread of any library's */
     pthread_once_t end_once;
     pthread_key_t end_key;
@@ -193,7 +193,7 @@ static void publish(Module* m, bool enable) {
             profile_publish((a - b.lo) >> 2, f, m->previous != NULL, enable);
             continue;
         }
-        /* All module writers hold b.lock. Avoid a locked read-modify-write per
+        /* All writers hold b.lock. Avoid a locked read-modify-write per
            entry while keeping lock-free readers and first-writer wins. */
         _Atomic GuestFn* slot = &b.table[(a - b.lo) >> 2];
         if (atomic_load_explicit(slot, memory_order_relaxed) == (enable ? NULL : f))
@@ -514,21 +514,18 @@ uint64_t hle_missing(const char* name) {
 }
 
 uint64_t bridge_export(const char* name, BridgeHandler handler, void* data) {
-    /* The fixed export array and its dispatch slots above the module
-       window never move. A system dlsym need not wait for ELF compilation. */
-    static pthread_mutex_t export_lock = PTHREAD_MUTEX_INITIALIZER;
     uint32_t hash = 0;
     for (const unsigned char* p = (const unsigned char*)name; *p; ++p) hash = hash * 31 + *p;
     uint32_t* bucket = &b.export_index[hash % EXPORT_BUCKETS];
-    pthread_mutex_lock(&export_lock);
+    pthread_mutex_lock(&b.lock);
     for (uint32_t id = *bucket; id; id = b.exports[id - 1].next)
         if (!strcmp(b.exports[id - 1].name, name)) {
-            pthread_mutex_unlock(&export_lock);
+            pthread_mutex_unlock(&b.lock);
             return b.exports_base + 4 * (id - 1);
         }
     size_t i = b.export_count;
     if (i + 1 > EXPORTS_MAX) {
-        pthread_mutex_unlock(&export_lock);
+        pthread_mutex_unlock(&b.lock);
         return 0;
     }
     size_t n = strlen(name) + 1;
@@ -538,10 +535,10 @@ uint64_t bridge_export(const char* name, BridgeHandler handler, void* data) {
     b.exports[i].data = handler == missing ? &b.exports[i] : data;
     b.exports[i].next = *bucket;
     *bucket = (uint32_t)i + 1;
+    b.export_count = i + 1;
     uint64_t address = b.exports_base + 4 * i;
     atomic_store_explicit(&b.table[(address - b.lo) >> 2], call_export, memory_order_release);
-    atomic_store_explicit(&b.export_count, i + 1, memory_order_release);
-    pthread_mutex_unlock(&export_lock);
+    pthread_mutex_unlock(&b.lock);
     return address;
 }
 
