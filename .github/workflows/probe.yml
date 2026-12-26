@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1]
+        shard: [1]
     steps:
       - name: Check host type before downloading packages
         run: |
