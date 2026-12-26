@@ -108,17 +108,31 @@ def deny_optional_prompt(sh):
     return False
 
 
-def media_state(media, package, state):
-    """Check an exact package and state in the same Android session.
+def playback_records(media, package, state):
+    """Yield matching states from this package only.
 
     Some versions omit Session #N. A second package always ends a record.
     """
     records = re.split(r"(?m)^\s*Session #\d+|(?=^\s*package=)", media)
-    return any(
-        re.search(r"(?m)^\s*package=" + re.escape(package) + r"(?=\s|$)", session)
-        and re.search(r"state=PlaybackState \{state=(?:[A-Z_]+\()?" + str(state) + r"\b", session)
-        for session in records
-    )
+    for session in records:
+        if re.search(r"(?m)^\s*package=" + re.escape(package) + r"(?=\s|$)", session):
+            yield from re.finditer(r"state=PlaybackState \{state=(?:[A-Z_]+\()?" + str(state)
+                                   + r"\b\)?(?P<fields>[^\n}]*)", session)
+
+
+def media_state(media, package, state):
+    return any(playback_records(media, package, state))
+
+
+def media_position(media, package, state):
+    # Ambiguous sessions, unknown positions (-1) and buffered positions
+    # cannot establish that this player advanced.
+    matches = list(playback_records(media, package, state))
+    if len(matches) == 1:
+        position = re.search(r",\s*position=(\d+)\b", matches[0]["fields"])
+        if position:
+            return int(position[1])
+    return None
 
 
 def is_playing(media, package):
@@ -133,8 +147,12 @@ def audio_active(audio, uid):
     )
 
 
-def check_player(sh, row, folder, pkg, current):
+def check_player(sh, row, folder, pkg, current, initial):
     uid = sh(f"stat -c %u /data/user/0/{pkg}")
+    start = media_position(initial, pkg, 3)
+    # A PLAYING session may be buffering. Let the pause snapshot report
+    # elapsed playback and keep all the evidence within this launch.
+    time.sleep(5)
     row["audio_active"] = audio_active(sh("dumpsys audio"), uid)
     # Use media keys only while the verified player owns the foreground.
     # Record incomplete steps rather than inferring success from a visible UI.
@@ -149,6 +167,10 @@ def check_player(sh, row, folder, pkg, current):
         row[tag] = media_state(session, pkg, after)
         if not row[tag]:
             return
+        if tag == "paused":
+            end = media_position(session, pkg, after)
+            if start is not None and end is not None and end >= start:
+                row["media_progress_ms"] = end - start
 
 
 def reader_control(frame, labels):
@@ -187,6 +209,24 @@ def reader_control(frame, labels):
             and match((134, 304, 385, 349), 128, "8195b0a2ab1c8bc4e6345765", "b23435245a6533bfdecf9b6d")):
         return "feature", "播放", 226, 326
     return None
+
+
+def resume_state(row, sh, foreground, pid, output):
+    """Handle a late permission prompt without treating am start as a resume."""
+    pkg = row["package"]
+    row["resumed"] = False
+    for attempt in range(2):
+        row["same_process"] = bool(pid) and sh("pidof " + pkg).split() == pid
+        if not row["same_process"] or "Status: ok" not in output:
+            return
+        if foreground(pkg):
+            row["same_process"] = sh("pidof " + pkg).split() == pid
+            row["resumed"] = row["same_process"]
+            return
+        if attempt or not deny_optional_prompt(sh):
+            return
+        row["denied_permission_on_resume"] = True
+        time.sleep(1)
 
 
 def exercise(row, folder, component, pid):
@@ -282,7 +322,7 @@ def exercise(row, folder, component, pid):
                     row["playback"] = is_playing(media, pkg)
                     if row["playback"]:
                         if reader:
-                            check_player(sh, row, folder, pkg, has_focus)
+                            check_player(sh, row, folder, pkg, has_focus, media)
                         break
             elif sum(a["role"] == "feature" for a in actions) < (4 if reader else 2):
                 # A category or library can reveal a separate playback control.
@@ -296,14 +336,15 @@ def exercise(row, folder, component, pid):
         " " + pkg + "/" not in focused and not foreground(pkg)
         and bool(pid) and pid == sh("pidof " + pkg).split())
     if reader and row["background"] and row.get("played_again"):
-        row["background_playing"] = is_playing(sh("dumpsys media_session"), pkg)
+        session = sh("dumpsys media_session")
+        (folder / "background-media.txt").write_text(session)
+        row["background_playing"] = is_playing(session, pkg)
         row["background_audio"] = audio_active(sh("dumpsys audio"), sh(f"stat -c %u /data/user/0/{pkg}"))
     out = sh("am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "
              "-f 0x10200000 -n " + component, seconds=24)
     (folder / "resume.txt").write_text(out)
     time.sleep(2)
-    row["resumed"] = foreground(pkg) and "Status: ok" in out
-    row["same_process"] = bool(pid) and pid == sh("pidof " + pkg).split()
+    resume_state(row, sh, foreground, pid, out)
     if not row["resumed"] or not row["same_process"] or not row["background"]:
         return "resume-failed"
     shot(folder / "resume.png")

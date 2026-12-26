@@ -1,4 +1,5 @@
 """Offline checks for the store driver. No emulator or account needed."""
+import csv
 import hashlib
 import io
 import json
@@ -11,6 +12,7 @@ import zipfile
 
 from PIL import Image
 import drive
+import cache_pair
 import prepare
 import fetch_qq
 import daily_matrix
@@ -21,6 +23,25 @@ import report
 
 
 class DriverTest(unittest.TestCase):
+    def test_cache_pair(self):
+        orders = list(cache_pair.orders("test"))
+        self.assertEqual(len(orders), 13)
+        self.assertEqual(sum(order[0] == "candidate" for order in orders[3:]), 5)
+        job = dict(root="/private", owner="su 10432 ", files="/app/lib.so")
+        cold = dict(status="ready", builds=1, hits=0, ms=23)
+        warm = dict(status="ready", builds=0, hits=1, ms=2)
+        hashes = dict.fromkeys(cache_pair.VARIANTS, ["cli", "bridge"])
+        with patch.object(cache_pair, "workload", return_value=job), \
+                patch.object(cache_pair, "sh", side_effect=lambda cmd: "ready" if "mkdir" in cmd else "4096"), \
+                patch.object(cache_pair, "compile_objects") as compile_call:
+            compile_call.side_effect = [cold, cold] + [warm] * 24
+            output = io.StringIO()
+            cache_pair.compare("org.demo", "test", csv.writer(output), hashes)
+            self.assertEqual(len(output.getvalue().splitlines()), 26)
+            compile_call.side_effect = [cold, cold, warm, cold]
+            with self.assertRaisesRegex(RuntimeError, "cache miss"):
+                cache_pair.compare("org.demo", "test", csv.writer(output), hashes)
+
     def test_startup_input(self):
         self.assertLessEqual(set(prepare.STARTUP), {r["package"] for r in fetch_qq.manifest(True)})
         with TemporaryDirectory() as folder:
@@ -363,6 +384,43 @@ class DriverTest(unittest.TestCase):
         self.assertFalse(yingyongbao.audio_active(audio, "10124"))
         self.assertFalse(yingyongbao.audio_active(audio, "1012"))
         self.assertFalse(yingyongbao.audio_active(audio, "TIMEOUT"))
+
+    def test_position_requires_one_matching_session(self):
+        position = yingyongbao.media_position
+        playing = " package=org.player\n state=PlaybackState {state=PLAYING(3), position=54, buffered position=95}"
+        self.assertEqual(position(playing, "org.player", 3), 54)
+        self.assertIsNone(position(playing, "org.player", 2))
+        self.assertIsNone(position(playing, "org.play", 3))
+        self.assertIsNone(position(playing + "\n" + playing, "org.player", 3))
+        self.assertIsNone(position(playing.replace("position=54, ", ""), "org.player", 3))
+        self.assertIsNone(position(playing.replace("54", "-1"), "org.player", 3))
+
+    def test_listening_needs_one_complete_run(self):
+        required = ("opened", "background", "resumed", "same_process", "arm64_executed", "feature",
+                    "playback", "audio_active", "paused", "played_again", "background_playing", "background_audio")
+        row = dict.fromkeys(required, True)
+        row.update(package="com.xs.fm", version="6.8.6.32", status="feature-observed",
+                   media_progress_ms=3000, anr=False, crash=False)
+        self.assertTrue(daily_matrix.listening_pass(row))
+        for field in required + ("crash", "anr"):
+            self.assertFalse(daily_matrix.listening_pass({**row, field: not row[field]}), field)
+        for value in (0, -1, None, True, "100"):
+            self.assertFalse(daily_matrix.listening_pass(dict(row, media_progress_ms=value)))
+
+    def test_resume_after_permission_prompt(self):
+        row = {"package": "org.sample"}
+        with patch("time.sleep"), patch.object(yingyongbao, "deny_optional_prompt", return_value=True) as deny:
+            for after, visible in (("7", True), ("8", False), ("TIMEOUT", False)):
+                focus = iter((False, True))
+                pids = iter(("7", after, after))
+                yingyongbao.resume_state(row, lambda cmd: next(pids), lambda pkg: next(focus), ["7"], "Status: ok")
+                self.assertEqual(row["resumed"], visible)
+                self.assertTrue(row["denied_permission_on_resume"])
+            self.assertEqual(deny.call_count, 3)
+            for p, output in (("8", "Status: ok"), ("7", "timeout")):
+                yingyongbao.resume_state(row, lambda cmd: p, lambda pkg: False, ["7"], output)
+                self.assertFalse(row["resumed"])
+            self.assertEqual(deny.call_count, 3)
 
     def test_deny_button(self):
         owner = "com.android.permissioncontroller"
