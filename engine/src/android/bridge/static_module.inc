@@ -20,6 +20,37 @@ void aotc_counts(const struct snx_recompiler* r, uint64_t* builds, uint64_t* hit
     *hits = r->object_hits;
 }
 
+/* Compile independent mutable entries in one backend invocation. Routing
+   every target through CPU.disp is essential even for fall-through. Only
+   the dynamic arena's uncached compiler is allowed to take this path. */
+struct snx_recompiled* aotc_words(struct snx_recompiler* r, uint64_t pc, const uint32_t* words, size_t count) {
+    SnxU64 roots[16], offsets[16];
+    if (!r->sparse || r->cache || !count || count > 16 || pc > UINT64_MAX - 4 * count) return NULL;
+    for (size_t i = 0; i < count; ++i) {
+        offsets[i] = 4 * i;
+        roots[i] = pc + offsets[i];
+    }
+    SnxCodeImage image = {.image = (const unsigned char*)words, .image_size = 4 * count,
+                          .base = pc, .text_size = 4 * count, .routed = offsets, .routed_count = count};
+    SnxCodegen gen = {0};
+    r->error[0] = 0;
+    if (snx_codegen_discover(&gen, &image, 1, roots, count, NULL, NULL, count, r->features, 1, 0) ||
+        gen.function_count != count) goto rejected;
+    for (size_t i = 0; i < count; ++i)
+        if (gen.functions[i].count != 1 || gen.functions[i].start != roots[i]) goto rejected;
+    struct snx_recompiled* m = calloc(1, sizeof *m);
+    if (!m) goto rejected;
+    m->image_fd = -1;
+    m->opt = r->opt;
+    m->features = r->features;
+    m->code_lo = pc;
+    m->code_hi = pc + 4 * count;
+    return recompile(r, m, &gen);
+rejected:
+    snx_codegen_free(&gen);
+    return NULL;
+}
+
 static char* static_path(struct snx_recompiler* r, const struct snx_code_range* range,
                          size_t prefix, const uint64_t* roots, size_t count) {
     if (!r->cache) return NULL;

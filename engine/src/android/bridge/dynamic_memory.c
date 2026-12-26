@@ -219,16 +219,28 @@ bool dynamic_fetch(uint64_t pc, DynamicImage* image) {
     return ok;
 }
 
-bool dynamic_word_matches(uint64_t pc, uint64_t epoch, uint32_t word) {
-    if (!pc || (pc & 3)) return false;
+/* A compile batch may borrow more words from the same writable page.
+   Each word is an independent candidate, never one multi-word snapshot. */
+size_t dynamic_words(uint64_t pc, uint64_t epoch, uint32_t* words, size_t capacity) {
+    if (!pc || (pc & 3) || !capacity) return 0;
     pthread_mutex_lock(&memory.lock);
     size_t i = find(pc);
+    size_t n = 0;
     int wx = PROT_WRITE | PROT_EXEC;
-    bool valid = epoch == atomic_load_explicit(&dynamic_epoch, memory_order_acquire) &&
-                 i < memory.count && memory.spans[i].lo <= pc && (memory.spans[i].prot & wx) == wx &&
-                 __atomic_load_n((const uint32_t*)(uintptr_t)pc, __ATOMIC_ACQUIRE) == word;
+    if (epoch == atomic_load_explicit(&dynamic_epoch, memory_order_acquire) &&
+        i < memory.count && memory.spans[i].lo <= pc && (memory.spans[i].prot & wx) == wx) {
+        n = (memory.page - pc % memory.page) / 4;
+        if (n > capacity) n = capacity;
+        const uint32_t* p = (const uint32_t*)(uintptr_t)pc;
+        for (size_t j = 0; j < n; ++j) words[j] = __atomic_load_n(p + j, __ATOMIC_ACQUIRE);
+    }
     pthread_mutex_unlock(&memory.lock);
-    return valid;
+    return n;
+}
+
+bool dynamic_word_matches(uint64_t pc, uint64_t epoch, uint32_t word) {
+    uint32_t current;
+    return dynamic_words(pc, epoch, &current, 1) && current == word;
 }
 
 bool dynamic_same(const DynamicImage* a, const DynamicImage* b) {

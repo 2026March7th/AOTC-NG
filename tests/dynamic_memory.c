@@ -88,6 +88,10 @@ int main(void) {
     no_host_exec(pc);
     assert(dynamic_fetch(pc, &a) && a.count == 1 && a.writable);
     assert(dynamic_word_matches(pc, a.link_epoch, 41));
+    uint32_t window[16];
+    assert(dynamic_words(pc, a.link_epoch, window, 16) == 16 && window[0] == 41);
+    assert(dynamic_words(pc + page - 4, a.link_epoch, window, 16) == 1);
+    assert(!dynamic_words(pc, a.link_epoch, window, 0));
     assert(!dynamic_word_matches(pc + 1, a.link_epoch, 41));
     assert(!dynamic_word_matches(UINT64_MAX - 3, a.link_epoch, 0));
     assert(dynamic_fetch(pc + 4, &end));

@@ -26,4 +26,5 @@ bool dynamic_same(const DynamicImage* a, const DynamicImage* b);
    the word under the same lock that protects mapping replacement. */
 extern _Atomic uint64_t dynamic_epoch;
 bool dynamic_word_matches(uint64_t pc, uint64_t epoch, uint32_t word);
+size_t dynamic_words(uint64_t pc, uint64_t epoch, uint32_t* words, size_t capacity);
 #endif

@@ -148,6 +148,7 @@ struct snx_recompiled* aotc_static(struct snx_recompiler*, const struct snx_code
                                   size_t, const uint64_t*, size_t, int, int);
 size_t aotc_entries(const struct snx_recompiled*, const uint64_t**, const _Atomic GuestFn**);
 struct snx_recompiled* aotc_recover(struct snx_recompiler*, const struct snx_code_range*, uint64_t);
+struct snx_recompiled* aotc_words(struct snx_recompiler*, uint64_t, const uint32_t*, size_t);
 
 __attribute__((visibility("default")))
 uint64_t aotc_fallback_count(void) {
