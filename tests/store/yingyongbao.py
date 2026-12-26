@@ -211,6 +211,24 @@ def reader_control(frame, labels):
     return None
 
 
+def resume_state(row, sh, foreground, pid, output):
+    """Handle a late permission prompt without treating am start as a resume."""
+    pkg = row["package"]
+    row["resumed"] = False
+    for attempt in range(2):
+        row["same_process"] = bool(pid) and sh("pidof " + pkg).split() == pid
+        if not row["same_process"] or "Status: ok" not in output:
+            return
+        if foreground(pkg):
+            row["same_process"] = sh("pidof " + pkg).split() == pid
+            row["resumed"] = row["same_process"]
+            return
+        if attempt or not deny_optional_prompt(sh):
+            return
+        row["denied_permission_on_resume"] = True
+        time.sleep(1)
+
+
 def exercise(row, folder, component, pid):
     from drive import changed_pixels, foreground, sh, shot
 
@@ -326,8 +344,7 @@ def exercise(row, folder, component, pid):
              "-f 0x10200000 -n " + component, seconds=24)
     (folder / "resume.txt").write_text(out)
     time.sleep(2)
-    row["resumed"] = foreground(pkg) and "Status: ok" in out
-    row["same_process"] = bool(pid) and pid == sh("pidof " + pkg).split()
+    resume_state(row, sh, foreground, pid, out)
     if not row["resumed"] or not row["same_process"] or not row["background"]:
         return "resume-failed"
     shot(folder / "resume.png")

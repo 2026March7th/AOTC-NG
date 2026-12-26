@@ -407,6 +407,21 @@ class DriverTest(unittest.TestCase):
         for value in (0, -1, None, True, "100"):
             self.assertFalse(daily_matrix.listening_pass(dict(row, media_progress_ms=value)))
 
+    def test_resume_after_permission_prompt(self):
+        row = {"package": "org.sample"}
+        with patch("time.sleep"), patch.object(yingyongbao, "deny_optional_prompt", return_value=True) as deny:
+            for after, visible in (("7", True), ("8", False), ("TIMEOUT", False)):
+                focus = iter((False, True))
+                pids = iter(("7", after, after))
+                yingyongbao.resume_state(row, lambda cmd: next(pids), lambda pkg: next(focus), ["7"], "Status: ok")
+                self.assertEqual(row["resumed"], visible)
+                self.assertTrue(row["denied_permission_on_resume"])
+            self.assertEqual(deny.call_count, 3)
+            for p, output in (("8", "Status: ok"), ("7", "timeout")):
+                yingyongbao.resume_state(row, lambda cmd: p, lambda pkg: False, ["7"], output)
+                self.assertFalse(row["resumed"])
+            self.assertEqual(deny.call_count, 3)
+
     def test_deny_button(self):
         owner = "com.android.permissioncontroller"
         focus = f"mCurrentFocus=Window{{123 u0 {owner}/.GrantPermissionsActivity}}"

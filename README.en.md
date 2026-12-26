@@ -2,13 +2,27 @@
 
 [中文](README.md) · English · [Source review and crash evidence](docs/review/README.en.md)
 
-AOTC-NG is an experimental Android NativeBridge for x86-64. ScarletNX compiles ARM64 ELF executable segments to x86-64 objects before each library’s constructors run. By default compilation happens on first library load. A separate `aotc-prepare` process can build those objects ahead of time for a load-only runtime. ART handles Java and Kotlin.
+AOTC-NG (Ahead-Of-Time Compilation, Next Generation) is an experimental Android NativeBridge for x86-64. ART handles Java and Kotlin. ScarletNX translates executable ARM64 ELF segments into x86-64 objects. The bridge loads the objects, publishes entry points and adapts calls between architectures.
+
+By default compilation happens on first library load, before constructors run. The separate `aotc-prepare` tool can build objects before app startup. The cache key covers code, addresses, entry points and compiler configuration. The loader relocates and checks each object before making its entries callable.
 
 [Translation modes and limits](docs/HOW-TO-EDIT.en.md) · The default `hybrid` mode loads or builds a static object first. JIT recovery handles missing indirect entries only within translated, immutable ELF text. Set `AOTC_MODE=static` to disable recovery. Anonymous executable pages and self-modifying code remain unsupported.
 
 **[120 apps on two images and nine performance comparisons](docs/review/round-1.en.md)** · [Earlier results](docs/STATIC-AOT.en.md). Initial launches may include compilation. Some apps fail during initialization, rendering or background work. ABI selection, a visible window and successful feature use are separate checks.
 
-## Try the bridge
+## Include the bridge in a system image
+
+Place this checkout at `vendor/aotc-ng` in the Android source tree. Use an x86-64 test product that already advertises `arm64-v8a`. Remove the previous bridge configuration and add this line to the product makefile.
+
+```make
+$(call inherit-product, vendor/aotc-ng/aotc-ng.mk)
+```
+
+The [product configuration](aotc-ng.mk) selects the bridge and preparation tool. The [module definitions](Android.mk) install `/system/lib64/libaotc.so`, `/system/bin/aotc-prepare` and ARM64 data files in `/system/lib64/aotc/guest/`. The inventory excludes libraries handled by HLE and the original bridge's vDSO. Preparation is opt-in.
+
+Run `(cd prebuilt && sha256sum -c SHA256SUMS)` and `python3 tests/system_image.py` first. The latter uses GNU Make to verify modules, properties and destinations. Build the target ROM, check for property conflicts and verify SELinux labels and startup on the resulting image. To roll back, revert the product configuration and rebuild or restore the previous image. The device scripts only manage backups created by the installer.
+
+## Try the bridge on a test device
 
 Start with the [probe APK](docs/BUILD.en.md) or [store app tests](tests/store/README.md) on a disposable x86-64 emulator. The probe calls the bridge directly without writing to the system partition.
 
