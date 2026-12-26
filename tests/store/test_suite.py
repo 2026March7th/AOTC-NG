@@ -18,6 +18,7 @@ class EvidenceTest(unittest.TestCase):
         (self.path / "mount.txt").write_text("Bridge mounted in emulator: " + self.digest)
         (self.path / "order.txt").write_text("\n".join(reversed(suite.MODES)))
         (self.path / "houdini-mount.txt").write_text("Bridge mounted in emulator: " + suite.HOUDINI)
+        (self.path / "all-houdini.log").write_text("I houdini : [10] Initialize library(version: test)... successfully.\n")
         for stage in ("bench", "suite"):
             (self.path / f"{stage}-aotc.log").write_text("[LOAD] OK /app/lib/arm64/librender.so\n")
         for mode in suite.MODES:
@@ -67,6 +68,16 @@ class EvidenceTest(unittest.TestCase):
         file.seek(0)
         with contextlib.redirect_stdout(self.log):
             suite.replay(file)
+
+    def test_runtime_initialization(self):
+        path = self.path / "all-houdini.log"
+        success = path.read_text()
+        for text in ("", success.replace("houdini", "app"), success + success.replace("successfully.", "failed.")):
+            path.write_text(text)
+            self.assertIn("houdini initialization failed or unconfirmed", self.collect())
+        path.unlink()
+        self.assertIn("houdini initialization failed or unconfirmed", self.collect())
+        self.assertNotIn("AOTC / native", self.log.getvalue())
 
     def test_replay(self):
         rows = self.published()

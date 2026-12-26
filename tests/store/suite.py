@@ -84,10 +84,19 @@ def compare(folder, write, digest):
         raise ValueError("wrong Houdini binary")
     props = props.pop().splitlines()
     api = props[1]
-    if not images.pop().strip() or not props[0] or "x86_64" not in props[3].split(","):
+    if api not in {"36", "37"} or not images.pop().strip() or not props[0] or "x86_64" not in props[3].split(","):
         raise ValueError("missing original bridge or incompatible ABI")
     groups = {}
     errors = []
+    # A matching bind mount alone does not prove that the runtime started.
+    # Check the suite log before reporting any ratio for this system.
+    log = folder / "all-houdini.log"
+    init = []
+    if log.is_file():
+        with log.open(encoding="utf-8", errors="replace") as stream:
+            init = [line for line in stream if re.search(r"\bhoudini\s*:.*Initialize library\(version:", line)]
+    if not init or not all(line.rstrip().endswith("successfully.") for line in init):
+        errors.append("houdini initialization failed or unconfirmed")
     for n, mode in enumerate(order):
         for file in (f"crash-{mode}.txt", f"suite-crash-{mode}.log"):
             if (folder / file).read_text().strip():
