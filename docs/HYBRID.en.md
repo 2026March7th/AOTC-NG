@@ -2,7 +2,7 @@
 
 [中文](HYBRID.md) · [Build and test](BUILD.en.md) · [Targeted app observations](measurements/followup-2b57d4c.tsv)
 
-## Scope at 5c85c50
+## Scope at [27df6ec](review/round-4.en.md)
 
 ScarletNX translates ARM64 ELF text ahead of execution. A failed static build still fails the load. The default `hybrid` mode can recover missing entries in translated immutable text and translate private anonymous code created by the guest. The other three modes (`static`, `prepare`, `load-only`) do not install the dynamic dispatch and cache maintenance callbacks.
 
