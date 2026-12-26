@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 4, 6, 8]
+        shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -21,7 +21,7 @@ jobs:
       - uses: actions/download-artifact@v5
         with:
           name: aotc-x86_64
-          run-id: 51981296564
+          run-id: 51985165959
           github-token: ${{ github.token }}
           path: smoke
       - name: Prepare system bridge probe
@@ -30,18 +30,9 @@ jobs:
           cp tests/store/{*.py,*.sh,*.tsv} smoke/
           cd smoke
           sha256sum -c SHA256SUMS
-          export AOTC_DAILY=1
+          export AOTC_DAILY=1 AOTC_PACKAGES="com.qiyi.video com.qiyi.video.lite tv.danmaku.bili tv.danmaku.bilibilihd"
           n=${{ matrix.shard }}
-          case "$n" in
-            0) export AOTC_PACKAGES="cn.kuwo.player com.baidu.haokan com.baidu.youavideo com.dragon.read" ;;
-            1) export AOTC_PACKAGES="com.dragon.read com.kugou.android com.newskyer.draw tv.danmaku.bili" ;;
-            2) export AOTC_PACKAGES="com.fenbi.android.gaozhong com.jd.app.reader com.kkeji.news.client com.kugou.android" ;;
-            4) export AOTC_PACKAGES="com.meitu.meiyancamera com.mm.android.lc com.newskyer.draw com.qiyi.video" ;;
-            6) export AOTC_PACKAGES="com.rednet.moment com.tencent.docs com.tencent.qqlive com.tencent.tmgp.supercell.hayday" ;;
-            8) export AOTC_PACKAGES="com.upupoo.apu.mobile com.ximalaya.ting.android com.youloft.calendar com.zivn.cloudbrush3" ;;
-            *) exit 1 ;;
-          esac
-          SHARD=0 TOTAL=1 python3 -u fetch_qq.py | tee evidence/fetch.log
+          SHARD=$((n/2)) TOTAL=2 python3 -u fetch_qq.py | tee evidence/fetch.log
           cp selection.tsv evidence/
           du -sh arm64-v8a
       - name: Create a clean x86-64 AVD
@@ -96,6 +87,7 @@ jobs:
           iptables -A OUTPUT -p tcp -m multiport --dports 53,80,443 -j ACCEPT
           exec setpriv --no-new-privs --bounding-set=-net_admin,-net_raw bash -c 'python3 test_driver.py && bash run.sh'
           WEB
+          sed -i '/^python3 -u drive.py aotc/i adb shell dumpsys connectivity | grep -i VALIDATED | head -c 900 >evidence/network.txt || true' smoke/run.sh
           docker run --rm --network avd-web --cap-add NET_ADMIN -e AOTC_QQ=1 -e AOTC_QQ_DIALOGS=1 -e AOTC_ONLY=1 -e AOTC_PROFILE=1 -e AOTC_PREPARE=1 --device=/dev/kvm --shm-size=1g \
             -v "$ANDROID_HOME:$ANDROID_HOME:ro" -e ANDROID_HOME \
             -v "$PWD/smoke:$PWD/smoke" -w "$PWD/smoke" -e ANDROID_AVD_HOME="$PWD/smoke/avd" \
