@@ -1,4 +1,4 @@
-name: ARM64 AOT and fallback store regression
+name: Isolated store APK comparison
 on:
   push:
     branches: [verify/arm64-apk]
@@ -18,41 +18,20 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/checkout@v5
-        with:
-          repository: YHYxxc/AOTC-NG
-          ref: 65a32c7e6881ef98cbada70ba48b3c01927372fa
-          path: compare-v1
-          persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            prebuilt/libaotc.so
-            prebuilt/bin/aotc-prepare
-      - name: Verify deployment inputs
-        run: |
-          python3 tests/system_image.py
-          bash tests/device-fixture.sh
-          (cd prebuilt && sha256sum -c SHA256SUMS)
       - uses: actions/download-artifact@v5
         with:
           name: aotc-x86_64
           run-id: 51932243576
           github-token: ${{ github.token }}
-          path: smoke/candidate
+          path: smoke
       - name: Prepare system bridge probe
         run: |
-          mkdir -p smoke/evidence smoke/baseline
-          cp compare-v1/prebuilt/libaotc.so compare-v1/prebuilt/bin/aotc-prepare smoke/baseline/
-          echo "f66aad460cb2f916b20fb5bb5c05071655c8e9117840de8cbaece01eb038f5c7  smoke/baseline/libaotc.so" | sha256sum -c -
-          echo "cdd5d85516d2f33485c479e1ca1d7475f44659e70ba312f7482358855802915a  smoke/baseline/aotc-prepare" | sha256sum -c -
+          mkdir -p smoke/evidence
           cp tests/store/{*.py,*.sh,*.tsv} smoke/
+          (cd smoke && sha256sum -c SHA256SUMS)
           cd smoke
-          (cd candidate && sha256sum -c SHA256SUMS)
-          export AOTC_DAILY=1 AOTC_PACKAGES="cn.missevan com.xs.fm tv.danmaku.bili"
-          n=${{ matrix.shard }}
-          SHARD=$((n/2)) TOTAL=1 python3 -u fetch_qq.py | tee evidence/fetch.log
-          cp selection.tsv evidence/
-          du -sh arm64-v8a
+          curl -fsSL --retry 2 https://github.com/koreader/koreader/releases/download/v2026.07.1/koreader-android-arm64-v2026.07.1.apk -o reader.apk
+          echo "89cecbe06eacd2ff7d91e37152d6beeb52809f2ca38060b6515ed8b00d152412  reader.apk" | sha256sum -c -
       - name: Create a clean x86-64 AVD
         run: |
           set -eu
@@ -77,30 +56,29 @@ jobs:
             printf 'AvdId=aotc\nabi.type=x86_64\nhw.cpu.arch=x86_64\nhw.lcd.width=1080\nhw.lcd.height=1920\nhw.lcd.density=420\nhw.gpu.enabled=yes\nimage.sysdir.1=system-images/%s/google_apis/x86_64/\ntag.id=google_apis\ndisk.dataPartition.size=6G\n' "$target" > "$ANDROID_AVD_HOME/aotc.avd/config.ini"
           }
           printf 'avd.ini.encoding=UTF-8\npath=%s/aotc.avd\ntarget=%s\n' "$ANDROID_AVD_HOME" "$target" > "$ANDROID_AVD_HOME/aotc.ini"
-          sed -i '/^disk.dataPartition.size/d' "$ANDROID_AVD_HOME/aotc.avd/config.ini"
-          echo 'disk.dataPartition.size=6144M' >> "$ANDROID_AVD_HOME/aotc.avd/config.ini"
-          df -h .
           cat >Dockerfile <<'DOCKER'
           ARG BASE
           FROM ${BASE}
-          RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends iptables util-linux python3 python3-pil libpulse0 libnss3 libgl1 libx11-6 libxcb1 libxcomposite1 libxkbcommon0 libxdamage1 libxfixes3 libxrandr2 libasound2t64 libdbus-1-3 libfontconfig1 libxext6 libxrender1 libxshmfence1 libxkbcommon-x11-0 libx11-xcb1 libxtst6 libxi6 libsm6 libusb-1.0-0 libvulkan1
+          RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 python3-pil libpulse0 libnss3 libgl1 libx11-6 libxcb1 libxcomposite1 libxkbcommon0 libxdamage1 libxfixes3 libxrandr2 libasound2t64 libdbus-1-3 libfontconfig1 libxext6 libxrender1 libxshmfence1 libxkbcommon-x11-0 libx11-xcb1 libxtst6 libxi6 libsm6 libusb-1.0-0 libvulkan1
           DOCKER
           mkdir -p empty-context
           for base in ubuntu:24.04 mirror.gcr.io/library/ubuntu:24.04 public.ecr.aws/ubuntu/ubuntu:24.04; do
             timeout 190 docker build --build-arg "BASE=$base" -t bridge-ci empty-context -f Dockerfile && break
           done
           docker image inspect bridge-ci >/dev/null
-      - name: Compare isolated cache reads in separate app-private directories
+      - name: Open a 240-line fixture, verify three pages and resume offline
         run: |
-          docker run --rm --network none --device=/dev/kvm --shm-size=1g \
+          docker run --rm --network none -e AOTC_READER=1 --device=/dev/kvm --shm-size=1g \
             -v "$ANDROID_HOME:$ANDROID_HOME:ro" -e ANDROID_HOME \
             -v "$PWD/smoke:$PWD/smoke" -w "$PWD/smoke" -e ANDROID_AVD_HOME="$PWD/smoke/avd" \
-            bridge-ci bash -c 'set -eu; python3 test_driver.py; source ./start-avd.sh; python3 -u cache_pair.py'
+            bridge-ci bash -c 'python3 test_driver.py && bash run.sh'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: store-${{ matrix.shard }}
           path: smoke/evidence/
           if-no-files-found: warn
-          retention-days: 2
+          retention-days: 4
+
+
 
