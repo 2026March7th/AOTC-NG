@@ -186,6 +186,16 @@ class DriverTest(unittest.TestCase):
         self.assertEqual(len(data), 704)
         v3 = b"\x03" + data[1:] + (0x1024).to_bytes(8, "little")
         self.assertEqual(drive.decode_profile(v3, 42)["fault"]["source_pc"], 0x1024)
+        v4 = (4).to_bytes(8, "little") + v3[8:] + b"".join(
+            n.to_bytes(8, "little") for n in (3, 2, 1, 1, 300000))
+        profile = drive.decode_profile(v4, 42)
+        self.assertEqual(profile["fault"]["source_pc"], 0x1024)
+        row = dict(profiles={"42": profile})
+        report.profile_metrics(row)
+        self.assertEqual((row["dynamic_calls"], row["dynamic_builds"], row["dynamic_links"]), (3, 2, 1))
+        self.assertEqual((row["dynamic_ms"], row["dynamic_changes"], row["jit_percent"]), (0.3, 1, 30.0))
+        self.assertIsNone(drive.decode_profile(v4[:-8], 42))
+        self.assertIsNone(drive.decode_profile(v4, 43))
         totals = dict(profiles={"42": drive.decode_profile(v3, 42)}, object_hits=10,
                       prepare=dict(status="ready", ms=23))
         report.profile_metrics(totals)

@@ -23,6 +23,8 @@ static struct {
     uint64_t generation, page;
 } memory = {.lock = PTHREAD_MUTEX_INITIALIZER};
 
+_Atomic uint64_t dynamic_epoch = 1;
+
 /* First interval whose end lies beyond addr. Intervals are disjoint. */
 static size_t find(uint64_t addr) {
     size_t lo = 0, hi = memory.count;
@@ -135,6 +137,10 @@ bool dynamic_memory(long nr, const uint64_t a[6], bool libc_call, long* result) 
         goto done;
     }
     uint64_t hi = lo + size;
+    /* Withdraw direct links before the kernel can change an existing page.
+       The lock serializes snapshot publication with the transition. */
+    if ((nr != DYN_MAP || (a[3] & MAP_FIXED)) && overlaps(lo, size))
+        atomic_fetch_add_explicit(&dynamic_epoch, 1, memory_order_release);
     if (nr == DYN_MAP && !libc_call && !(a[3] & MAP_ANONYMOUS)) {
         /* File descriptors for a raw SVC belong to the guest kernel. */
         if ((prot & PROT_EXEC) || (a[3] & MAP_FIXED)) *result = -EACCES;
@@ -194,9 +200,11 @@ bool dynamic_fetch(uint64_t pc, DynamicImage* image) {
         size_t bytes = memory.page - pc % memory.page;
         if (bytes > sizeof image->words) bytes = sizeof image->words;
         if (s.prot & PROT_WRITE) {
+            image->link_epoch = 0;
             image->count = 1;
             image->words[0] = __atomic_load_n((const uint32_t*)(uintptr_t)pc, __ATOMIC_ACQUIRE);
         } else {
+            image->link_epoch = atomic_load_explicit(&dynamic_epoch, memory_order_acquire);
             image->count = bytes / 4;
             memcpy(image->words, (const void*)(uintptr_t)pc, bytes);
         }

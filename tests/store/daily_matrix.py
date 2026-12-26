@@ -18,6 +18,7 @@ COLUMNS = ("api", "package", "version", "status", "abi", "loaded", "opened", "ba
            "translation_pass", "arm64_executed",
            "prepared", "prepare_ms", "aot_dispatches", "jit_dispatches", "jit_percent", "jit_fills", "object_hits", "backend_calls",
            "static_build_ms", "static_load_ms", "jit_ms", "compile_wait_ms", "cold_ms", "display_ms", "fault_blocks",
+           "dynamic_calls", "dynamic_builds", "dynamic_links", "dynamic_changes", "dynamic_ms",
            "fault_instructions", "bridge_errors", "shard", "bridge_sha256")
 
 

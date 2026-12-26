@@ -44,14 +44,15 @@ typedef struct {
 static struct {
     pthread_mutex_t lock;
     DynamicArena* arena;
-    uint64_t translations, calls, changes;
+    uint64_t translations, changes;
+    _Atomic uint64_t calls;
 } dynamic = {.lock = PTHREAD_MUTEX_INITIALIZER};
 
 __attribute__((visibility("default")))
 void aotc_dynamic_stats(uint64_t* translations, uint64_t* calls, uint64_t* changes) {
     pthread_mutex_lock(&dynamic.lock);
     *translations = dynamic.translations;
-    *calls = dynamic.calls;
+    *calls = atomic_load_explicit(&dynamic.calls, memory_order_relaxed);
     *changes = dynamic.changes;
     pthread_mutex_unlock(&dynamic.lock);
 }
@@ -63,6 +64,86 @@ static void release_arena(DynamicArena* arena) {
     for (size_t i = 0; i < arena->count; ++i) snx_recompiled_free(arena->units[i].object);
     snx_recompiler_free(arena->compiler);
     free(arena);
+}
+
+/* One reference per thread with active links. On a nested miss the old
+   arena can still contain the return address of a linked call. */
+enum { LINK_COUNT = 16 };
+typedef struct {
+    uint64_t pc, epoch;
+    GuestFn fn;
+} DynamicLink;
+typedef struct DynamicLinks {
+    DynamicArena* owner;
+    unsigned depth;
+    DynamicLink slots[LINK_COUNT];
+} DynamicLinks;
+
+static void drop_links(DynamicLinks* links) {
+    if (!links) return;
+    pthread_mutex_lock(&dynamic.lock);
+    --links->owner->users;
+    release_arena(links->owner);
+    pthread_mutex_unlock(&dynamic.lock);
+    free(links);
+}
+
+static size_t link_slot(uint64_t pc) {
+    return ((pc >> 2) ^ (pc >> 12)) % LINK_COUNT;
+}
+
+static void link_dynamic(Thread* t, const DynamicImage* image, GuestFn fn) {
+    if (!image->link_epoch) return;
+    if (!t->links) t->links = calloc(1, sizeof *t->links);
+    DynamicLinks* links = t->links;
+    if (!links) return;
+    if (links->owner != dynamic.arena) {
+        if (links->depth) return;
+        if (links->owner) {
+            --links->owner->users;
+            release_arena(links->owner);
+        }
+        memset(links->slots, 0, sizeof links->slots);
+        links->owner = dynamic.arena;
+        ++links->owner->users;
+    }
+    links->slots[link_slot(image->pc)] = (DynamicLink){image->pc, image->link_epoch, fn};
+}
+
+static void dynamic_flush(CPU* c, uint64_t addr) {
+    if (addr < c->code_lo || addr >= c->code_hi)
+        atomic_fetch_add_explicit(&dynamic_epoch, 1, memory_order_release);
+}
+
+static void miss(CPU* c, u64 pc);
+
+static inline void count_dynamic(bool linked) {
+    atomic_fetch_add_explicit(&dynamic.calls, 1, memory_order_relaxed);
+    if (profile) {
+        profile_count(&profile->jit, 1);
+        profile_count(&profile->dynamic_calls, 1);
+        if (linked) profile_count(&profile->dynamic_links, 1);
+    }
+}
+
+/* The generated BLR already supplies the same CPU and PC as an ELF entry.
+   A linked RX target does not need a second lookup, a snapshot or a lock. */
+static void hybrid_miss(CPU* c, u64 pc) {
+    Thread* t = c->thread;
+    DynamicLinks* links = t->links;
+    if (links) {
+        DynamicLink link = links->slots[link_slot(pc)];
+        Dispatch* frame = t->dispatch;
+        if (link.pc == pc && link.fn && link.epoch == atomic_load_explicit(&dynamic_epoch, memory_order_acquire)
+            && (!frame || frame->top <= (uintptr_t)&frame + (256u << 10))) {
+            ++links->depth;
+            count_dynamic(true);
+            link.fn(c, pc);
+            --links->depth;
+            return;
+        }
+    }
+    miss(c, pc);
 }
 
 static DynamicArena* new_arena(void) {
@@ -91,6 +172,7 @@ static GuestFn resolve_dynamic(const DynamicImage* image) {
             if (u->image.pc != pc) continue;
             if (dynamic_same(&u->image, image)) return u->fn;
             ++dynamic.changes;
+            if (profile) profile_count(&profile->dynamic_changes, 1);
             break;
         }
     }
@@ -98,7 +180,9 @@ static GuestFn resolve_dynamic(const DynamicImage* image) {
     if (!arena) return NULL;
     struct snx_code_range range = {pc, image->words, image->count * sizeof(uint32_t)};
     compiler_lock();
+    double start = profile ? snx_seconds() : 0;
     struct snx_recompiled* object = aotc_recover(arena->compiler, &range, pc);
+    if (profile) profile_count(&profile->dynamic_ns, elapsed_ns(start));
     pthread_mutex_unlock(&b.lock);
     if (!object) {
         bdiag("DYNAMIC_COMPILE_FAILED %s", snx_recompiler_error(arena->compiler));
@@ -118,6 +202,7 @@ static GuestFn resolve_dynamic(const DynamicImage* image) {
     u->next = arena->buckets[slot];
     arena->buckets[slot] = u;
     ++dynamic.translations;
+    if (profile) profile_count(&profile->dynamic_builds, 1);
     if (profile && (dynamic.translations <= 4 || !(dynamic.translations & (dynamic.translations - 1))))
         aotc_logf(4, "aotc-diag", "DYNAMIC", "translations=%llu calls=%llu changes=%llu words=%zu",
                    (unsigned long long)dynamic.translations, (unsigned long long)dynamic.calls,
@@ -149,8 +234,9 @@ static bool dispatch_dynamic(CPU* c, uint64_t pc, int saved_errno) {
         image = current;
     }
     DynamicArena* arena = dynamic.arena;
+    link_dynamic(c->thread, &current, fn);
     ++arena->users;
-    ++dynamic.calls;
+    count_dynamic(false);
     pthread_mutex_unlock(&dynamic.lock);
     errno = saved_errno;
     fn(c, pc);

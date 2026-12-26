@@ -14,6 +14,8 @@ typedef struct {
     uint64_t callers[8];
     char imports[8][48];
     uint64_t source_pc;
+    /* Included in jit dispatches, separate from ELF recovery fills. */
+    _Atomic uint64_t dynamic_calls, dynamic_builds, dynamic_links, dynamic_changes, dynamic_ns;
 } Profile;
-_Static_assert(sizeof(Profile) == 712, "store profile format v3");
+_Static_assert(sizeof(Profile) == 752, "store profile format v4");
 #endif

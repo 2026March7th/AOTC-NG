@@ -88,7 +88,7 @@ static void profile_open(const char* cache) {
         targets = plat_mem_alloc(TABLE_BYTES);
         if (targets) {
             p->pid = getpid();
-            p->version = 3;
+            p->version = 4;
             profile = p;
             aotc_logf(4, "aotc-diag", "PROFILE", "dispatch counters enabled");
             return;

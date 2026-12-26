@@ -3,6 +3,7 @@
 #define AOTC_DYNAMIC_MEMORY_H
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdatomic.h>
 #include <stdint.h>
 
 /* AArch64 Linux ABI. Call only in hybrid mode, outside the ELF window.
@@ -13,10 +14,13 @@ bool dynamic_memory(long nr, const uint64_t args[6], bool libc_call, long* resul
 /* A copy, never a pointer into memory which the application can replace.
    Writable code is fetched one instruction at a time. */
 typedef struct {
-    uint64_t pc, generation;
+    uint64_t pc, generation, link_epoch;
     size_t count;
     uint32_t words[64];
 } DynamicImage;
 bool dynamic_fetch(uint64_t pc, DynamicImage* image);
 bool dynamic_same(const DynamicImage* a, const DynamicImage* b);
+
+/* Only immutable snapshots carry a nonzero link_epoch. */
+extern _Atomic uint64_t dynamic_epoch;
 #endif

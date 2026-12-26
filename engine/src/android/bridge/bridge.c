@@ -123,6 +123,9 @@ typedef struct {
 typedef struct {
     CPU cpu;
     Dispatch* dispatch;
+#ifdef __ANDROID__
+    struct DynamicLinks* links;
+#endif
     unsigned char* stack;
     GuestSignals signals;
     /* Only the owning thread and its synchronous fault handler use these. */
@@ -630,6 +633,12 @@ bool bridge_init(const char* cache, char* error, size_t error_size) {
     b.rt.undef = undef;
     b.rt.brk = guest_brk;
     b.rt.miss = miss;
+#ifdef __ANDROID__
+    if (b.hybrid) {
+        b.rt.miss = hybrid_miss;
+        b.rt.code_changed = dynamic_flush;
+    }
+#endif
     b.rt.poll = poll;
     /* the guest's stack guard: random, as the kernel's AT_RANDOM gives bionic, with a zero low byte as glibc's */
     if (gnu_random_bytes(&b.guard, sizeof b.guard)) b.guard = 0x5ca7105ca7100ull;
@@ -715,6 +724,9 @@ uint64_t bridge_stack_guard(void) {
 
 static void thread_end(void* what) {
     Thread* t = what;
+#ifdef __ANDROID__
+    drop_links(t->links);
+#endif
     signals_thread_end(&t->signals);
     if (t_thread == t) t_thread = NULL;
     plat_mem_release(t->stack, STACK_SIZE);

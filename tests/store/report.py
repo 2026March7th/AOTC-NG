@@ -15,6 +15,7 @@ FIELDS = ("mode", "package", "version", "status", "abi", "loaded", "mapped", "co
           "dispatch_entries", "translation_ms", "missing_imports", "bridge_errors", "reported_jit_fills",
           "host_helper", "aot_dispatches", "jit_dispatches", "jit_fills", "static_build_ms",
           "static_load_ms", "jit_ms", "compile_wait_ms", "fault_blocks", "fault_instructions",
+          "dynamic_calls", "dynamic_builds", "dynamic_links", "dynamic_changes", "dynamic_ms",
           "jit_percent", "prepared", "prepare_ms")
 STABLE = {"observed", "unchanged"}
 
@@ -68,6 +69,10 @@ def profile_metrics(row):
                        ("hits", "object_hits"), ("builds", "backend_calls")):
         row[field] = sum(t[key] for t in traces.values())
     total = row["aot_dispatches"] + row["jit_dispatches"]
+    if all("dynamic_calls" in t for t in traces.values()):
+        for key in ("dynamic_calls", "dynamic_builds", "dynamic_links", "dynamic_changes"):
+            row[key] = sum(t[key] for t in traces.values())
+        row["dynamic_ms"] = round(sum(t["dynamic_ns"] for t in traces.values()) / 1e6, 3)
     if total:
         row["jit_percent"] = round(100 * row["jit_dispatches"] / total, 6)
     for key, field in (("build_ns", "static_build_ms"), ("load_ns", "static_load_ms"),
