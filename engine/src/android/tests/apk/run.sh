@@ -25,7 +25,7 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_local(JNIEnv* env, jclass cls, 
 }
 C
 cc=("$tc/aarch64-linux-android26-clang" -fPIC -shared -O2 "-Wl,-z,max-page-size=16384")
-"${cc[@]}" -fno-builtin "$here/activity.c" -landroid -lmediandk -ldl -llog -o "$arm/libactivity.so"
+"${cc[@]}" -fno-builtin "$here/activity.c" "$here/thread_exit.c" -landroid -lmediandk -ldl -llog -o "$arm/libactivity.so"
 # Deliberately absent from all DT_NEEDED lists. A query must not load it.
 "${cc[@]}" -Wl,-soname,liboptional.so -x c - -o "$arm/liboptional.so" <<'C'
 static int initialized;
