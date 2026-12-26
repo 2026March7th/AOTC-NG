@@ -289,7 +289,7 @@ timeout 60 adb install --no-incremental probe.apk
 timeout 10 adb shell pm path org.aotc.probe | grep -F base.apk
 trap 'timeout 15 adb uninstall org.aotc.probe >/dev/null || true; rm -rf "$tmp"' EXIT
 phase=0
-for pass in missing prepare load-only default static; do
+for pass in missing prepare load-only default static hybrid-bench; do
     echo "Testing $pass code cache"
     adb shell am force-stop org.aotc.probe
     # Android 8 toybox prints a literal N for fractional seconds. Identify

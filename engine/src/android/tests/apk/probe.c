@@ -47,6 +47,7 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     CHECK(stats && fills && !fills());
     uint64_t builds, hits, misses, runs;
     if (phase == 3) unsetenv("AOTC_MODE");
+    else if (phase == 5) setenv("AOTC_MODE", "hybrid", 1);
     else if (phase == 4) setenv("AOTC_MODE", "static", 1);
     else setenv("AOTC_MODE", phase == 1 ? "prepare" : "load-only", 1);
     static const struct NativeBridgeRuntimeCallbacks art_callbacks = {.getMethodShorty = method_shorty};
@@ -161,6 +162,9 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
         /* Two RX versions, two cross-page entries and four mutable words.
            Only the changed successor needs one more translation. */
         CHECK(compiled == 9 && calls == 17 && changed >= 2);
+    } else if (phase == 5) {
+        /* One dynamic loop and one dynamic leaf. Two ways use each. */
+        CHECK(compiled == 2 && calls == 2 * 14 * (50000 + 1) && !changed);
     } else CHECK(!compiled && !calls && !changed);
     stats(&builds, &hits, &misses, &runs);
     __android_log_print(ANDROID_LOG_INFO, "AotcProbe", "phase=%d builds=%" PRIu64 " hits=%" PRIu64

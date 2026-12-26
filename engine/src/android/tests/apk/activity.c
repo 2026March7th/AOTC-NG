@@ -636,6 +636,7 @@ static int check_io(ANativeActivity* activity) {
 }
 
 #include "dynamic.inc"
+#include "call_bench.inc"
 
 static void start(ANativeActivity* activity) {
     int* state = activity->instance;
@@ -643,6 +644,10 @@ static void start(ANativeActivity* activity) {
     char path[] = "books/one/chapter.txt";
     lldiv_t result = lldiv(-43, 7);
     if (result.quot != -6 || result.rem != -1 || strcmp(dirname(path), "books/one")) return;
+    if (state[1] == 5) {
+        *state = call_benchmark(5);
+        return;
+    }
     if (state[1] == 3) {
         *state = dynamic_arithmetic();
         return;
@@ -660,7 +665,8 @@ static void start(ANativeActivity* activity) {
     if (mem == MAP_FAILED) return;
     *(volatile int*)mem = 42;
     if (mprotect(mem, size, PROT_READ | PROT_EXEC) == -1 && errno == EACCES &&
-        !mprotect(mem, size, PROT_READ) && *(volatile int*)mem == 42) *state = 2;
+        !mprotect(mem, size, PROT_READ) && *(volatile int*)mem == 42)
+        *state = state[1] == 4 ? call_benchmark(4) : 2;
     munmap(mem, size);
 }
 
