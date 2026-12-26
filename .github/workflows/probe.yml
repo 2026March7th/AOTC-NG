@@ -9,7 +9,7 @@ jobs:
   probe:
     if: github.repository == '2026March7th/AOTC-NG'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 23
     strategy:
       fail-fast: false
       matrix:
@@ -53,7 +53,15 @@ jobs:
           cp -r out reference tests/store/{probe,start-avd,call_pair}.sh smoke/
           grep -Fq 'timeout 240 bash engine' smoke/probe.sh
           sed -i '/^timeout 240 bash engine/d' smoke/probe.sh
-          echo 'bash call_pair.sh --long' >>smoke/probe.sh
+          sed -i '/^mapfile -t modes /c\mapfile -t modes <order.txt' smoke/call_pair.sh
+          grep -Fxq 'mapfile -t modes <order.txt' smoke/call_pair.sh
+          cat >>smoke/probe.sh <<'END'
+          shuf -e reference current >order.txt
+          bash call_pair.sh --long | tee first.log
+          tac order.txt >reverse.txt
+          cp reverse.txt order.txt
+          bash call_pair.sh --long | tee second.log
+          END
           cat >Dockerfile <<'DOCKER'
           ARG BASE
           FROM ${BASE}
@@ -69,4 +77,11 @@ jobs:
             -v "$JAVA_HOME:$JAVA_HOME:ro" -e JAVA_HOME \
             -v "$PWD/smoke:$PWD/smoke" -w "$PWD/smoke" -e ANDROID_AVD_HOME \
             bridge-ci bash probe.sh
-
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: balanced-${{ matrix.api }}
+          path: |
+            smoke/first.log
+            smoke/second.log
+          retention-days: 1
