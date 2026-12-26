@@ -195,6 +195,13 @@ static jdouble mixed(JNIEnv* env, jclass cls, double a, double b, double c, doub
     for (unsigned z = 0; z < 25; ++z) sum += (z + 1) * args[z];
     return sum;
 }
+static JavaVM* loaded_vm;
+JNIEXPORT void JNICALL JNI_OnUnload(JavaVM* vm, void* reserved) {
+    JNIEnv* env = NULL;
+    if (vm == loaded_vm && reserved && !(*vm)->GetEnv(vm, (void**)&env, JNI_VERSION_1_6) && env)
+        *(int*)reserved = 42;
+    loaded_vm = NULL;
+}
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
     jint (*created)(JavaVM**, jsize, jsize*) = dlsym(RTLD_DEFAULT, "JNI_GetCreatedJavaVMs");
     JavaVM* found = NULL;
@@ -216,6 +223,7 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
     };
     jclass cls = (*env)->FindClass(env, "org/aotc/probe/Probe");
     if (!cls || (*env)->RegisterNatives(env, cls, methods, sizeof methods / sizeof methods[0]) != JNI_OK) return JNI_ERR;
+    loaded_vm = vm;
     return (*env)->GetVersion(env);
 }
 JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_critical(int a, int b, int c, int d, int e, int f,

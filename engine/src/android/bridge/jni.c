@@ -4,7 +4,6 @@
    the guest invocation tables and AArch64 variadic arguments at the boundary. */
 #define _GNU_SOURCE
 #include "android/bridge/args.h"
-#include "android/bridge/art_stack.h"
 #include "android/bridge/bridge.h"
 #include "android/bridge/hle.h"
 #include "android/bridge/hle_impl.h"
@@ -17,10 +16,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdatomic.h>
-#ifdef __ANDROID__
-#include <android/api-level.h>
-#include <unistd.h>
-#endif
 #include "android/bridge/log.h"
 #define jni_diag(...) aotc_logf(4, "aotc-jni", __VA_ARGS__)
 
@@ -383,79 +378,17 @@ uint64_t bridge_jni_created_vms(void) {
    the opaque identity (including null on detached threads) without guessing
    a TLS offset. platform_entry already checked the exact symbol and address.
    Require the same loaded image that services this VM's GetEnv. */
-typedef void* (*CurrentThread)(void);
-/* This is the VM's accessor, never the opaque pointer it returns. */
-static _Atomic(CurrentThread) current_thread;
-static bool owns_vm(const void* image) {
-    Dl_info owner;
-    return j.started && image && dladdr((const void*)(*j.vm)->GetEnv, &owner) && owner.dli_fbase == image;
-}
 static void art_current_thread(CPU* c, void* data) {
-    CurrentThread current = (CurrentThread)data;
-    atomic_store_explicit(&current_thread, current, memory_order_release);
-    X(0) = (uintptr_t)current();
+    typedef void* (*CurrentThread)(void);
+    X(0) = (uintptr_t)((CurrentThread)data)();
 }
 
 uint64_t bridge_jni_current_thread(const void* image, void* address) {
-    if (!owns_vm(image) || !address) return 0;
+    Dl_info owner;
+    if (!j.started || !image || !address ||
+        !dladdr((const void*)(*j.vm)->GetEnv, &owner) || owner.dli_fbase != image) return 0;
     return bridge_export("ART::Thread::CurrentFromGdb", art_current_thread, address);
 }
-
-#ifdef __ANDROID__
-/* Send the text through the real platform cerr, including any redirection.
-   Never dereference a guest ostream or call through a guest vtable. */
-static const char* write_stack(JNIEnv* env, void* stream) {
-    Dl_info owner, fn;
-    if (!dladdr(stream, &owner) || !owner.dli_fname || !owner.dli_sname ||
-        owner.dli_saddr != stream || strcmp(owner.dli_sname, "_ZNSt3__14cerrE")) return "stream";
-    const char* file = owner.dli_fname;
-    if ((strncmp(file, "/system/lib64/", 14) && strncmp(file, "/apex/", 6)) ||
-        strcmp(strrchr(file, '/') + 1, "libc++.so")) return "library";
-    void* lib = dlopen(file, RTLD_NOLOAD | RTLD_NOW | RTLD_LOCAL);
-    if (!lib) return "namespace";
-    typedef void* (*Write)(void*, const char*, long);
-    const char* symbol = "_ZNSt3__113basic_ostreamIcNS_11char_traitsIcEEE5writeEPKcl";
-    Write write_text = (Write)dlsym(lib, symbol);
-    if (!write_text || !dladdr((void*)write_text, &fn) || fn.dli_fbase != owner.dli_fbase)
-        write_text = (Write)dlsym(RTLD_DEFAULT, symbol);
-    const char* error = NULL;
-    if (!write_text) error = "missing writer";
-    else if (!dladdr((void*)write_text, &fn) || fn.dli_fbase != owner.dli_fbase) error = "different image";
-    else if (fn.dli_saddr != (void*)write_text || !fn.dli_sname || strcmp(fn.dli_sname, symbol)) error = "address";
-    else {
-        char* text;
-        size_t size;
-        error = "trace";
-        if (art_stack_text(env, &text, &size)) {
-            if (size <= INT64_MAX && write_text(stream, text, (long)size) == stream) error = NULL;
-            free(text);
-        }
-    }
-    dlclose(lib);
-    return error;
-}
-
-/* Only the current thread without suspension checks or lock reporting.
-   Recheck identity after possible detach and never dereference the peer. */
-const char* bridge_jni_dump_stack(const void* image, uint64_t thread, uint64_t stream,
-                                  uint8_t check_suspended, uint8_t dump_locks, unsigned* order) {
-    int api = android_get_device_api_level();
-    if (api < 36 || api > 37 || !owns_vm(image)) return "runtime";
-    CurrentThread current = atomic_load_explicit(&current_thread, memory_order_acquire);
-    if (!current) return "accessor";
-    if (!art_stack_supported((uintptr_t)current(), thread, stream, check_suspended, dump_locks))
-        return "arguments";
-    JNIEnv* env = NULL;
-    if ((*j.vm)->GetEnv(j.vm, (void**)&env, JNI_VERSION_1_6) != JNI_OK || !env) return "detached";
-    const char* error = write_stack(env, (void*)(uintptr_t)stream);
-    if (!error) {
-        /* Approximate ART's lock-free DumpOrder using the process main
-           thread. ART's JIT-sensitive thread flag is private. */
-        *order = gettid() == getpid() ? 0 : 3;
-    }
-    return error;
-}
-#endif
 
 uint64_t bridge_jni_symbol_by_jni_name(const char* jni_name) {
     if (!jni_name) return 0;

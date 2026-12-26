@@ -635,12 +635,18 @@ static int check_io(ANativeActivity* activity) {
     return ok;
 }
 
+#include "dynamic.inc"
+
 static void start(ANativeActivity* activity) {
     int* state = activity->instance;
     if (!state || *state != 1 || !check_io(activity)) return;
     char path[] = "books/one/chapter.txt";
     lldiv_t result = lldiv(-43, 7);
     if (result.quot != -6 || result.rem != -1 || strcmp(dirname(path), "books/one")) return;
+    if (state[1] == 3) {
+        *state = dynamic_arithmetic();
+        return;
+    }
     /* The static bridge must report unsupported executable mappings before
        a VM attempts to branch into an untranslated anonymous page. */
     size_t size = 65536;
@@ -665,7 +671,7 @@ static void destroy(ANativeActivity* activity) {
 
 void ANativeActivity_onCreate(ANativeActivity* activity, void* saved, size_t size) {
     JNIEnv* env = NULL;
-    if (!saved || size != sizeof(int) || (*activity->vm)->GetEnv(activity->vm, (void**)&env, JNI_VERSION_1_6)
+    if (!saved || size != 2 * sizeof(int) || (*activity->vm)->GetEnv(activity->vm, (void**)&env, JNI_VERSION_1_6)
         != JNI_OK || !env || env != activity->env) return;
     AConfiguration* config = AConfiguration_new();
     if (!config) return;

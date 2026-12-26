@@ -1360,11 +1360,26 @@ static void mapping_changed(CPU* c, uint64_t address, uint64_t size) {
     if (address < c->code_lo || address >= c->code_hi || size > c->code_hi - address) return;
     bridge_invalidate(address, (size + 4095) & ~(uint64_t)4095);
 }
+#ifdef __ANDROID__
+#include "android/bridge/dynamic_memory.h"
+static bool dynamic_request(CPU* c, long nr) {
+    uint64_t args[6] = {X(0), X(1), X(2), X(3), X(4), X(5)};
+    long result;
+    if (!bridge_dynamic_memory(nr, args, true, &result)) return false;
+    if (result < 0) fail_errno(c, (int)-result);
+    else X(0) = (uint64_t)result;
+    return true;
+}
+#endif
+
 static void g_mmap(CPU* c, void* data) {
     (void)data;
+#ifdef __ANDROID__
+    if (dynamic_request(c, DYN_MAP)) return;
+#endif
     int prot = (int)X(2), flags = (int)X(3);
     void* hint = PTR(0);
-    /* Dynamic executable mappings have no static descriptor. Fail the
+    /* Outside hybrid mode there is no dynamic compiler. Fail the
        request, so a VM can select its non-JIT implementation. */
     if (prot & L_PROT_EXEC) {
         fail_errno(c, GNU_EACCES);
@@ -1387,6 +1402,9 @@ static void g_mmap(CPU* c, void* data) {
 }
 static void g_mprotect(CPU* c, void* data) {
     (void)data;
+#ifdef __ANDROID__
+    if (dynamic_request(c, DYN_PROTECT)) return;
+#endif
     int prot = (int)X(2);
     if ((prot & L_PROT_EXEC) && ((prot & 2) || !bridge_covers_code(X(0), X(1)))) {
         fail_errno(c, GNU_EACCES);
@@ -1405,6 +1423,9 @@ static void g_mprotect(CPU* c, void* data) {
 }
 static void g_munmap(CPU* c, void* data) {
     (void)data;
+#ifdef __ANDROID__
+    if (dynamic_request(c, DYN_UNMAP)) return;
+#endif
     uint64_t address = X(0);
 #ifdef _WIN32
     if (win_munmap(PTR(0), X(1))) fail_errno(c, GNU_EINVAL);

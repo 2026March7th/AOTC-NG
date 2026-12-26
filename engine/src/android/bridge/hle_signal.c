@@ -482,6 +482,13 @@ static bool overlaps_code(const CPU* c, uint64_t address, uint64_t size) {
 
 long hle_kernel_syscall(long number, const uint64_t a[6], CPU* c, bool* known) {
 #ifdef __ANDROID__
+    if (number == 215 || number == 216 || number == 222 || number == 226 || number == 233) {
+        long result;
+        if (bridge_dynamic_memory(number, a, false, &result)) {
+            if (known) *known = true;
+            return result;
+        }
+    }
     if (number == 216) { /* AArch64 mremap, shared by libc, syscall and SVC */
         if (known) *known = true;
         int flags = (int)a[3];

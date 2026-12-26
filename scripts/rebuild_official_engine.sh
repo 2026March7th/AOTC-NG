@@ -358,7 +358,7 @@ for f in hle_libm hle_sync hle_android hle_libc; do
   else echo "FAIL $f: $(head -1 "$FULL/hleextra_$f.o.err")"; FAIL=$((FAIL+1)); fi
 done
 # H6. bridge 核心（从官方源码现编，无 prebuilt 二进制外挂）
-for name in activity args art_stack bionic_sync bridge fault hle_code hle_dl hle_icu hle_media hle_posix \
+for name in activity args bionic_sync bridge dynamic_memory fault hle_code hle_dl hle_icu hle_media hle_posix \
             hle_proc hle_signal hle_sles hle_thread hle_zlib host jni linker native; do comp "src/android/bridge/$name.c" "bridge_$name"; done
 # H5. 适配层 .o（含汇编器生成的 trampoline 桩，杜绝手写机器码偏移错误）
 for f in aotc trampoline; do
@@ -409,7 +409,7 @@ log "链接 libaotc.so"
 # Check all imports against the lowest supported platform while linking.
 cat > "$NB/bridge.map" <<'MAP'
 {
-  global: NativeBridgeItf; aotc_translation_stats; aotc_fallback_count;
+  global: NativeBridgeItf; aotc_translation_stats; aotc_fallback_count; aotc_dynamic_stats;
   local: *;
 };
 MAP

@@ -143,13 +143,25 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     ANativeActivityCallbacks callbacks = {0};
     ANativeActivity activity = {.callbacks = &callbacks, .vm = vm, .env = env, .internalDataPath = dir,
                                 .sdkVersion = android_get_device_api_level()};
-    int state = 0;
-    create(&activity, &state, sizeof state);
-    CHECK(state == 1 && callbacks.onStart && callbacks.onDestroy);
+    int state[2] = {0, phase};
+    create(&activity, state, sizeof state);
+    CHECK(state[0] == 1 && callbacks.onStart && callbacks.onDestroy);
     callbacks.onStart(&activity);
-    CHECK(state == 2);
+    if (state[0] != 2) __android_log_print(ANDROID_LOG_ERROR, "AotcProbe", "activity step %d", state[0]);
+    CHECK(state[0] == 2);
     callbacks.onDestroy(&activity);
-    CHECK(state == 3 && !activity.instance);
+    CHECK(state[0] == 3 && !activity.instance);
+    void (*dynamic)(uint64_t*, uint64_t*, uint64_t*) = dlsym(bridge, "aotc_dynamic_stats");
+    CHECK(dynamic);
+    uint64_t compiled, calls, changed;
+    dynamic(&compiled, &calls, &changed);
+    __android_log_print(ANDROID_LOG_INFO, "AotcProbe", "phase=%d dynamic=%" PRIu64 " calls=%" PRIu64
+                        " changes=%" PRIu64, phase, compiled, calls, changed);
+    if (phase == 3) {
+        /* Two RX versions, two cross-page entries and four mutable words.
+           Only the changed successor needs one more translation. */
+        CHECK(compiled == 9 && calls == 17 && changed >= 2);
+    } else CHECK(!compiled && !calls && !changed);
     stats(&builds, &hits, &misses, &runs);
     __android_log_print(ANDROID_LOG_INFO, "AotcProbe", "phase=%d builds=%" PRIu64 " hits=%" PRIu64
                         " misses=%" PRIu64 " guest=%" PRIu64, phase, builds, hits, misses, runs);
@@ -177,6 +189,12 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
                             " jit=%" PRIu64, (uint64_t)snapshot.aot, (uint64_t)snapshot.jit);
     }
     result = answer(env, cls, 18);
+    typedef void (*OnUnload)(JavaVM*, void*);
+    OnUnload unload = (OnUnload)nb->getTrampoline(lib, "JNI_OnUnload", NULL, 0);
+    int marker = 0;
+    CHECK(unload);
+    unload(vm, &marker);
+    if (marker != 42) result = -1;
 done:
     (*env)->ReleaseStringUTFChars(env, apk, path);
     (*env)->ReleaseStringUTFChars(env, cache, dir);

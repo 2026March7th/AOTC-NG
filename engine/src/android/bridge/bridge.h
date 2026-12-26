@@ -52,6 +52,10 @@ uint64_t bridge_sigreturn(void);
 uint64_t bridge_guest_of_host(uintptr_t host);
 bool bridge_profile_fault(const CPU* c, uintptr_t pc, uintptr_t address);
 bool bridge_run_handler(CPU* c);
+#ifdef __ANDROID__
+/* External mappings only. False preserves the original static/ELF path. */
+bool bridge_dynamic_memory(long nr, const uint64_t args[6], bool libc_call, long* result);
+#endif
 bool bridge_covers_code(uint64_t address, size_t size);
 bool bridge_is_guest_code(uint64_t address);
 
