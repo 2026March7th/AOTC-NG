@@ -38,7 +38,8 @@ if printf '%s' "$BASE" | LC_ALL=C grep -q '[^ -~]'; then
     [ -d "$BASE/gfx-deps" ] && cp -a "$BASE/gfx-deps" "$WORK/"
     cp "$(cd "$(dirname "$0")" && pwd)/$(basename "$0")" "$WORK/rebuild_official_engine.sh"
     chmod +x "$WORK/rebuild_official_engine.sh"
-    cp "$SCRIPT_DIR/graphics_api.py" "$SCRIPT_DIR/recompiler.patch" "$SCRIPT_DIR/codegen.patch" "$SCRIPT_DIR/trace_codegen.py" "$SCRIPT_DIR/jni_calls.py" "$WORK/"
+    cp "$SCRIPT_DIR/graphics_api.py" "$SCRIPT_DIR/recompiler.patch" "$SCRIPT_DIR/codegen.patch" \
+       "$SCRIPT_DIR/code_loader.patch" "$SCRIPT_DIR/trace_codegen.py" "$SCRIPT_DIR/jni_calls.py" "$WORK/"
     AOTC_ORIG_BASE="$BASE" exec bash "$WORK/rebuild_official_engine.sh" "$WORK"
   fi
 fi
@@ -188,6 +189,7 @@ CORE_PREFIX="recompiler/CMakeFiles/snx_recompiler_core.dir/"
 CORE_OUT="$NB/android_objs"
 mkdir -p "$CORE_OUT"
 python3 "$SCRIPT_DIR/trace_codegen.py" "$BUILD" "$CORE_OUT"
+patch --batch --fuzz=0 -o "$CORE_OUT/code_loader.c" src/common/cpu/recompiler/loader/code_loader.c < "$SCRIPT_DIR/code_loader.patch"
 # Ignore objects left by an older Ninja graph.
 rm -f "$CORE_OUT"/*.o
 python3 - "$BUILD/build.ninja" "$CC24" "$CORE_OUT" "$CORE_PREFIX" <<'PY_CORE'
@@ -218,12 +220,15 @@ def compile_core(item):
     rel = o[len(CORE_PREFIX):]; name = rel.replace("/", "_"); dst = os.path.join(out, name)
     cmd = [cc, *a.get("DEFINES","").split(), *flags.split(), *a.get("INCLUDES","").split(),
            *EXTRA.split(), "-c", info["src"], "-o", dst]
-    if info["src"].endswith("/x64/x64_codegen.c"):
-        cmd[-3] = os.path.join(out, "x64_codegen.c")
+    for suffix in generated:
+        if info["src"].endswith(suffix):
+            cmd[-3] = os.path.join(out, os.path.basename(suffix))
     r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     return (name, r.stdout.strip().splitlines()[:4]) if r.returncode else None
-if sum(b["src"].endswith("/x64/x64_codegen.c") for b in builds.values()) != 1:
-    sys.exit("expected one x64 emitter in the recompiler core")
+generated = ("/x64/x64_codegen.c", "/loader/code_loader.c")
+for suffix in generated:
+    if sum(b["src"].endswith(suffix) for b in builds.values()) != 1:
+        sys.exit(f"expected exactly one {suffix} in the recompiler core")
 with ThreadPoolExecutor(max_workers=min(os.cpu_count() or 1, 4)) as pool:
     fail = [err for err in pool.map(compile_core, builds.items()) if err]
 ok = len(builds) - len(fail)

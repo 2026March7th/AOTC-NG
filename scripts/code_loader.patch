@@ -1,0 +1,35 @@
+--- a/src/common/cpu/recompiler/loader/code_loader.c
++++ b/src/common/cpu/recompiler/loader/code_loader.c
+@@ -778,4 +778,4 @@
+    sections are placed; before, only the key is */
+-static int resolve(const SnxCodeLoader* loader, const Load* ld, size_t object, size_t index, Target* t, char* error,
+-                   size_t error_size) {
++static int resolve(const SnxCodeLoader* loader, const Load* ld, size_t object, size_t index, unsigned type,
++                   Target* t, char* error, size_t error_size) {
+     const SnxElfObject* o = &ld->objs[object];
+@@ -790,3 +790,6 @@
+         t->address = snx_elf_symbol_address(ld->objs, def_object, def_index, &absolute);
+-        snx_link_got_key(t->key, def_object, def_index);
++        /* All local x86-64 definitions are in this arena. Only GOT
++           references need a string key in either pass. */
++        if (ld->machine != EM_X86_64 || snx_elf_got_relocation(ld->machine, type))
++            snx_link_got_key(t->key, def_object, def_index);
+         t->here = 1;
+@@ -805,3 +808,6 @@
+         t->far = t->address < ld->arena_start || t->address >= ld->arena_end;
+-        sprintf(t->key, "@%llx", (unsigned long long)t->address);
++        /* Only calls outside the x86-64 arena can have stubs. */
++        if (ld->machine != EM_X86_64 || snx_elf_got_relocation(ld->machine, type) ||
++            (t->far && snx_elf_call_relocation(ld->machine, type)))
++            sprintf(t->key, "@%llx", (unsigned long long)t->address);
+         return 0;
+@@ -933,3 +939,3 @@
+                 unsigned type = ELF64_R_TYPE(r[k].r_info);
+-                if (resolve(loader, ld, i, ELF64_R_SYM(r[k].r_info), &t, error, error_size)) return -1;
++                if (resolve(loader, ld, i, ELF64_R_SYM(r[k].r_info), type, &t, error, error_size)) return -1;
+                 if (ld->machine == EM_PPC64 && t.far && !loader->toc_shared &&
+@@ -1060,3 +1066,3 @@
+                 int written = SNX_LINK_OUTSIDE;
+-                if (resolve(loader, ld, i, ELF64_R_SYM(r[k].r_info), &t, error, error_size)) return -1;
++                if (resolve(loader, ld, i, ELF64_R_SYM(r[k].r_info), type, &t, error, error_size)) return -1;
+                 if (r[k].r_offset <= target->sh_size) {

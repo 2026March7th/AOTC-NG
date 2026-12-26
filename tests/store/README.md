@@ -15,13 +15,13 @@ python3 tests/store/daily_matrix.py baseline 277bba41be4d217fb2579db95fdb9f4cd23
 - `profile` 默认关闭。驱动通过 `AOTC_PROFILE=1` 在测试应用私有目录放置开关，只读取 PID、格式版本与长度相符的记录。进程未留下记录时，执行证据为未知。完整匹配日志、ANR 线程栈和故障地址仅用于本地排查，公开表保留包名和相对偏移。
 - 如需定位原始指令，在干净的测试容器内设置 `AOTC_PROFILE=1 AOTC_TRACE_LIBRARY=libexample.so`。驱动创建 `code_cache/.aotc-profile/trace-libexample.so` 目录。仅在重新编译选定库时生成有上限的指令映射。缓存命中或映射缺失时，不用最近入口推测故障指令。
 - `fault_blocks` 记录最近的已登记入口。`fault_instructions` 仅记录宿主指令区间对应的 ARM64 来源。`jit_percent` 的分母仅含分派表计数，不含直连调用。`jit_fills` 为成功补编次数。编译、加载和锁等待时间按进程累计，不等同于冷启动延迟。
-- `prepare` 在新建的测试环境中按 [16 款应用的启动清单](startup.tsv)预编译指定的库。只发布准备成功且未执行来宾代码的私有目录，单列准备耗时和启动时缓存命中。其他应用保留 `no-recipe`。测试与性能对照要分别报告预编译、缓存和诊断开关。
+- `prepare` 在新建的测试环境中按 [19 款应用的启动清单](startup.tsv)预编译指定的库。只发布准备成功且未执行来宾代码的私有目录，单列准备耗时和启动时缓存命中。其他应用保留 `no-recipe`。测试与性能对照要分别报告预编译、缓存和诊断开关。
 - `recovered` 要求进入前台、进入后台、原进程恢复且未观测到崩溃和 ANR。`feature_changed` 仅代表点击后的页面变化。协议、弹窗和页面切换不能代替播放、保存或重开文档等核心功能断言。
 - 番茄畅听的 `listening_pass` 要求同一轮内出现播放、有效音频、暂停、续播、后台播放、正的进度增量、ARM64 执行及原进程恢复。Google 翻译的 `translation_pass` 要求在英语到西班牙语的界面输入测试词 `sunflower`，看到 `girasol`，且无翻译错误并通过执行和恢复检查。网络错误仍算功能未通过。
 - `fetch.log` 保留传输退出码和 HTTP 状态，另列 `hash-mismatch`、`bad-zip` 和 `abi-mismatch`。只安装来源、摘要和架构均匹配的样本。
 
 - 单选 `koreader` 运行固定版本的官方 ARM64 安装包。该用例不占应用宝的 120 个名额。在两个离线镜像上打开 240 行文本，核对第 1、2、3、2、1 页正文像素与菜单，切回前台后再翻一页，检查内容、进程、AOT 记录和错误日志。更换镜像、语言、分辨率或字体后需人工复核模板。
-- `daily120` runs every pinned APK on both images. Networking is off by default. Only this corpus accepts `online` for public DNS and HTTP(S). `offline_dialogs` independently allows ordinary privacy prompts. `prepare` selects the 16 startup lists. Publish the precompile cost separately. `koreader` uses an independent, offline ARM64 fixture with known page and menu images, process identity and AOT checks.
+- `daily120` runs every pinned APK on both images. Networking is off by default. Only this corpus accepts `online` for public DNS and HTTP(S). `offline_dialogs` independently allows ordinary privacy prompts. `prepare` selects the 19 startup lists. Publish the precompile cost separately. `koreader` uses an independent, offline ARM64 fixture with known page and menu images, process identity and AOT checks.
 
 [审查记录与故障证据](../../docs/review/README.md)
 
@@ -38,9 +38,9 @@ Run the workflow manually on GitHub Actions. Each shard starts its own Google AP
 
 Select `yingyongbao` for 290 Tencent packages, including 151 new single-ABI APKs. The workflow uses isolated offline containers. In a separately provisioned test container, `AOTC_QQ=1` selects the same UI driver without assuming offline connectivity. Even shards run SDK image 36.1 and odd shards run 37.0. Each package is assigned to one image. Edge gets a separate AOTC-only AVD after two emulator disconnects during the stock run. The other shards test both bridges. The downloader checks the whole APK digest and the sole native ABI. The installer checks the selected ABI. Keep `offline_dialogs` off unless testing ordinary privacy prompts in a disposable offline AVD. The driver separates privacy, guest and feature clicks. `feature-observed` requires a screen change of at least 2% and the same process returning after Home with no detected crash or ANR. Inspect the evidence for actual feature completion. `aot_ready` counts statically prepared entry points.
 
-驱动可跟进分类页的播放控件，点击播放后最多检查三次 `dumpsys media_session`。番茄畅听另核对播放控件、应用 UID 音频活动、暂停、恢复及后台播放。`playback` 只表示在同一个会话里看到目标包及播放中状态，不能证明音画输出正常。`bridge_errors` 保留桥接错误类别及可用的库偏移。汇总按运行模式、包名和系统 API 去重。
+驱动可跟进分类页的播放控件，点击播放后最多检查三次 `dumpsys media_session`。番茄畅听会间隔 5 秒采样，最多三次。发送暂停、续播键前核对前台进程和媒体按键会话，另查应用 UID 的音频活动及后台播放。进度只计播放器实际报告的增量。`playback` 只表示在同一个会话里看到目标包及播放中状态，不能证明音画输出正常。`bridge_errors` 保留桥接错误类别及可用的库偏移。汇总按运行模式、包名和系统 API 去重。
 
-The driver can follow a category with a second feature click. It checks up to three media session snapshots after a play action. `playback` requires the target package and playing state within one session. It cannot verify rendered frames or audible output. Results are unique per mode, package and Android API. `bridge_errors` lists bridge diagnostics with ELF offsets where available.
+The driver can follow a category with a second feature click. It checks up to three media session snapshots after a play action. `playback` requires the target package and playing state within one session. It cannot verify rendered frames or audible output. For com.xs.fm, sample up to three times at five-second intervals. Check the foreground process and media button session before pause and resume. Count only position changes reported by the player. Results are unique per mode, package and Android API. `bridge_errors` lists bridge diagnostics with ELF offsets where available.
 
 保留数据复测可为应用宝驱动设置 `AOTC_QQ_RESTARTS=1` 或 `2`。每次强停后直接重启，保留应用数据和对象缓存。首次启动记录不变。复测单独保存在 `evidence/restart-1/` 和 `evidence/restart-2/`，最后一次结束后卸载。此时 `restart_ms` 是保留数据重启的等待时间，不能代替首次启动结果。
 
