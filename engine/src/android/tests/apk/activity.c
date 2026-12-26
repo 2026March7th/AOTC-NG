@@ -13,10 +13,12 @@
 #include <fenv.h>
 #include <fcntl.h>
 #include <fnmatch.h>
+#include <fts.h>
 #include <libgen.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdarg.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -540,6 +542,25 @@ done:
     return pcm > 0;
 }
 
+_Static_assert(offsetof(FTSENT, fts_info) == 102 && offsetof(FTSENT, fts_name) == 120,
+               "unexpected guest file tree entry");
+static int check_file_walk(char* path, int fd) {
+    long limit = pathconf(path, _PC_NAME_MAX);
+    if (limit <= 0 || fpathconf(fd, _PC_NAME_MAX) != limit) return 0;
+    errno = 0;
+    if (fpathconf(fd, -1) != -1 || errno != EINVAL) return 0;
+
+    char* roots[] = {path, NULL};
+    FTS* tree = fts_open(roots, FTS_PHYSICAL | FTS_NOCHDIR | FTS_NOSTAT, NULL);
+    if (!tree) return 0;
+    FTSENT* node = fts_read(tree);
+    int ok = node && node->fts_level == FTS_ROOTLEVEL && node->fts_info == FTS_F &&
+             !strcmp(node->fts_path, path) && !strcmp(node->fts_name, strrchr(path, '/') + 1);
+    errno = 0;
+    ok = ok && !fts_read(tree) && !errno;
+    return !fts_close(tree) && ok;
+}
+
 static int check_io(ANativeActivity* activity) {
     if (!check_process(activity->internalDataPath)) return 0;
     if (accept4(-1, NULL, NULL, SOCK_CLOEXEC) != -1 || errno != EBADF) return 0;
@@ -572,7 +593,13 @@ static int check_io(ANativeActivity* activity) {
     if (length < 0 || (size_t)length >= sizeof path) return 0;
     int file = mkstemp(path);
     if (file < 0) return 0;
+    int walked = check_file_walk(path, file);
     unlink(path);
+    if (!walked) {
+        __android_log_print(ANDROID_LOG_ERROR, "AotcProbe", "file walk failed, errno=%d", errno);
+        close(file);
+        return 0;
+    }
     struct statfs fs;
     int allocated = !fstatfs(file, &fs) && fs.f_bsize && posix_fallocate64(file, 0, 4096) == 0 &&
                     !posix_fadvise(file, 0, 4096, POSIX_FADV_NORMAL) &&

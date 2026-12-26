@@ -82,6 +82,7 @@
 #include <sys/eventfd.h>
 #ifdef __ANDROID__
 #include <sys/timerfd.h>
+#include <fts.h>
 #include <ifaddrs.h>
 #include <regex.h>
 #include <mntent.h>
@@ -132,6 +133,21 @@ static void g_scandir(CPU* c, void* data) {
     int n = scandir(STR(0), PTR(1), scan.select ? scan_select : NULL, scan.compare ? scan_compare : NULL);
     scan = previous;
     X(0) = wide_int(n);
+}
+
+/* The LP64 entry layout is shared, but struct stat and function pointers
+   are ABI-specific. Keep these walks in the caller's working directory. */
+_Static_assert(offsetof(FTSENT, fts_info) == 102 && offsetof(FTSENT, fts_name) == 120,
+               "unexpected bionic file tree entry");
+static void g_fts_open(CPU* c, void* data) {
+    (void)data;
+    int flags = (int)X(1);
+    if (X(2) || !(flags & FTS_NOSTAT) || !(flags & FTS_NOCHDIR)) {
+        hle_set_errno(GNU_ENOTSUP);
+        X(0) = 0;
+        return;
+    }
+    X(0) = (uintptr_t)fts_open(PTR(0), flags, NULL);
 }
 #endif
 
@@ -2658,6 +2674,7 @@ const HleSymbol hle_posix[] = {
     P(statvfs), P(fstatvfs), P(timerfd_create), P(timerfd_settime), P(timerfd_gettime), P(mkdirat), P(renameat), P(fdopendir),
     P(__sched_cpucount), P(getprogname), P(mkostemp), A(renameat2, g_renameat2),
     P(setmntent), P(getmntent), P(endmntent),
+    P(pathconf), P(fpathconf), A(fts_open, g_fts_open), P(fts_read), P(fts_children), P(fts_set), P(fts_close),
     P(rewinddir), P(seekdir), P(telldir), PH(readdir64, readdir),
     A(scandir, g_scandir), A(scandir64, g_scandir), P(alphasort), PH(alphasort64, alphasort),
     P(posix_openpt), P(grantpt), P(unlockpt), P(ptsname), P(ptsname_r),
