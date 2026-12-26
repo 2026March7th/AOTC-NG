@@ -93,18 +93,21 @@ static int check_file_syscalls(void) {
     return !fclose(file) && ok;
 }
 
-static int check_openat(void) {
+static int check_openat(const char* directory, const char* path, int original) {
     /* O_DIRECTORY and O_NOFOLLOW have different ARM64 and x86-64 bits. */
     int flags = O_RDONLY | O_CLOEXEC | O_DIRECTORY;
     errno = ERANGE;
-    if (raw_svc(56, AT_FDCWD, (long)"/dev/zero", flags, 0) != -ENOTDIR || errno != ERANGE) return 0;
-    long dir = raw_svc(56, AT_FDCWD, (long)"/dev", flags, 0);
+    long bad = raw_svc(56, AT_FDCWD, (long)path, flags, 0);
+    if (bad >= 0) close((int)bad);
+    if (bad != -ENOTDIR || errno != ERANGE) return 0;
+    long dir = raw_svc(56, AT_FDCWD, (long)directory, flags, 0);
     if (dir < 0) return 0;
-    long fd = syscall(56, dir, "zero", O_RDONLY | O_CLOEXEC | O_NOFOLLOW, 0);
+    long fd = syscall(56, dir, strrchr(path, '/') + 1, O_RDONLY | O_CLOEXEC | O_NOFOLLOW, 0);
     int ok = raw_svc(57, dir, 0, 0, 0) == 0;
     if (fd < 0) return 0;
-    unsigned char byte = 1;
-    ok = ok && fcntl((int)fd, F_GETFD) == FD_CLOEXEC && read((int)fd, &byte, 1) == 1 && byte == 0;
+    struct stat a, b;
+    ok = ok && fcntl((int)fd, F_GETFD) == FD_CLOEXEC && !fstat(original, &a) && !fstat((int)fd, &b) &&
+         a.st_dev == b.st_dev && a.st_ino == b.st_ino;
     return !syscall(57, fd) && ok && syscall(57, -1) == -1 && errno == EBADF;
 }
 
@@ -609,8 +612,7 @@ static int check_io(ANativeActivity* activity) {
     if (link_offset() != 42) return 0;
     if (inline_words(0) || inline_words(6) != 42) return 0;
     if (hidden_switch(0) != 39 || hidden_switch(1) != 40 || hidden_switch(3) != 42) return 0;
-    if (!check_timer_syscalls() || !check_epoll() || !check_remap() ||
-        !check_file_syscalls() || !check_openat()) return 0;
+    if (!check_timer_syscalls() || !check_epoll() || !check_remap() || !check_file_syscalls()) return 0;
     errno = ERANGE;
     if (raw_svc(-1, 0, 0, 0, 0) != -ENOSYS || errno != ERANGE ||
         raw_svc(172, 0, 0, 0, 0) != getpid() || raw_svc(178, 0, 0, 0, 0) != gettid()) return 0;
@@ -632,10 +634,11 @@ static int check_io(ANativeActivity* activity) {
     if (length < 0 || (size_t)length >= sizeof path) return 0;
     int file = mkstemp(path);
     if (file < 0) return 0;
+    int opened = check_openat(activity->internalDataPath, path, file);
     int walked = check_file_walk(path, file);
     unlink(path);
-    if (!walked) {
-        __android_log_print(ANDROID_LOG_ERROR, "AotcProbe", "file walk failed, errno=%d", errno);
+    if (!opened || !walked) {
+        __android_log_print(ANDROID_LOG_ERROR, "AotcProbe", "openat=%d file walk=%d errno=%d", opened, walked, errno);
         close(file);
         return 0;
     }
