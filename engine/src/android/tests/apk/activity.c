@@ -13,6 +13,7 @@
 #include <fcntl.h>
 #include <fnmatch.h>
 #include <libgen.h>
+#include <math.h>
 #include <stdint.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -126,6 +127,26 @@ static int wide_args(wchar_t* text, size_t length, const wchar_t* format, ...) {
     int result = vswprintf(text, length, format, args);
     va_end(args);
     return result;
+}
+
+/* Resolve the ABI symbols explicitly. A C macro or compiler builtin would
+   classify the inputs in guest code and miss a broken bridge binding. */
+static int check_fp_symbols(void) {
+    int (*nan_d)(double) = dlsym(RTLD_DEFAULT, "isnan");
+    int (*inf_f)(float) = dlsym(RTLD_DEFAULT, "__isinff");
+    int (*finite_l)(long double) = dlsym(RTLD_DEFAULT, "isfinitel");
+    int (*normal_d)(double) = dlsym(RTLD_DEFAULT, "__isnormal");
+    int (*sign_l)(long double) = dlsym(RTLD_DEFAULT, "__signbitl");
+    int (*kind_f)(float) = dlsym(RTLD_DEFAULT, "__fpclassifyf");
+    int (*kind_d)(double) = dlsym(RTLD_DEFAULT, "__fpclassifyd");
+    int (*kind_l)(long double) = dlsym(RTLD_DEFAULT, "__fpclassifyl");
+    return nan_d && inf_f && finite_l && normal_d && sign_l && kind_f && kind_d && kind_l &&
+           nan_d(NAN) && !nan_d(INFINITY) && !nan_d(-0.) &&
+           inf_f(-INFINITY) && !inf_f(NAN) && finite_l(0x1p12000L) && !finite_l(INFINITY) &&
+           normal_d(-1.) && !normal_d(0x1p-1074) && sign_l(-0.L) && !sign_l(0.L) &&
+           kind_f(0x1p-149f) == FP_SUBNORMAL && kind_f(1.f) == FP_NORMAL &&
+           kind_d(-0.) == FP_ZERO && kind_d(INFINITY) == FP_INFINITE && kind_d(NAN) == FP_NAN &&
+           kind_l(0x1p-16494L) == FP_SUBNORMAL && kind_l(0x1p-16382L) == FP_NORMAL;
 }
 
 static int check_wide(void) {
@@ -463,7 +484,7 @@ static int check_io(ANativeActivity* activity) {
     errno = ERANGE;
     if (raw_syscall(-1) != -ENOSYS || errno != ERANGE ||
         raw_syscall(172) != getpid() || raw_syscall(178) != gettid()) return 0;
-    if (!check_pipe() || !check_runtime() || !check_wide()) return 0;
+    if (!check_pipe() || !check_runtime() || !check_wide() || !check_fp_symbols()) return 0;
     char buf[650], *text = NULL;
     if (checked_print(buf, 0, sizeof buf, "%s-%d%d%d%d", "arm", 6, 4, 2, 1) != 8 ||
         strcmp(buf, "arm-6421") || memmem(buf, 8, "642", 3) != buf + 4 ||
