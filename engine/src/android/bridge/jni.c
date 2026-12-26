@@ -414,10 +414,15 @@ static const char* write_stack(JNIEnv* env, void* stream) {
     void* lib = dlopen(file, RTLD_NOLOAD | RTLD_NOW | RTLD_LOCAL);
     if (!lib) return "namespace";
     typedef void* (*Write)(void*, const char*, long);
-    Write write_text = (Write)dlsym(lib, "_ZNSt3__113basic_ostreamIcNS_11char_traitsIcEEE5writeEPKcl");
-    const char* error = "writer";
-    if (write_text && dladdr((void*)write_text, &fn) && fn.dli_fbase == owner.dli_fbase &&
-        stream == dlsym(lib, "_ZNSt3__14cerrE")) {
+    const char* symbol = "_ZNSt3__113basic_ostreamIcNS_11char_traitsIcEEE5writeEPKcl";
+    Write write_text = (Write)dlsym(lib, symbol);
+    if (!write_text || !dladdr((void*)write_text, &fn) || fn.dli_fbase != owner.dli_fbase)
+        write_text = (Write)dlsym(RTLD_DEFAULT, symbol);
+    const char* error = NULL;
+    if (!write_text) error = "missing writer";
+    else if (!dladdr((void*)write_text, &fn) || fn.dli_fbase != owner.dli_fbase) error = "different image";
+    else if (fn.dli_saddr != (void*)write_text || !fn.dli_sname || strcmp(fn.dli_sname, symbol)) error = "address";
+    else {
         char* text;
         size_t size;
         error = "trace";
