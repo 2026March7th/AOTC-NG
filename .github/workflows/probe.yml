@@ -27,11 +27,92 @@ jobs:
       - name: Prepare system bridge probe
         run: |
           mkdir -p smoke/evidence
-          cp tests/store/{*.py,*.sh,*.tsv} smoke/
+          cp tests/store/{*.py,*.sh,*.c,*.tsv} smoke/
           (cd smoke && sha256sum -c SHA256SUMS)
           cd smoke
-          curl -fsSL --retry 2 https://github.com/koreader/koreader/releases/download/v2026.07.1/koreader-android-arm64-v2026.07.1.apk -o reader.apk
-          echo "89cecbe06eacd2ff7d91e37152d6beeb52809f2ca38060b6515ed8b00d152412  reader.apk" | sha256sum -c -
+          touch selection.tsv
+      - name: Build timing probes on a matched sample
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-34" "build-tools;34.0.0" >bt.log 2>&1 || { tail -c 600 bt.log; exit 1; }
+          cd smoke
+          sed -i '/^  timeout 20 adb uninstall org.aotc.timing/i\  adb logcat -d > "evidence/all-$1.log"' run.sh
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/26.3.11579264"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;26.3.11579264' >ndk.log 2>&1 || { tail -c 600 ndk.log; exit 1; }
+          AOTC_EXTENDED=1 bash benchmark.sh
+          sha256sum bench-*.apk | tee evidence/probes.txt
+      - name: Fetch the pinned Houdini comparison build
+        run: |
+          git init -q vendor
+          git -C vendor fetch --depth=1 https://github.com/YHYxxc/vendor_intel_proprietary_houdini.git 95e26fc3b261e480761c5e3994467131cef0e2f4
+          test "$(git -C vendor rev-parse FETCH_HEAD)" = 95e26fc3b261e480761c5e3994467131cef0e2f4
+          git -C vendor checkout FETCH_HEAD -- lib64 etc
+          cp -a vendor/lib64 smoke/houdini
+          cp vendor/etc/houdini/cpuinfo.arm64.txt smoke/
+          find smoke/houdini -name '*linker*'
+          readelf -d smoke/houdini/libhoudini.so | grep NEEDED
+          cp smoke/houdini/libhoudini.so smoke/
+          cd smoke
+          sed -i 's/-avd aotc /-avd aotc -wipe-data -writable-system /' start-avd.sh
+          sed '/^benchmark native/,$d' run.sh > once.sh
+          sed -n '/^# Only the private/,/^benchmark aotc/{ /^benchmark aotc/!p; }' run.sh > switch-aotc.sh
+          sed 's/libaotc.so/libhoudini.so/g;s/mount.txt/houdini-mount.txt/g;s/restart.log/restart-houdini.log/g' switch-aotc.sh >switch-houdini.sh
+          cat >setup-houdini.sh <<'SETUP'
+          label="$(adb shell ls -ZL "$so" | awk '{print $1}')"
+          adb shell 'ls -ldZ /system/bin/arm64* /system/lib64/libtcb* /system/lib64/arm64* /system/lib64/arm64/*linker*' || true
+          adb remount
+          adb reboot
+          sleep 10
+          timeout 100 adb wait-for-device
+          for _ in {1..75}; do
+            if timeout 6 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+            sleep 2
+          done
+          adb root
+          sleep 4
+          timeout 40 adb wait-for-device
+          adb remount
+          adb shell 'getprop ro.dalvik.vm.isa.arm64; getprop ro.build.version.sdk; getprop ro.product.cpu.abilist'
+          adb push houdini/libtcb.so /system/lib64/libtcb.so
+          adb shell chmod 644 /system/lib64/libtcb.so
+          adb shell chcon "$label" /system/lib64/libtcb.so
+          adb shell mkdir -p /system/etc/houdini && adb push cpuinfo.arm64.txt /system/etc/houdini/ && adb shell restorecon -R /system/etc/houdini || true
+          adb shell 'ls -lZ /system/bin/arm64/; ls -lZ /system/lib64/libtcb.so'
+          adb shell sha256sum /proc/1/root/system/lib64/libtcb.so
+          adb push houdini/arm64 /data/local/tmp/arm64
+          adb shell chcon -R "$label" /data/local/tmp/arm64
+          adb shell mount -o bind /data/local/tmp/arm64 /system/lib64/arm64
+          adb shell 'ls -lZ /proc/1/root/system/lib64/arm64/*linker*; ls -lZ /proc/1/root/system/lib64/libtcb.so'
+          adb shell sha256sum /proc/1/root/system/lib64/libtcb.so | tee evidence/tcb.txt
+          test "$(cut -d' ' -f1 evidence/tcb.txt)" = "$(sha256sum houdini/libtcb.so | cut -d' ' -f1)"
+          SETUP
+          cat >>once.sh <<'ONCE'
+          mode=$1
+          cp evidence/props.txt "evidence/props-$mode.txt"
+          adb shell sha256sum "$so" >"evidence/before-$mode.txt"
+          abi=arm64-v8a
+          case "$mode" in
+            native) abi=x86_64 ;;
+            ndk) ;;
+            aotc) source ./switch-aotc.sh ;;
+            houdini) source ./setup-houdini.sh; source ./switch-houdini.sh ;;
+            *) exit 1 ;;
+          esac
+          benchmark "$mode" "$abi"
+          adb emu kill
+          wait "$pid" || true
+          ONCE
+          cat >run.sh <<'SUITE'
+          set -eu
+          shuf -e native ndk aotc houdini | tee evidence/order.txt
+          result=0
+          for mode in $(cat evidence/order.txt); do
+            AOTC_EXTENDED=1 bash once.sh "$mode" || result=1
+            cp emulator.log "evidence/emulator-$mode.log"
+            if [[ $result != 0 ]]; then timeout 6 "$ANDROID_HOME/platform-tools/adb" emu kill || true; fi
+            sleep 4
+          done
+          exit "$result"
+          SUITE
       - name: Create a clean x86-64 AVD
         run: |
           set -eu
@@ -66,9 +147,9 @@ jobs:
             timeout 190 docker build --build-arg "BASE=$base" -t bridge-ci empty-context -f Dockerfile && break
           done
           docker image inspect bridge-ci >/dev/null
-      - name: Open a 240-line fixture, verify three pages and resume offline
+      - name: Compare the stock bridge and AOTC without external networking
         run: |
-          docker run --rm --network none -e AOTC_READER=1 --device=/dev/kvm --shm-size=1g \
+          docker run --rm --network none -e AOTC_QQ_OFFLINE=1 -e AOTC_QQ_DIALOGS=1 --device=/dev/kvm --shm-size=1g \
             -v "$ANDROID_HOME:$ANDROID_HOME:ro" -e ANDROID_HOME \
             -v "$PWD/smoke:$PWD/smoke" -w "$PWD/smoke" -e ANDROID_AVD_HOME="$PWD/smoke/avd" \
             bridge-ci bash -c 'python3 test_driver.py && bash run.sh'
@@ -79,6 +160,5 @@ jobs:
           path: smoke/evidence/
           if-no-files-found: warn
           retention-days: 4
-
 
 
