@@ -411,6 +411,27 @@ class DriverTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             reader.fingerprint(Image.new("L", (720, 1100)), menu=True)
 
+    def test_reader_guide_does_not_count_as_the_document(self):
+        with TemporaryDirectory() as tmp, patch.object(reader, "OUT", Path(tmp)), \
+                patch.object(reader, "checked") as command, patch.object(reader, "shot"), \
+                patch.object(reader, "fingerprint") as digest, patch("time.sleep"):
+            current = unittest.mock.Mock()
+            self.assertEqual(reader.document_after_guide("unknown", current), "unknown")
+            command.assert_not_called()
+            first = Path(tmp, "first.png")
+            first.write_bytes(b"guide")
+            digest.side_effect = [reader.QUICKSTART, reader.PAGES["first"]]
+            self.assertEqual(reader.document_after_guide(reader.QUICKSTART, current), reader.PAGES["first"])
+            self.assertEqual(Path(tmp, "quickstart.png").read_bytes(), b"guide")
+            command.assert_called_once_with(reader.OPEN_DOCUMENT)
+            self.assertEqual(current.call_count, 3)
+            Path(tmp, "quickstart.png").rename(first)
+            digest.side_effect = None
+            digest.return_value = reader.QUICKSTART
+            with self.assertRaisesRegex(RuntimeError, "chapter.txt"):
+                reader.document_after_guide(reader.QUICKSTART, current)
+            self.assertEqual(command.call_count, 2)
+
     def test_reader_play_button(self):
         # White triangle on the pinned 720x1280 mini-player. Store the spans
         # of the binary mask only, without text or surrounding imagery.

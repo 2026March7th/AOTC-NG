@@ -12,6 +12,9 @@ from drive import foreground, profiles, sh, shot
 PKG = "org.koreader.launcher"
 APK = "89cecbe06eacd2ff7d91e37152d6beeb52809f2ca38060b6515ed8b00d152412"
 OUT = Path("evidence/reader")
+OPEN_DOCUMENT = ("am start -a android.intent.action.VIEW -d file:///sdcard/Download/chapter.txt "
+                 f"-t text/plain -n {PKG}/.MainActivity")
+QUICKSTART = "21bc624b618b8596bacad3af2f59d564d1b066f9df9ad112dd9cf1c84e3d05a7"
 # Body digests from the original 15-page fixture on both pinned images.
 PAGES = {
     "first": "174348023227e6a8c5119a7b486b22837bd01fe098b55f6270236a87fc77e25e",
@@ -60,9 +63,25 @@ def install():
     checked("logcat -c")
 
 
+def document_after_guide(first, current):
+    if first != QUICKSTART:
+        return first
+    # v2026.07.1 may consume the original VIEW intent on first launch.
+    # Preserve the guide, resend exactly once, and require the same PID.
+    current()
+    (OUT / "first.png").rename(OUT / "quickstart.png")
+    checked(OPEN_DOCUMENT)
+    for _ in range(8):
+        time.sleep(2)
+        current()
+        first = fingerprint(shot(OUT / "first.png"))
+        if first == PAGES["first"]:
+            return first
+    raise RuntimeError("reader did not open chapter.txt after the quickstart guide")
+
+
 def navigate():
-    checked(f"am start -a android.intent.action.VIEW -d file:///sdcard/Download/chapter.txt "
-            f"-t text/plain -n {PKG}/.MainActivity")
+    checked(OPEN_DOCUMENT)
     time.sleep(3)
     pid = checked("pidof " + PKG)
     if not pid.isdigit():
@@ -98,6 +117,8 @@ def navigate():
         for label, x, y in (("first", 535, 900), ("second", 946, 905), ("third", 946, 905),
                             ("back2", 110, 900), ("back1", 110, 900), ("menu", 540, 135)):
             pages[label] = step(label, x, y)
+            if label == "first":
+                pages[label] = document_after_guide(pages[label], current)
             print(label, pages[label][:16], flush=True)
         (OUT / "pages.json").write_text(json.dumps(pages, indent=2))
         if pages != dict(PAGES, back1=PAGES["first"], back2=PAGES["second"]):
