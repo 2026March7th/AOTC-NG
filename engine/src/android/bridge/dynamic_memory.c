@@ -201,17 +201,31 @@ done:
     return handled;
 }
 
+/* Caller holds memory.lock and supplies an aligned instruction address. */
+static const Span* code_at(uint64_t pc) {
+    size_t i = find(pc);
+    if (i == memory.count || memory.spans[i].lo > pc || !(memory.spans[i].prot & PROT_EXEC)) return NULL;
+    return &memory.spans[i];
+}
+
+bool dynamic_executable(uint64_t pc) {
+    if (!pc || (pc & 3)) return false;
+    pthread_mutex_lock(&memory.lock);
+    bool ok = code_at(pc) != NULL;
+    pthread_mutex_unlock(&memory.lock);
+    return ok;
+}
+
 bool dynamic_fetch(uint64_t pc, DynamicImage* image) {
     if (!pc || (pc & 3)) return false;
     pthread_mutex_lock(&memory.lock);
-    size_t i = find(pc);
-    bool ok = i < memory.count && memory.spans[i].lo <= pc && (memory.spans[i].prot & PROT_EXEC);
+    const Span* span = code_at(pc);
+    bool ok = span != NULL;
     if (ok) {
-        Span s = memory.spans[i];
         image->pc = pc;
-        image->generation = s.generation;
+        image->generation = span->generation;
         image->link_epoch = atomic_load_explicit(&dynamic_epoch, memory_order_acquire);
-        image->writable = (s.prot & PROT_WRITE) != 0;
+        image->writable = (span->prot & PROT_WRITE) != 0;
         /* Never read the next page. A writable instruction can change even
            without an IC IVAU. Compare the actual word before each dispatch. */
         size_t bytes = memory.page - pc % memory.page;
@@ -233,11 +247,9 @@ bool dynamic_fetch(uint64_t pc, DynamicImage* image) {
 size_t dynamic_words(uint64_t pc, uint64_t epoch, uint32_t* words, size_t capacity) {
     if (!pc || (pc & 3) || !capacity) return 0;
     pthread_mutex_lock(&memory.lock);
-    size_t i = find(pc);
+    const Span* span = code_at(pc);
     size_t n = 0;
-    int wx = PROT_WRITE | PROT_EXEC;
-    if (epoch == atomic_load_explicit(&dynamic_epoch, memory_order_acquire) &&
-        i < memory.count && memory.spans[i].lo <= pc && (memory.spans[i].prot & wx) == wx) {
+    if (span && (span->prot & PROT_WRITE) && epoch == atomic_load_explicit(&dynamic_epoch, memory_order_acquire)) {
         n = (memory.page - pc % memory.page) / 4;
         if (n > capacity) n = capacity;
         const uint32_t* p = (const uint32_t*)(uintptr_t)pc;

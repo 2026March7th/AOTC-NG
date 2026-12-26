@@ -101,6 +101,7 @@ python3 "$here/pad_dynstr.py" "$arm/libsibling.so"
 #include <dlfcn.h>
 #include <stdint.h>
 #include <android/bitmap.h>
+#include <sys/mman.h>
 #include <stdio.h>
 #include <stdarg.h>
 #include <unistd.h>
@@ -231,6 +232,32 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_critical(int a, int b, int c, i
     return a + b + c + d + e + f + g + h + i;
 }
 JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_answer(JNIEnv* env, jclass cls, jint n) { return twice(n); }
+/* An anonymous critical JNI callback with an address that survives changes
+   of permissions and contents. Only the guest creates or modifies it. */
+JNIEXPORT jlong JNICALL Java_org_aotc_probe_Probe_callback(jint step) {
+    static uint32_t* words;
+    size_t page = (size_t)getpagesize();
+    int rw = PROT_READ | PROT_WRITE;
+    if (step == 0) {
+        words = mmap(NULL, page, rw, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (words == MAP_FAILED) return 0;
+        words[0] = 0x11000400; /* add w0,w0,#1 */
+        words[1] = 0xd65f03c0; /* ret */
+        return (jlong)(uintptr_t)words;
+    }
+    if (step == 1) return mprotect(words, page, PROT_READ | PROT_EXEC);
+    if (step == 2) {
+        if (mprotect(words, page, rw | PROT_EXEC)) return -1;
+        words[0] = 0x11000800; /* add w0,w0,#2 */
+        return 0;
+    }
+    if (step == 3) {
+        words[0] = 0x11000c00; /* add w0,w0,#3 */
+        return 0;
+    }
+    if (step == 4) return mprotect(words, page, PROT_NONE);
+    return munmap(words, page);
+}
 JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_platform(jlong entry) {
     int (*parse)(const char*) = (int (*)(const char*))(uintptr_t)entry;
     return parse("42");

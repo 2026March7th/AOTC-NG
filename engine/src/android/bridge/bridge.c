@@ -913,6 +913,12 @@ bool bridge_covers_code(uint64_t address, size_t size) {
 }
 
 bool bridge_is_guest_code(uint64_t address) {
+#ifdef __ANDROID__
+    /* ART also asks about direct method pointers before their first call.
+       Recognize only the guest's executable mappings, never host stubs.
+       The trampoline re-enters dispatch and validates the current bytes. */
+    if (b.hybrid && (address < b.lo || address >= b.hi)) return dynamic_executable(address);
+#endif
     if ((address & 3) || address < b.lo || address >= b.exports_base) return false;
     pthread_mutex_lock(&b.lock);
     const CodeRange* range = range_of(address);

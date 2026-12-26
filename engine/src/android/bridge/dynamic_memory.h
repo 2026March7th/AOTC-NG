@@ -20,6 +20,7 @@ typedef struct {
     uint32_t words[64];
 } DynamicImage;
 bool dynamic_fetch(uint64_t pc, DynamicImage* image);
+bool dynamic_executable(uint64_t pc);
 bool dynamic_same(const DynamicImage* a, const DynamicImage* b);
 
 /* RX links need the epoch alone. Mutable links must additionally check

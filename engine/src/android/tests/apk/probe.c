@@ -198,6 +198,23 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
         CHECK(snapshot.fills == 1 && snapshot.jit >= calls + 2 && !snapshot.fault);
         __android_log_print(ANDROID_LOG_INFO, "AotcProbe", "hybrid fills=1 reused=1 aot=%" PRIu64
                             " jit=%" PRIu64, (uint64_t)snapshot.aot, (uint64_t)snapshot.jit);
+        typedef jlong (*Configure)(jint);
+        Configure configure = (Configure)nb->getTrampolineWithJNICallType(
+            lib, "Java_org_aotc_probe_Probe_callback", "JI", 2, AOTC_JNI_CRITICAL);
+        CHECK(configure);
+        void* raw = (void*)(uintptr_t)configure(0);
+        CHECK(raw && !nb->isNativeBridgeFunctionPointer(raw));
+        CHECK(!configure(1) && nb->isNativeBridgeFunctionPointer(raw));
+        CHECK(!nb->isNativeBridgeFunctionPointer((char*)raw + 1));
+        void* stub = nb->getTrampolineForFunctionPointer(raw, "II", 2, AOTC_JNI_CRITICAL);
+        CHECK(stub && stub != raw && !nb->isNativeBridgeFunctionPointer(stub));
+        Intermediate callback = (Intermediate)stub;
+        CHECK(callback(40) == 41 && callback(41) == 42);
+        CHECK(!configure(2) && nb->isNativeBridgeFunctionPointer(raw) && callback(40) == 42);
+        CHECK(!configure(3) && callback(40) == 43);
+        CHECK(!configure(4) && !nb->isNativeBridgeFunctionPointer(raw));
+        CHECK(!configure(5) && !nb->isNativeBridgeFunctionPointer(raw));
+        __android_log_print(ANDROID_LOG_INFO, "AotcProbe", "anonymous JNI callback 41 42 43 revoked");
     }
     result = answer(env, cls, 18);
     typedef void (*OnUnload)(JavaVM*, void*);

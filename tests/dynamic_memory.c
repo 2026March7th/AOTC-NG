@@ -67,6 +67,7 @@ int main(void) {
     uint64_t pc = lo + page;
     uint32_t* words = (uint32_t*)(uintptr_t)pc;
     words[0] = 41;
+    assert(!dynamic_executable(pc) && !dynamic_executable((uintptr_t)&main));
     assert(!dynamic_fetch(pc, &a));
     assert(!dynamic_fetch(UINT64_MAX - 3, &a));
     assert(request(DYN_MAP, 0, page, RX, MAP_SHARED | MAP_ANONYMOUS, -1) == -EACCES);
@@ -75,6 +76,7 @@ int main(void) {
     assert(request(DYN_PROTECT, pc, UINT64_MAX, RX, 0, 0) == -EINVAL);
     assert(request(DYN_PROTECT, (uintptr_t)&a & ~(page - 1), page, RX, 0, 0) == -EACCES);
     protect(pc, 1, RX);
+    assert(dynamic_executable(pc) && !dynamic_executable(pc + 1) && !dynamic_executable(pc + page));
     assert(!dynamic_fetch(lo, &a) && !dynamic_fetch(pc + page, &a) && !dynamic_fetch(pc + 1, &a));
     assert(dynamic_fetch(pc, &a) && a.count > 1 && a.words[0] == 41 && !a.writable);
     assert(!dynamic_word_matches(pc, a.link_epoch, 41));
@@ -88,6 +90,7 @@ int main(void) {
     release(data, page);
     assert(atomic_load(&dynamic_epoch) == a.link_epoch);
     protect(pc, page, PROT_NONE);
+    assert(!dynamic_executable(pc));
     assert(atomic_load(&dynamic_epoch) != a.link_epoch);
     assert(!dynamic_fetch(pc, &b));
     protect(pc, page, RX);
@@ -117,6 +120,7 @@ int main(void) {
     assert(dynamic_fetch(pc, &b) && !b.words[0]);
 #endif
     release(pc, 1);
+    assert(!dynamic_executable(pc));
     assert(!dynamic_word_matches(pc, b.link_epoch, 0));
     assert(!dynamic_word_matches(pc, atomic_load(&dynamic_epoch), 0));
     assert(!dynamic_fetch(pc, &b) && dynamic_fetch(lo, &a) && dynamic_fetch(pc + page, &b));
