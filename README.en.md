@@ -8,7 +8,7 @@ By default compilation happens on first library load, before constructors run. T
 
 [Translation modes and limits](docs/HOW-TO-EDIT.en.md) · The default `hybrid` mode loads or builds a static object first. JIT recovery handles missing indirect entries only within translated, immutable ELF text. Set `AOTC_MODE=static` to disable recovery. Anonymous executable pages and self-modifying code remain unsupported.
 
-**[120 apps on two images and nine performance comparisons](docs/review/round-1.en.md)** · [Earlier results](docs/STATIC-AOT.en.md). Initial launches may include compilation. Some apps fail during initialization, rendering or background work. ABI selection, a visible window and successful feature use are separate checks.
+**[120 apps on two images and nine performance comparisons](docs/review/round-2.en.md)** · [First round](docs/review/round-1.en.md) · [Earlier results](docs/STATIC-AOT.en.md). Initial launches may include compilation. Some apps fail during initialization, rendering or background work. ABI selection, a visible window and successful feature use are separate checks.
 
 ## Include the bridge in a system image
 

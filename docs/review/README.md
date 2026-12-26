@@ -2,7 +2,7 @@
 
 [English](README.en.md) · [全仓清单](inventory.tsv) · [审查记录](ledger.tsv) · [0xc 样本](../measurements/fault-0xc.tsv)
 
-[首轮审查、应用回归与四组性能对照](round-1.md)
+[第二轮回归与缓存对照](round-2.md) · [首轮审查、应用回归与四组性能对照](round-1.md)
 
 ## 如何核对
 

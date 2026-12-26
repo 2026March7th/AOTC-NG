@@ -2,7 +2,7 @@
 
 [中文](README.md) · [Inventory](inventory.tsv) · [Review ledger](ledger.tsv) · [0xc cases](../measurements/fault-0xc.tsv)
 
-[First review, application regression and four-way benchmarks](round-1.en.md)
+[Second round and cache measurements](round-2.en.md) · [First review, application regression and four-way benchmarks](round-1.en.md)
 
 The inventory covers every staged path except itself. The source denominator includes the engine, scripts, tests and workflows. Data, packaging, binaries and documentation have separate totals. Deleted files receive no credit. Upstream ScarletNX files fetched at build time need a separate review.
 
