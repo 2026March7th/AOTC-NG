@@ -476,7 +476,7 @@ static void g_popen(CPU* c, void* data) {
 
 /* ---- the open flags ---- */
 
-static int open_flags(uint64_t guest) {
+int hle_open_flags(uint64_t guest) {
 #if defined(__linux__) && defined(__x86_64__)
     /* those whose AArch64 values differ from x86-64's */
     int flags = (int)guest & ~(0x4000 | 0x8000 | 0x10000 | 0x20000);
@@ -527,7 +527,7 @@ static void g_open(CPU* c, void* data) {
         X(0) = wide_int(own);
         return;
     }
-    X(0) = wide_int(open_host(STR(0), open_flags(X(1)), (int)X(2)));
+    X(0) = wide_int(open_host(STR(0), hle_open_flags(X(1)), (int)X(2)));
 }
 static void g_open_2(CPU* c, void* data) {
     (void)data;
@@ -536,7 +536,7 @@ static void g_open_2(CPU* c, void* data) {
         X(0) = wide_int(own);
         return;
     }
-    X(0) = wide_int(open_host(STR(0), open_flags(X(1)), 0));
+    X(0) = wide_int(open_host(STR(0), hle_open_flags(X(1)), 0));
 }
 
 /* fcntl: Linux's commands. F_DUPFD to F_SETFL are 0 to 4 on every POSIX host */
@@ -581,7 +581,7 @@ static void g_fcntl(CPU* c, void* data) {
         int r = fcntl(fd, F_GETFL);
         X(0) = r < 0 ? (uint64_t)-1 : guest_flags(r);
     } else if (cmd == F_SETFL) {
-        X(0) = wide_int(fcntl(fd, F_SETFL, open_flags(X(2))));
+        X(0) = wide_int(fcntl(fd, F_SETFL, hle_open_flags(X(2))));
     } else {
         X(0) = wide_int(fcntl(fd, cmd, X(2)));
     }
@@ -616,7 +616,7 @@ static void g_fcntl(CPU* c, void* data) {
         X(0) = r < 0 ? (uint64_t)-1 : guest_flags(r);
         break;
     }
-    case L_F_SETFL: X(0) = wide_int(fcntl(fd, F_SETFL, open_flags(X(2)) & (O_APPEND | O_NONBLOCK))); break;
+    case L_F_SETFL: X(0) = wide_int(fcntl(fd, F_SETFL, hle_open_flags(X(2)) & (O_APPEND | O_NONBLOCK))); break;
     case L_F_GETLK:
     case L_F_SETLK:
     case L_F_SETLKW: X(0) = wide_int(lock_command(c, fd, cmd)); break;
@@ -985,10 +985,10 @@ static int64_t open_at(CPU* c, uint64_t dirfd, const char* path, uint64_t flags,
     }
 #ifdef _WIN32
     if (!win_at_ok(c, "openat", dirfd, path)) return -1;
-    return open(path, open_flags(flags), (int)mode);
+    return open(path, hle_open_flags(flags), (int)mode);
 #else
     (void)c;
-    int host = open_flags(flags);
+    int host = hle_open_flags(flags);
     return nofollow_error(openat(at_dir(dirfd), path, host, (mode_t)mode), host);
 #endif
 }
@@ -1009,7 +1009,7 @@ static void g_openat_2(CPU* c, void* data) {
 /* creat(path, mode) is open(path, O_CREAT | O_WRONLY | O_TRUNC, mode) */
 static void g_creat(CPU* c, void* data) {
     (void)data;
-    X(0) = wide_int(open(STR(0), open_flags(GNU_O_CREAT | GNU_O_WRONLY | GNU_O_TRUNC), (int)X(1)));
+    X(0) = wide_int(open(STR(0), hle_open_flags(GNU_O_CREAT | GNU_O_WRONLY | GNU_O_TRUNC), (int)X(1)));
 }
 
 static void g_pwrite(CPU* c, void* data) {

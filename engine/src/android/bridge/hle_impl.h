@@ -33,6 +33,8 @@ void hle_set_d(CPU* c, double value);
 void hle_set_f(CPU* c, float value);
 /* the host FILE of a guest FILE*: the host's own, or stdin, stdout or stderr for bionic's __sF[0..2] */
 FILE* hle_file(uint64_t guest);
+/* Translate ARM64 open flags for both libc and direct file syscalls. */
+int hle_open_flags(uint64_t guest);
 /* The guest's thread-local errno, in Linux's numbers as bionic's are. Each HLE
    call (bridge.c's call_export) sets it from the host's errno that the call left, in the
    guest's numbers: hle_errno_begin before the call, hle_errno_end after it. hle_set_errno sets it from a Linux number

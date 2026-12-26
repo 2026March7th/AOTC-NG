@@ -485,6 +485,11 @@ static bool overlaps_code(const CPU* c, uint64_t address, uint64_t size) {
    descriptor, must be converted from x86-64 to the 128-byte ARM64 layout. */
 static long file_syscall(long number, const uint64_t a[6]) {
     int fd = (int)a[0];
+    if (number == 56) { /* openat */
+        int opened = openat(fd, (const char*)(uintptr_t)a[1], hle_open_flags(a[2]), (mode_t)a[3]);
+        return opened < 0 ? -errno : opened;
+    }
+    if (number == 57) return host_close(fd) ? -errno : 0; /* close */
     if (number == 63) { /* read */
         ssize_t n = read(fd, (void*)(uintptr_t)a[1], a[2]);
         return n < 0 ? -errno : n;
@@ -503,7 +508,7 @@ static long file_syscall(long number, const uint64_t a[6]) {
 
 long hle_kernel_syscall(long number, const uint64_t a[6], CPU* c, bool* known) {
 #ifdef __ANDROID__
-    if (number == 63 || number == 79 || number == 80) {
+    if (number == 56 || number == 57 || number == 63 || number == 79 || number == 80) {
         int saved = errno;
         long result = file_syscall(number, a);
         errno = saved;

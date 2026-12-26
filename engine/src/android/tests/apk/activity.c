@@ -93,6 +93,21 @@ static int check_file_syscalls(void) {
     return !fclose(file) && ok;
 }
 
+static int check_openat(void) {
+    /* O_DIRECTORY and O_NOFOLLOW have different ARM64 and x86-64 bits. */
+    int flags = O_RDONLY | O_CLOEXEC | O_DIRECTORY;
+    errno = ERANGE;
+    if (raw_svc(56, AT_FDCWD, (long)"/dev/zero", flags, 0) != -ENOTDIR || errno != ERANGE) return 0;
+    long dir = raw_svc(56, AT_FDCWD, (long)"/dev", flags, 0);
+    if (dir < 0) return 0;
+    long fd = syscall(56, dir, "zero", O_RDONLY | O_CLOEXEC | O_NOFOLLOW, 0);
+    int ok = raw_svc(57, dir, 0, 0, 0) == 0;
+    if (fd < 0) return 0;
+    unsigned char byte = 1;
+    ok = ok && fcntl((int)fd, F_GETFD) == FD_CLOEXEC && read((int)fd, &byte, 1) == 1 && byte == 0;
+    return !syscall(57, fd) && ok && syscall(57, -1) == -1 && errno == EBADF;
+}
+
 static int check_timer_syscalls(void) {
     errno = ERANGE;
     if (raw_svc(85, -1, 0, 0, 0) != -EINVAL || errno != ERANGE) return 0;
@@ -594,7 +609,8 @@ static int check_io(ANativeActivity* activity) {
     if (link_offset() != 42) return 0;
     if (inline_words(0) || inline_words(6) != 42) return 0;
     if (hidden_switch(0) != 39 || hidden_switch(1) != 40 || hidden_switch(3) != 42) return 0;
-    if (!check_timer_syscalls() || !check_epoll() || !check_remap() || !check_file_syscalls()) return 0;
+    if (!check_timer_syscalls() || !check_epoll() || !check_remap() ||
+        !check_file_syscalls() || !check_openat()) return 0;
     errno = ERANGE;
     if (raw_svc(-1, 0, 0, 0, 0) != -ENOSYS || errno != ERANGE ||
         raw_svc(172, 0, 0, 0, 0) != getpid() || raw_svc(178, 0, 0, 0, 0) != gettid()) return 0;
