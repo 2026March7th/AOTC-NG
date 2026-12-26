@@ -33,3 +33,11 @@
 -                if (resolve(loader, ld, i, ELF64_R_SYM(r[k].r_info), &t, error, error_size)) return -1;
 +                if (resolve(loader, ld, i, ELF64_R_SYM(r[k].r_info), type, &t, error, error_size)) return -1;
                  if (r[k].r_offset <= target->sh_size) {
+@@ -1176,3 +1182,6 @@
+                      (unsigned long)(loader->region[i].size >> 10));
+-            goto done;
++#if defined(__ANDROID__) && defined(__x86_64__)
++            if (!publish) rc = -ENOSPC; /* private module can retry in a fresh arena */
++#endif
++            goto done;
+         }
