@@ -119,25 +119,38 @@ def translation_control(xml, typed):
         return None
     nodes = [node for node in tree.iter("node") if node.get("package") == TRANSLATE[0]
              and node.get("visible-to-user") != "false" and node.get("enabled") == "true"]
-    label = lambda node: (node.get("text") or node.get("content-desc") or "").strip()
+    def label(node):
+        return (node.get("text") or node.get("content-desc") or "").strip()
+
     labels = {label(n) for n in nodes}
     if RESTRICTED.search("\n".join(labels)):
         return None
-    if typed:
-        words = {v.casefold() for v in labels}
-        if {"sunflower", "girasol"} <= words:
-            return "result"
-        return None
-    if {"Cancel", "Sign In"} <= labels:
+    if not typed and {"Cancel", "Sign In", "Back up your translation history"} <= labels:
         target, role = "Cancel", "dismiss"
     else:
+        languages = [label(n) for n in nodes if label(n) in {"English", "Spanish"}]
+        if languages != ["English", "Spanish"]:
+            return None
         editors = [n for n in nodes if n.get("class") == "android.widget.EditText"]
-        if len(editors) == 1:
-            field = editors[0]
-            if (field.get("focused") == "true" and field.get("password") == "false"
-                    and label(field) in {"", "Enter text", "Translate text"}):
+        if len(editors) != 1 or editors[0].get("password") != "false":
+            return None
+        field = editors[0]
+        if typed:
+            if label(field) != "sunflower":
+                return None
+            if {"Can't translate", "Try again"} <= labels:
+                target, role = "Try again", "retry"
+            elif any(n.get("class") == "android.widget.TextView" and label(n).casefold() == "girasol"
+                     for n in nodes):
+                return "result"
+            else:
+                return None
+        elif label(field) in {"", "Enter text", "Translate text"}:
+            if field.get("focused") == "true":
                 return "type"
-        target, role = "Translate text", "feature"
+            target, role = "Translate text", "feature"
+        else:
+            return None
     points = set()
     for node in nodes:
         if label(node) != target or node.get("checkable") == "true":
@@ -302,6 +315,8 @@ def exercise(row, folder, component, pid):
 
     reader = pkg == "com.xs.fm" and row.get("version") == "6.8.6.32"
     translate = (pkg, row.get("version")) == TRANSLATE
+    if translate:
+        row["translation_verified"] = False
     for step in range(15 if reader else 8):
         if dismiss_permission():
             continue
@@ -328,6 +343,8 @@ def exercise(row, folder, component, pid):
                 row["query_entered"] = True
                 time.sleep(4)
                 continue
+            if choice and choice[0] == "retry":
+                row["translation_error"] = True
             if not choice or any(a["label"] == choice[1] for a in actions):
                 time.sleep(2)
                 continue

@@ -8,12 +8,14 @@ import sys
 
 from fetch_qq import manifest
 from report import read_results
+from yingyongbao import TRANSLATE
 
 APIS = ("36", "37")
 COLUMNS = ("api", "package", "version", "status", "abi", "loaded", "opened", "background", "resumed", "same_process",
            "crash", "anr", "recovered", "tapped", "feature_changed", "playback", "audio_active", "paused",
            "played_again", "background_playing", "background_audio", "media_progress_ms", "listening_pass",
-           "denied_permission_on_resume", "arm64_executed",
+           "denied_permission_on_resume", "query_entered", "translation_error", "translation_verified",
+           "translation_pass", "arm64_executed",
            "prepared", "prepare_ms", "aot_dispatches", "jit_dispatches", "jit_percent", "jit_fills", "object_hits", "backend_calls",
            "static_build_ms", "static_load_ms", "jit_ms", "compile_wait_ms", "cold_ms", "display_ms", "fault_blocks",
            "fault_instructions", "bridge_errors", "shard", "bridge_sha256")
@@ -31,6 +33,12 @@ def listening_pass(row):
             and recovered(row) and type(progress) is int and progress > 0
             and all(row.get(k) is True for k in ("arm64_executed", "feature", "playback", "audio_active",
                                                 "paused", "played_again", "background_playing", "background_audio")))
+
+
+def translation_pass(row):
+    return ((row.get("package"), row.get("version")) == TRANSLATE
+            and recovered(row) and row.get("translation_error", False) is False
+            and all(row.get(k) is True for k in ("arm64_executed", "feature", "query_entered", "translation_verified")))
 
 
 def matrix(folder, records, apps, digest, baseline=False):
@@ -59,6 +67,8 @@ def matrix(folder, records, apps, digest, baseline=False):
             result["arm64_executed"] = row.get("abi") == "arm64-v8a" and sum(counts) > 0
         if pkg == "com.xs.fm" and "media_progress_ms" in result:
             result["listening_pass"] = listening_pass(result)
+        if pkg == TRANSLATE[0] and "translation_verified" in result:
+            result["translation_pass"] = translation_pass(result)
         yield result
     for api, pkg in expected.keys() - seen:
         yield dict(api=api, package=pkg, version=expected[api, pkg]["version"], status="missing")

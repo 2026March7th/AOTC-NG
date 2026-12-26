@@ -23,6 +23,30 @@ import report
 
 
 class DriverTest(unittest.TestCase):
+    def test_translation_requires_correct_input_and_visible_result(self):
+        pkg, version = yingyongbao.TRANSLATE
+        query = yingyongbao.translation_control
+
+        def screen(source="Translate text", answer="girasol", password="false", target="Spanish"):
+            nodes = [(source, "EditText"), (answer, "TextView"), ("English", "Button"), (target, "Button")]
+            return "<hierarchy>" + "".join(
+                f'<node package="{pkg}" text="{text}" enabled="true" focused="true" password="{password}" '
+                f'class="android.widget.{kind}" bounds="[12,60][120,180]"/>' for text, kind in nodes) + "</hierarchy>"
+
+        self.assertEqual(query(screen(), False), "type")
+        self.assertEqual(query(screen("sunflower"), True), "result")
+        for xml in (screen("sunflower", "sunflower"), screen("other"), screen("sunflower", target="French"),
+                    screen("sunflower").replace(pkg, "other"), screen("sunflower", password="true"), "bad"):
+            self.assertIsNone(query(xml, True))
+        self.assertIsNone(query(screen(password="true"), False))
+        row = dict(package=pkg, version=version, status="feature-observed", arm64_executed=True,
+                   feature=True, query_entered=True, translation_verified=True, opened=True, background=True,
+                   same_process=True, resumed=True, crash=False, anr=False)
+        self.assertTrue(daily_matrix.translation_pass(row))
+        for key in ("query_entered", "translation_verified", "arm64_executed", "same_process"):
+            self.assertFalse(daily_matrix.translation_pass({**row, key: False}))
+        self.assertFalse(daily_matrix.translation_pass(dict(row, translation_error=True)))
+
     def test_cache_pair(self):
         orders = list(cache_pair.orders("test"))
         self.assertEqual(len(orders), 13)
