@@ -1089,7 +1089,8 @@ static unsigned compose_target(VkFormat format) {
    submission on the presenting queue that waits for the present's semaphores and signals *done, which the present
    waits for instead. False when nothing is blended, and the present goes as the guest made it */
 static bool compose_begin(VkQueue queue, const VkPresentInfoKHR* info, VkSemaphore* done) {
-    if (!window_host || !window_host->layer || info->swapchainCount != 1 || !HLE_LAYER_MEMORY) return false;
+    if (!HLE_LAYER_MEMORY) return false;
+    if (!window_host || !window_host->layer || info->swapchainCount != 1) return false;
     pthread_mutex_lock(&compose_lock);
     HleLayer layer;
     bool ok = window_host->layer(&layer);

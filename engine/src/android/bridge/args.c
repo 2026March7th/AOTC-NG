@@ -91,7 +91,8 @@ static Value read_value(GuestArgs* a, enum Kind kind) {
     if (kind == DOUBLE) v.real = args_double(a);
 #if defined(__ANDROID__) && defined(__LP64__)
     else if (kind == QUAD) {
-        _Static_assert(sizeof(long double) == 16 && LDBL_MANT_DIG == 113, "binary128 required");
+        _Static_assert(sizeof(long double) == 16, "16-byte long double required");
+        _Static_assert(LDBL_MANT_DIG == 113, "binary128 required");
         const void* src;
         if (a->va && a->vr_offs < 0) {
             src = (const void*)(uintptr_t)(a->vr_top + (uint64_t)(int64_t)a->vr_offs);
@@ -142,7 +143,7 @@ static int render(void* out, size_t left, bool wide, const Field* f, GuestArgs* 
         size_t i = 0;
         do { spec[i] = (wchar_t)f->spec[i]; } while (f->spec[i++]);
     }
-    int star[2];
+    int star[2] = {0};
     for (int i = 0; i < f->stars; ++i)
         star[i] = (int)(values ? values[f->index[i]].integer : args_int(a));
 #define PRINT(...) (wide ? swprintf(out, left, spec, __VA_ARGS__) : snprintf(out, left, f->spec, __VA_ARGS__))
