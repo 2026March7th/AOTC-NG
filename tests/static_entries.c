@@ -4,9 +4,38 @@
 #include <string.h>
 #include "../engine/src/android/bridge/function_name.h"
 typedef void (*GuestFn)(void);
+#include "../engine/src/android/bridge/function_runs.h"
 #include "../engine/src/android/bridge/static_entries.h"
 
 static void dummy(void) {}
+static void other(void) {}
+
+static void check_runs(void) {
+    const size_t ids[] = {0, 0, 1, 0, 0, 0};
+    const size_t distinct[] = {1, 2, 3};
+    assert(!aotc_run_count(NULL, 0));
+    assert(!aotc_run_count(distinct, 3));
+    assert(aotc_run_count(ids, 6) == 3);
+    AotcFunctionRun runs[3];
+    aotc_run_bounds(runs, ids, 6);
+    assert(runs[0].end == 2 && runs[1].end == 3 && runs[2].end == 6);
+    assert(!aotc_expand_runs(runs, 3, 6));
+    runs[0].function = runs[2].function = dummy;
+    runs[1].function = other;
+    _Atomic GuestFn* fn = aotc_expand_runs(runs, 3, 6);
+    assert(fn);
+    for (size_t i = 0; i < 6; ++i) assert(atomic_load(&fn[i]) == (ids[i] ? other : dummy));
+    free(fn);
+    assert(!aotc_expand_runs(runs, 3, SIZE_MAX));
+    assert(!aotc_expand_runs(runs, 3, 7));
+    assert(!aotc_expand_runs(runs, 2, 6));
+    runs[1].end = runs[0].end;
+    assert(!aotc_expand_runs(runs, 3, 6));
+    runs[1].end = 7;
+    assert(!aotc_expand_runs(runs, 3, 6));
+    runs[0].end = 6;
+    assert(!aotc_expand_runs(runs, 3, 6));
+}
 
 static void check_name(uint64_t n) {
     char reference[19], result[19];
@@ -16,6 +45,7 @@ static void check_name(uint64_t n) {
 }
 
 int main(void) {
+    check_runs();
     check_name(0);
     check_name(UINT64_MAX);
     for (unsigned i = 0; i < 64; ++i) {

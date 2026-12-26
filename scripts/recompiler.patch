@@ -13,7 +13,11 @@
 +    const char* static_path;
 +    uint64_t backend_runs, object_hits;
      char opt;
-@@ -313,37 +320,5 @@
+@@ -138,2 +145,3 @@
+     const _Atomic GuestFn* entry_functions;
++    _Atomic GuestFn* expanded; /* owned only for a compact Android descriptor */
+     size_t entry_count;
+@@ -313,37 +321,5 @@
 
 -/* The module's JIT, made by the first miss of any thread (the first to publish it keeps its own): NULL when it can't
 -   start (a host without the JIT loader) */
@@ -52,47 +56,91 @@
      uint64_t o = pc - m->code_lo;
 -    SnxJitService* s;
      GuestFn f = NULL;
-@@ -351,3 +326,2 @@
+@@ -351,3 +327,2 @@
      if (!f) f = atomic_load_explicit(&m->fallback, memory_order_acquire);
 -    if (!f && (s = module_jit(m)) != NULL) f = snx_jit_wait(s, pc);
      return f;
-@@ -532,3 +506,3 @@
+@@ -532,3 +507,3 @@
  #endif
 -    char* dir = snx_temp_dir(NULL);
 +    char* dir = snx_temp_dir(r->cache);
      if (!dir) {
-@@ -610,2 +584,9 @@
-         return -1;
+@@ -605,2 +580,4 @@
+
++#include "android/bridge/function_runs.h"
++
+ /* the dispatch table from the descriptor; the interpreter entry comes from a lookup of a pc the table leaves empty */
+@@ -609,2 +586,25 @@
+         fail(r, "the recompiled module's descriptor is missing or of another ABI");
++        return -1;
 +    }
 +    /* The Android bridge owns the dispatch table. */
 +    if (r->sparse && !m->view_count) {
++        if (m->code_hi < m->code_lo || d->count > (m->code_hi - m->code_lo) / 4 ||
++            (d->count && (!d->addresses || !d->functions))) {
++            fail(r, "invalid Android entry table");
++            return -1;
++        }
++        if (d->reserved) {
++            m->expanded = aotc_expand_runs((const AotcFunctionRun*)d->functions, d->reserved, d->count);
++            if (!m->expanded) {
++                fail(r, "cannot expand Android function runs");
++                return -1;
++            }
++        }
 +        m->entry_addresses = d->addresses;
-+        m->entry_functions = (const _Atomic GuestFn*)d->functions;
++        m->entry_functions = m->expanded ? m->expanded : (const _Atomic GuestFn*)d->functions;
 +        m->entry_count = (size_t)d->count;
 +        return 0;
-     }
-@@ -741,2 +722,3 @@
++    }
++    if (d->reserved) {
++        fail(r, "unexpected Android function runs");
+         return -1;
+@@ -740,2 +740,3 @@
+
 +#include "android/bridge/function_name.h"
  /* The descriptor (native.h's snx_native_data), as data: DESCRIPTOR_SYMBOL, its tables of the
-    entries' addresses and functions beside it, and with stale checks the functions' bytes (snx_stale). Its object
-@@ -758,3 +740,4 @@
-     for (size_t i = 0; i < count; ++i) {
+@@ -743,3 +744,3 @@
+    (malloc'd): 0, or -1 with the reason in error */
+-static int native_descriptor(const SnxCodegen* codegen, const uint64_t* address, const size_t* function, size_t count,
++static int native_descriptor(const SnxCodegen* codegen, int sparse, const uint64_t* address, const size_t* function, size_t count,
+                              int stale, unsigned char** object, size_t* size, char* error, size_t error_size) {
+@@ -755,8 +756,17 @@
+     snx_xelf_symbol(o, "snx_lib_addresses", SNX_ELF_RODATA, addresses, count * sizeof *address, SNX_ELF_LOCAL);
+-    const size_t functions = snx_xelf_put(o, SNX_ELF_RELRO, NULL, (count ? count : 1) * sizeof(GuestFn), 8);
+-    snx_xelf_symbol(o, "snx_lib_functions", SNX_ELF_RELRO, functions, count * sizeof(GuestFn), SNX_ELF_LOCAL);
+-    for (size_t i = 0; i < count; ++i) {
 -        snprintf(name, sizeof name, "F_%llX", (unsigned long long)codegen->functions[function[i]].start);
-+        if (!i || function[i] != function[i - 1])
-+            aotc_function_name(name, codegen->functions[function[i]].start);
-         snx_xelf_reloc(o, SNX_ELF_RELRO, functions + i * sizeof(GuestFn), name, pointer, 0);
-@@ -797,4 +780,3 @@
+-        snx_xelf_reloc(o, SNX_ELF_RELRO, functions + i * sizeof(GuestFn), name, pointer, 0);
+-    }
++    d.reserved = sparse ? aotc_run_count(function, count) : 0;
++    AotcFunctionRun* runs = d.reserved ? malloc(d.reserved * sizeof *runs) : NULL;
++    if (!runs) d.reserved = 0; /* fall back to the ordinary descriptor */
++    if (runs) aotc_run_bounds(runs, function, count);
++    const size_t bytes = runs ? d.reserved * sizeof *runs : count * sizeof(GuestFn);
++    const size_t functions = snx_xelf_put(o, SNX_ELF_RELRO, runs, bytes ? bytes : sizeof(GuestFn), 8);
++    snx_xelf_symbol(o, "snx_lib_functions", SNX_ELF_RELRO, functions, bytes, SNX_ELF_LOCAL);
++    for (size_t i = 0, first = 0; first < count; ++i) {
++        if (!first || function[first] != function[first - 1])
++            aotc_function_name(name, codegen->functions[function[first]].start);
++        size_t offset = runs ? i * sizeof *runs + offsetof(AotcFunctionRun, function) : i * sizeof(GuestFn);
++        snx_xelf_reloc(o, SNX_ELF_RELRO, functions + offset, name, pointer, 0);
++        first = runs ? runs[i].end : first + 1;
++    }
++    free(runs);
+     const size_t at = snx_xelf_put(o, SNX_ELF_RELRO, &d, sizeof d, 8);
+@@ -797,4 +807,3 @@
     module made before a change to that code is not loaded) */
 -static char* cache_path_of(struct snx_recompiler* r, SnxCodegen* codegen, const char* code) {
 -    char name[64];
 +static CacheKey module_key(struct snx_recompiler* r, int hooks, const char* code) {
      CacheKey k = {0xcbf29ce484222325ull, 0x84222325cbf29ce4ull};
-@@ -805,3 +785,3 @@
+@@ -805,3 +814,3 @@
      key_u64(&k, r->features);
 -    key_u64(&k, (uint64_t)codegen->hook_direct_calls);
 +    key_u64(&k, (uint64_t)hooks);
      {
-@@ -815,2 +795,7 @@
+@@ -815,2 +824,7 @@
      }
 +    return k;
 +}
@@ -100,27 +148,27 @@
 +    char name[64];
 +    CacheKey k = module_key(r, codegen->hook_direct_calls, code);
      key_u64(&k, codegen->function_count);
-@@ -833,2 +818,4 @@
+@@ -833,2 +847,4 @@
               "be.objs" /* the module's objects (arena_load), in the byte order they were made for */
 +#elif defined(__ANDROID__) && defined(__x86_64__)
 +             "x64.objs"
  #elif defined(__powerpc64__)
-@@ -844,3 +831,3 @@
+@@ -844,3 +860,3 @@
  }
 -#if !defined(__powerpc64__) /* (load_cached_objects there) */
 +#if !defined(SNX_OBJECT_ARENA)
  /* the cached module at path, loaded; nonzero when there is none or it can't be loaded (then it is made again) */
-@@ -866,3 +853,3 @@
+@@ -866,3 +882,3 @@
  /* saved under a temporary name first and then renamed: another process may be loading the same module */
 -static void save_cached(const char* path, const unsigned char* data, size_t size) {
 +static int save_cached(const char* path, const unsigned char* data, size_t size) {
      static unsigned long serial;
-@@ -871,3 +858,3 @@
+@@ -871,3 +887,3 @@
          free(temporary);
 -        return;
 +        return 0;
      }
-@@ -875,5 +862,24 @@
+@@ -875,5 +891,24 @@
      free(temporary);
 -}
 -
@@ -148,7 +196,7 @@
 +}
 +
  /* The module's objects (its descriptor and units, not the runtime library), loaded into the recompiler's arena: made
-@@ -899,5 +905,6 @@
+@@ -899,5 +934,6 @@
      }
 +    if (load_descriptor(r, m, (const Descriptor*)(uintptr_t)address)) return -1;
      m->arena_owner = r;
@@ -156,7 +204,7 @@
 -    return load_descriptor(r, m, (const Descriptor*)(uintptr_t)address);
 +    return 0;
  }
-@@ -906,5 +913,6 @@
+@@ -906,5 +942,6 @@
  static int load_cached_objects(struct snx_recompiler* r, struct snx_recompiled* m, const char* path) {
 -    size_t size = 0, count = 0;
 -    unsigned char* data = snx_read_file(path, &size);
@@ -166,17 +214,17 @@
 +    if (plat_file_map(&file, path)) return -1;
 +    SnxLinkInput* inputs = snx_objects_unpack(file.data, (size_t)file.size, "cached object", &count);
      int rc = -1;
-@@ -913,3 +921,3 @@
+@@ -913,3 +950,3 @@
      if (rc) {
 -        free(m->dispatch);
 +        if (m->dispatch) free((void**)m->dispatch - 1);
          m->dispatch = NULL;
-@@ -918,3 +926,3 @@
+@@ -918,3 +955,3 @@
      free(inputs);
 -    free(data);
 +    plat_file_unmap(&file);
      r->error[0] = 0;
-@@ -943,5 +951,7 @@
+@@ -943,5 +980,7 @@
      }
 -    if (r->cache) {
 +    if (r->static_path) {
@@ -186,11 +234,17 @@
 -#if defined(__powerpc64__)
 +#if defined(SNX_OBJECT_ARENA)
          if (!load_cached_objects(r, m, cached)) {
-@@ -954,2 +964,3 @@
+@@ -954,2 +993,3 @@
      }
 +    ++r->backend_runs;
      units = chunks(codegen, r->jobs, &count);
-@@ -1039,11 +1050,20 @@
+@@ -998,3 +1038,4 @@
+         if (!failed)
+-            failed = native_descriptor(codegen, addresses, functions, entry_count, codegen->hook_direct_calls,
++            failed = native_descriptor(codegen, r->sparse && !m->view_count, addresses, functions, entry_count,
++                                       codegen->hook_direct_calls,
+                                        &descriptor_object, &descriptor_size, error, sizeof(error));
+@@ -1039,11 +1080,20 @@
      exports[0] = DESCRIPTOR_SYMBOL;
 -#if defined(__powerpc64__)
 +#if defined(SNX_OBJECT_ARENA)
@@ -218,13 +272,13 @@
 +        fail(r, "cannot save static module");
 +        goto done;
      }
-@@ -1051,2 +1071,5 @@
+@@ -1051,2 +1101,5 @@
      goto done;
 +#if defined(__ANDROID__) && defined(__x86_64__)
 +link_image:
 +#endif
  #endif
-@@ -1277,3 +1300,9 @@
+@@ -1277,3 +1330,9 @@
      m->features = r->features;
 -    if (keep_code(r, m, ranges, range_count)) {
 +    if (r->static_prefix && range_count == 1) {
@@ -235,14 +289,18 @@
 +    }
 +    if (!r->sparse && keep_code(r, m, ranges, range_count)) {
          free(views);
-@@ -1345,6 +1374,2 @@
+@@ -1345,6 +1404,2 @@
      }
 -    if (atomic_load_explicit(&m->jit, memory_order_relaxed) &&
 -        atomic_load_explicit(&m->jit, memory_order_relaxed) != JIT_NONE)
 -        snx_jit_service_free(
 -            atomic_load_explicit(&m->jit, memory_order_relaxed)); /* its threads stop before the code they read goes */
      destroy_code_update_lock(m);
-@@ -1363,2 +1388,11 @@
+@@ -1354,2 +1409,3 @@
+     free(m->leader_entries);
++    free(m->expanded);
+     free(m->views);
+@@ -1363,2 +1419,11 @@
      if (code_hi) *code_hi = m->code_hi;
 +}
 +
@@ -254,7 +312,7 @@
 +    *functions = m->entry_functions;
 +    return m->entry_count;
  }
-@@ -1478,7 +1512,2 @@
+@@ -1478,7 +1543,2 @@
      }
 -    /* Invalidate overlapping lazy JIT units */
 -    {
