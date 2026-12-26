@@ -451,10 +451,27 @@ static void g_pthread_key_delete(CPU* c, void* data) {
     X(0) = (uint64_t)pthread_key_delete(k);
 }
 
-/* ---- pthread_once: bionic's pthread_once_t is an int, 0 before. 1 runs it, 2 done ---- */
+/* On Android both sides use bionic's four-byte control word. Let bionic
+   park contenders instead of yielding in a loop during a long initializer.
+   The only function passed to the host is the trampoline. */
+#ifdef __ANDROID__
+static _Thread_local uint64_t once_function;
+static void run_once(void) {
+    bridge_call(once_function, NULL, 0);
+}
+#endif
 
 static void g_pthread_once(CPU* c, void* data) {
     (void)data;
+#ifdef __ANDROID__
+    _Static_assert(sizeof(pthread_once_t) == 4, "unexpected bionic pthread_once_t");
+    uint64_t previous = once_function;
+    once_function = X(1);
+    int result = pthread_once(PTR(0), run_once);
+    once_function = previous;
+    X(0) = (uint32_t)result;
+#else
+    /* Other hosts need not share bionic's 0, 1, 2 representation. */
     _Atomic int* once = PTR(0);
     int expected = 0;
     if (atomic_compare_exchange_strong_explicit(once, &expected, 1, memory_order_acq_rel, memory_order_acquire)) {
@@ -464,6 +481,7 @@ static void g_pthread_once(CPU* c, void* data) {
         while (atomic_load_explicit(once, memory_order_acquire) != 2) sched_yield();
     }
     X(0) = 0;
+#endif
 }
 
 #define P(name)          {#name, hle_pass, (void*)name}
