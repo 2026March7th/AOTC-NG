@@ -17,6 +17,11 @@ for item in "$BP" "$src/libaotc.so" "$exclude" "$libs/libsqlite.so" "$libs/libic
     [ -s "$item" ] || die "缺少文件 $item"
 done
 command -v sha256sum >/dev/null || die "缺少 sha256sum"
+# A system-image installation has no script backup. Replacing its bridge
+# would let restore remove a library still selected by the original props.
+if [ ! -s "$BAK" ] && [ -e "$LIB/libaotc.so" ]; then
+    die "检测到已有 libaotc.so 且没有脚本备份，保留原安装"
+fi
 stage=
 mount -o remount,rw "$SYS" || die "无法以读写方式挂载 /system"
 cleanup() {

@@ -37,6 +37,14 @@ cp original system/build.prop
 echo preserve > system/lib64/aotc/guest/unrelated.so
 install_bridge() { sh dist/scripts/install.sh; }
 restore_bridge() { sh dist/scripts/restore.sh; }
+# A product-integrated copy must survive an accidental script install.
+echo integrated > system/lib64/libaotc.so
+if install_bridge; then exit 1; fi
+grep -qx integrated system/lib64/libaotc.so
+cmp system/build.prop original
+test ! -e system/build.prop.aotc-ng-bak
+test ! -e mounts
+rm system/lib64/libaotc.so
 # An invalid marker must never silently truncate build.prop.
 echo '# >>> AOTC-NG native bridge >>>' >> system/build.prop
 if install_bridge; then exit 1; fi
