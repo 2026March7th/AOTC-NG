@@ -28,6 +28,8 @@ jobs:
           python3 tests/store/test_suite.py
           python3 tests/store/test_call_bench.py
           bash tests/dynamic_memory.sh
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -Iengine/src tests/object_arenas.c -o "$RUNNER_TEMP/object-arenas"
+          "$RUNNER_TEMP/object-arenas"
           bash tests/device-fixture.sh
           git init -q ScarletNX
           git -C ScarletNX fetch -q --depth=1 https://github.com/scarletnx/ScarletNX.git 0f247545850ba123ba0e30045d08fa2c74bbc99e
