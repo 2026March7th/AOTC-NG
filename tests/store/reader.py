@@ -1,6 +1,7 @@
 """KOReader navigation regression on a fresh, offline, disposable AVD only."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -80,8 +81,10 @@ def document_after_guide(first, current):
     raise RuntimeError("reader did not open chapter.txt after the quickstart guide")
 
 
-def navigate():
-    checked(OPEN_DOCUMENT)
+def navigate(require_guide=False):
+    launcher = (f"am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "
+                f"-f 0x10200000 -n {PKG}/.MainActivity")
+    checked(launcher if require_guide else OPEN_DOCUMENT)
     time.sleep(3)
     pid = checked("pidof " + PKG)
     if not pid.isdigit():
@@ -118,6 +121,8 @@ def navigate():
                             ("back2", 110, 900), ("back1", 110, 900), ("menu", 540, 135)):
             pages[label] = step(label, x, y)
             if label == "first":
+                if require_guide and pages[label] != QUICKSTART:
+                    raise RuntimeError("expected the pinned first-run guide")
                 pages[label] = document_after_guide(pages[label], current)
             print(label, pages[label][:16], flush=True)
         (OUT / "pages.json").write_text(json.dumps(pages, indent=2))
@@ -127,8 +132,7 @@ def navigate():
         time.sleep(3)
         if foreground(PKG):
             raise RuntimeError("reader did not background")
-        checked(f"am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "
-                f"-f 0x10200000 -n {PKG}/.MainActivity")
+        checked(launcher)
         time.sleep(4)
         current()
         resumed = shot(OUT / "resume.png")
@@ -152,7 +156,7 @@ def navigate():
 if __name__ == "__main__":
     install()
     try:
-        navigate()
+        navigate(require_guide=os.environ.get("AOTC_READER_GUIDE") == "1")
     finally:
         (OUT / "logcat.txt").write_text(sh("logcat -d", seconds=30))
         (OUT / "exit.txt").write_text(sh("dumpsys activity exit-info " + PKG))
