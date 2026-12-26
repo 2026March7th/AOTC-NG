@@ -666,6 +666,14 @@ static void g_snprintf(CPU* c, void* data) {
     args_from_registers(&a, c, 3, 0);
     X(0) = (uint64_t)(int64_t)guest_format(PTR(0), X(1), STR(2), &a);
 }
+#ifdef __ANDROID__
+static void g_swprintf(CPU* c, void* va) {
+    GuestArgs a;
+    if (va) args_from_va_list(&a, X(3));
+    else args_from_registers(&a, c, 3, 0);
+    X(0) = (uint64_t)(int64_t)guest_wformat(PTR(0), X(1), PTR(2), &a);
+}
+#endif
 static void g_vsnprintf(CPU* c, void* data) {
     (void)data;
     GuestArgs a;
@@ -1776,6 +1784,10 @@ const HleSymbol hle_libc[] = {
     /* printf and scanf */
     {"snprintf", g_snprintf, NULL},
     {"vsnprintf", g_vsnprintf, NULL},
+#ifdef __ANDROID__
+    {"swprintf", g_swprintf, NULL},
+    {"vswprintf", g_swprintf, (void*)1},
+#endif
     {"sprintf", g_sprintf, NULL},
     {"vsprintf", g_vsprintf, NULL},
     {"asprintf", g_asprintf, NULL},
@@ -1835,6 +1847,9 @@ const HleSymbol hle_libc[] = {
     P(wcscmp), P(wcsncmp), P(wcsnlen), P(wmemset), P(wmemmove),
 #ifdef __ANDROID__
     P(btowc), P(wctob), P(wctype), P(iswctype), P(iswspace), P(strlcat),
+    P(iswalnum), P(iswalpha), P(iswblank), P(iswcntrl), P(iswdigit), P(iswgraph),
+    P(iswlower), P(iswprint), P(iswpunct), P(iswupper), P(iswxdigit), P(towupper),
+    P(wcsspn), P(wcscspn), P(wcspbrk),
 #endif
     P(wcslen), P(wmemchr), P(wmemcmp), P(wmemcpy), P(mbrlen), P(mbrtowc), P(mbsnrtowcs), P(mbsrtowcs), P(mbtowc),
     P(wcrtomb), P(wcsnrtombs), P(towlower), PH(iswlower_l, iswlower), P(mbstowcs), P(wcstombs),

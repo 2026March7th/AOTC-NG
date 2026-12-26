@@ -29,4 +29,7 @@ double args_double(GuestArgs* a);
 
 /* a printf format of the guest with its arguments, into out as vsnprintf would: the length it needs */
 int guest_format(char* out, size_t size, const char* format, GuestArgs* a);
+#ifdef __ANDROID__
+int guest_wformat(wchar_t* out, size_t size, const wchar_t* format, GuestArgs* a);
+#endif
 #endif

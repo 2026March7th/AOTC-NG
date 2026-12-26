@@ -6,6 +6,10 @@
 #include <stdio.h>
 #include <limits.h>
 #include <string.h>
+#ifdef __ANDROID__
+#include <errno.h>
+#include <wchar.h>
+#endif
 
 static uint64_t load64(uint64_t address) {
     uint64_t v;
@@ -191,3 +195,75 @@ int guest_format(char* out, size_t size, const char* format, GuestArgs* a) {
     if (size) out[at < size ? at : size - 1] = 0;
     return at > INT_MAX ? -1 : (int)at;
 }
+
+#ifdef __ANDROID__
+/* AArch64 and x86-64 bionic share wchar_t but not va_list. Pass a single
+   validated conversion to bionic at a time. Width, precision and output
+   sizes stay in wide characters, including for multibyte %s input. */
+int guest_wformat(wchar_t* out, size_t size, const wchar_t* format, GuestArgs* a) {
+    if (!size) return -1;
+    size_t at = 0;
+    out[0] = 0;
+    const wchar_t* p = format;
+    while (*p) {
+        if (*p != L'%' || p[1] == L'%') {
+            if (at + 1 >= size || at == INT_MAX) return -1;
+            if (*p == L'%') ++p;
+            out[at++] = *p++;
+            out[at] = 0;
+            continue;
+        }
+        const wchar_t* begin = p++;
+        p += wcsspn(p, L"-+ #0'");
+        int star[2], stars = 0;
+        for (int field = 0; field < 2; ++field) {
+            if (field && *p != L'.') break;
+            if (field) ++p;
+            if (*p == L'*') {
+                star[stars++] = (int)args_int(a);
+                ++p;
+            } else p += wcsspn(p, L"0123456789");
+        }
+        wchar_t length = *p && wcschr(L"hljztL", *p) ? *p++ : 0;
+        int twice = (length == L'h' || length == L'l') && *p == length;
+        if (twice) ++p;
+        wchar_t spec[64];
+        if (!*p || (size_t)(p - begin) >= sizeof spec / sizeof *spec - 1) goto unsupported;
+        wchar_t conv = *p++;
+        size_t len = (size_t)(p - begin);
+        wmemcpy(spec, begin, len);
+        spec[len] = 0;
+        int n;
+#define WFORMAT(v) (stars == 2 ? swprintf(out + at, size - at, spec, star[0], star[1], (v)) : \
+                    stars == 1 ? swprintf(out + at, size - at, spec, star[0], (v)) : \
+                                 swprintf(out + at, size - at, spec, (v)))
+        if (wcschr(L"diouxX", conv) && length != L'L') {
+            uint64_t x = args_int(a);
+            int sign = conv == L'd' || conv == L'i';
+            if (!length || length == L'h')
+                n = sign ? WFORMAT((int)x) : WFORMAT((unsigned)x);
+            else if (twice)
+                n = sign ? WFORMAT((long long)x) : WFORMAT((unsigned long long)x);
+            else
+                n = sign ? WFORMAT((long)x) : WFORMAT((unsigned long)x);
+        } else if (wcschr(L"aAeEfFgG", conv) && (!length || (length == L'l' && !twice))) {
+            n = WFORMAT(args_double(a));
+        } else if (conv == L'p' && !length) {
+            n = WFORMAT((void*)(uintptr_t)args_int(a));
+        } else if (conv == L's' && (!length || (length == L'l' && !twice))) {
+            uintptr_t ptr = (uintptr_t)args_int(a);
+            n = length ? WFORMAT((const wchar_t*)ptr) : WFORMAT((const char*)ptr);
+        } else if (conv == L'c' && (!length || (length == L'l' && !twice))) {
+            n = length ? WFORMAT((wint_t)args_int(a)) : WFORMAT((int)args_int(a));
+        } else goto unsupported;
+#undef WFORMAT
+        if (n < 0 || (size_t)n >= size - at || at > (size_t)(INT_MAX - n)) return -1;
+        at += (size_t)n;
+    }
+    return (int)at;
+unsupported:
+    /* Never guess the register class of a positional or binary128 argument. */
+    errno = EINVAL;
+    return -1;
+}
+#endif
