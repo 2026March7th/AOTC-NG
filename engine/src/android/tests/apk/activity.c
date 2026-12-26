@@ -10,6 +10,7 @@
 #include <dlfcn.h>
 #include <dirent.h>
 #include <errno.h>
+#include <fenv.h>
 #include <fcntl.h>
 #include <fnmatch.h>
 #include <libgen.h>
@@ -147,6 +148,38 @@ static int check_fp_symbols(void) {
            kind_f(0x1p-149f) == FP_SUBNORMAL && kind_f(1.f) == FP_NORMAL &&
            kind_d(-0.) == FP_ZERO && kind_d(INFINITY) == FP_INFINITE && kind_d(NAN) == FP_NAN &&
            kind_l(0x1p-16494L) == FP_SUBNORMAL && kind_l(0x1p-16382L) == FP_NORMAL;
+}
+
+static int check_quad_math(void) {
+    typedef long double Q;
+    typedef long double _Complex Z;
+    Q (*root)(Q) = dlsym(RTLD_DEFAULT, "sqrtl");
+    Q (*fused)(Q, Q, Q) = dlsym(RTLD_DEFAULT, "fmal");
+    Q (*frac)(Q, Q*) = dlsym(RTLD_DEFAULT, "modfl");
+    Q (*split)(Q, int*) = dlsym(RTLD_DEFAULT, "frexpl");
+    Q (*scale)(Q, int) = dlsym(RTLD_DEFAULT, "ldexpl");
+    double (*step)(double, Q) = dlsym(RTLD_DEFAULT, "nexttoward");
+    Z (*conjugate)(Z) = dlsym(RTLD_DEFAULT, "conjl");
+    Q (*magnitude)(Z) = dlsym(RTLD_DEFAULT, "cabsl");
+    long long (*rounded)(Q) = dlsym(RTLD_DEFAULT, "llrintl");
+    if (!root || !fused || !frac || !split || !scale || !step || !conjugate || !magnitude || !rounded) return 0;
+    const Q extra = 1.L + 0x1p-100L;
+    int exponent = 0;
+    Q integer = 0;
+    Z z;
+    __real__ z = 3;
+    __imag__ z = -4;
+    Z opposite = conjugate(z);
+    errno = ERANGE;
+    if (root(0x1p12000L) != 0x1p6000L || fused(extra, 1.L, -1.L) != 0x1p-100L ||
+        frac(extra, &integer) != 0x1p-100L || integer != 1.L ||
+        split(0x1p12000L, &exponent) != 0.5L || exponent != 12001 ||
+        scale(0.5L, exponent) != 0x1p12000L || step(1., extra) != 0x1.0000000000001p0 ||
+        __real__ opposite != 3 || __imag__ opposite != 4 || magnitude(z) != 5 || errno != ERANGE) return 0;
+    int previous = fegetround();
+    if (previous < 0 || fesetround(FE_DOWNWARD)) return 0;
+    int ok = rounded(-1.25L) == -2 && rounded(0x1.00000000000008p+53L) == 9007199254740993LL;
+    return !fesetround(previous) && ok;
 }
 
 static int check_wide(void) {
@@ -509,7 +542,7 @@ static int check_io(ANativeActivity* activity) {
     errno = ERANGE;
     if (raw_syscall(-1) != -ENOSYS || errno != ERANGE ||
         raw_syscall(172) != getpid() || raw_syscall(178) != gettid()) return 0;
-    if (!check_pipe() || !check_runtime() || !check_wide() || !check_fp_symbols()) return 0;
+    if (!check_pipe() || !check_runtime() || !check_wide() || !check_fp_symbols() || !check_quad_math()) return 0;
     char buf[650], *text = NULL;
     if (checked_print(buf, 0, sizeof buf, "%s-%d%d%d%d", "arm", 6, 4, 2, 1) != 8 ||
         strcmp(buf, "arm-6421") || memmem(buf, 8, "642", 3) != buf + 4 ||

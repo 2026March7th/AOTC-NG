@@ -3,6 +3,9 @@
 /* bionic's libm as HLE (hle.h): the host's libm, called with the guest's registers by one adapter per type, and
    bionic's own where the host's differs or lacks a function. Classification
    operates on the guest representation, including AArch64 binary128. */
+#if defined(__ANDROID__) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE
+#endif
 #include "android/bridge/hle.h"
 #include "android/bridge/hle_impl.h"
 #include "common/utilities/ascii.h"
@@ -612,6 +615,10 @@ static void fe_none(CPU* c, void* fn) {
 #define BESSEL(name) name
 #endif
 
+#ifdef __ANDROID__
+#include "libm_quad.inc"
+#endif
+
 #define FP_PRECISIONS(name, mask) \
     {name, classify_d, (void*)(uintptr_t)(mask)}, \
     {name "f", classify_f, (void*)(uintptr_t)(mask)}, \
@@ -628,6 +635,30 @@ const HleSymbol hle_libm[] = {
     FP_PRECISIONS("__signbit", FP_SIGN_QUERY),
     {"finite", classify_d, (void*)FP_FINITE_BITS},
     {"finitef", classify_f, (void*)FP_FINITE_BITS},
+#ifdef __ANDROID__
+    T(acosl, q_q), T(acoshl, q_q), T(asinl, q_q), T(asinhl, q_q), T(atanl, q_q), T(atanhl, q_q),
+    T(cbrtl, q_q), T(ceill, q_q), T(cosl, q_q), T(coshl, q_q), T(erfl, q_q), T(erfcl, q_q),
+    T(exp2l, q_q), T(expl, q_q), T(expm1l, q_q), T(fabsl, q_q), T(floorl, q_q),
+    T(logl, q_q), T(log10l, q_q), T(log1pl, q_q), T(log2l, q_q), T(logbl, q_q), T(roundl, q_q),
+    T(significandl, q_q), T(sinl, q_q), T(sinhl, q_q), T(sqrtl, q_q), T(tanl, q_q), T(tanhl, q_q),
+    T(tgammal, q_q), T(truncl, q_q),
+    T(atan2l, q_qq), T(copysignl, q_qq), T(fdiml, q_qq), T(fmaxl, q_qq), T(fminl, q_qq),
+    T(fmodl, q_qq), T(hypotl, q_qq), T(nextafterl, q_qq), T(powl, q_qq), T(remainderl, q_qq),
+    TH(nexttowardl, q_qq, nextafterl), H(nexttoward, q_next_d), H(nexttowardf, q_next_f),
+    H(fmal, q_fma), H(ldexpl, q_scalbn), H(scalbnl, q_scalbn), H(scalblnl, q_scalbln),
+    H(frexpl, q_frexp), H(modfl, q_modf), H(remquol, q_remquo), H(nanl, q_nan),
+    H(lgammal, q_lgamma), H(lgammal_r, q_lgamma_r), H(ilogbl, q_ilogb), H(sincosl, q_sincos),
+    {"nearbyintl", q_round, (void*)Q_NEARBY}, {"rintl", q_round, (void*)Q_RINT},
+    {"lrintl", q_round, (void*)Q_LRINT}, {"llrintl", q_round, (void*)Q_LRINT},
+    {"lroundl", q_round, (void*)Q_LROUND}, {"llroundl", q_round, (void*)Q_LROUND},
+    T(cabsl, q_complex), T(cargl, q_complex), T(cimagl, q_complex), T(creall, q_complex),
+    T(cacoshl, complex_complex), T(cacosl, complex_complex), T(casinhl, complex_complex),
+    T(casinl, complex_complex), T(catanhl, complex_complex), T(catanl, complex_complex),
+    T(ccoshl, complex_complex), T(ccosl, complex_complex), T(cexpl, complex_complex),
+    T(clogl, complex_complex), T(conjl, complex_complex), T(cprojl, complex_complex),
+    T(csinhl, complex_complex), T(csinl, complex_complex), T(csqrtl, complex_complex),
+    T(ctanhl, complex_complex), T(ctanl, complex_complex), H(cpowl, complex_pow),
+#endif
     /* the host's, of doubles */
     T(acos, d_d),
     T(asin, d_d),
