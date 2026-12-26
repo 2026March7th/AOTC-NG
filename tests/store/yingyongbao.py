@@ -108,6 +108,63 @@ def deny_optional_prompt(sh):
     return False
 
 
+TRANSLATE = ("com.google.android.apps.translate", "10.47.83.1045337667.6-release")
+
+
+def translation_control(xml, typed):
+    """One English-to-Spanish query in a fresh, signed-out test profile."""
+    try:
+        tree = ET.fromstring(xml)
+    except ET.ParseError:
+        return None
+    nodes = [node for node in tree.iter("node") if node.get("package") == TRANSLATE[0]
+             and node.get("visible-to-user") != "false" and node.get("enabled") == "true"]
+    def label(node):
+        return (node.get("text") or node.get("content-desc") or "").strip()
+
+    labels = {label(n) for n in nodes}
+    if RESTRICTED.search("\n".join(labels)):
+        return None
+    if not typed and {"Cancel", "Sign In", "Back up your translation history"} <= labels:
+        target, role = "Cancel", "dismiss"
+    else:
+        languages = [label(n) for n in nodes if label(n) in {"English", "Spanish"}]
+        if languages != ["English", "Spanish"]:
+            return None
+        editors = [n for n in nodes if n.get("class") == "android.widget.EditText"]
+        if len(editors) != 1 or editors[0].get("password") != "false":
+            return None
+        field = editors[0]
+        if typed:
+            if label(field) != "sunflower":
+                return None
+            if {"Can't translate", "Try again"} <= labels:
+                target, role = "Try again", "retry"
+            elif any(n.get("class") == "android.widget.TextView" and label(n).casefold() == "girasol"
+                     for n in nodes):
+                return "result"
+            else:
+                return None
+        elif label(field) in {"", "Enter text", "Translate text"}:
+            if field.get("focused") == "true":
+                return "type"
+            target, role = "Translate text", "feature"
+        else:
+            return None
+    points = set()
+    for node in nodes:
+        if label(node) != target or node.get("checkable") == "true":
+            continue
+        bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
+        if bounds:
+            x, y, right, bottom = map(int, bounds.groups())
+            if x < right <= 720 and y < bottom <= 1280:
+                points.add(((x + right) // 2, (y + bottom) // 2))
+    if len(points) == 1:
+        return (role, target, *points.pop())
+    return None
+
+
 def playback_records(media, package, state):
     """Yield matching states from this package only.
 
@@ -257,6 +314,9 @@ def exercise(row, folder, component, pid):
         return foreground(pkg) and sh("pidof " + pkg).split() == pid
 
     reader = pkg == "com.xs.fm" and row.get("version") == "6.8.6.32"
+    translate = (pkg, row.get("version")) == TRANSLATE
+    if translate:
+        row["translation_verified"] = False
     for step in range(15 if reader else 8):
         if dismiss_permission():
             continue
@@ -270,6 +330,24 @@ def exercise(row, folder, component, pid):
             return "lost-focus"
         (folder / f"screen-{step}.json").write_text(json.dumps(labels, ensure_ascii=False))
         before = shot(folder / f"screen-{step}.png")
+        if translate:
+            choice = translation_control(xml, row.get("query_entered"))
+            if choice == "result":
+                row["translation_verified"] = True
+                break
+            if choice == "type":
+                if not any(a["label"] == "Translate text" for a in actions) or not has_focus():
+                    break
+                if sh("input text sunflower"):
+                    return "input-failed"
+                row["query_entered"] = True
+                time.sleep(4)
+                continue
+            if choice and choice[0] == "retry":
+                row["translation_error"] = True
+            if not choice or any(a["label"] == choice[1] for a in actions):
+                time.sleep(2)
+                continue
         if reader:
             dismiss = reader_control(before, labels)
             if dismiss:
@@ -313,6 +391,8 @@ def exercise(row, folder, component, pid):
         action["change"] = changed_pixels(before, after)
         if role == "feature":
             row["feature_changed"] = row.get("feature_changed", False) or action["change"] >= 0.02
+            if translate:
+                continue
             if label in {"播放", "本地播放", "试听", "立即播放", "播放全部", "开始播放", "继续播放", "Play", "Play all"}:
                 for attempt in range(3):
                     if attempt:
