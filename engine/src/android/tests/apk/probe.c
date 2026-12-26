@@ -92,6 +92,8 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
         CHECK(!nb->loadLibrary(entry, RTLD_NOW));
         snprintf(entry, sizeof entry, "%s!/lib/arm64-v8a/libactivity.so", path);
         CHECK(nb->loadLibrary(entry, RTLD_NOW));
+        snprintf(entry, sizeof entry, "%s!/lib/arm64-v8a/liboptional.so", path);
+        CHECK(nb->loadLibrary(entry, RTLD_NOW));
         stats(&builds, &hits, &misses, &runs);
         __android_log_print(ANDROID_LOG_INFO, "AotcProbe", "prepare builds=%" PRIu64 " guest=%" PRIu64, builds, runs);
         CHECK(builds >= 4 && !hits && !misses && !runs);

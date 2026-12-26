@@ -51,8 +51,9 @@ static uint64_t open_library(const char* path, uint64_t flags) {
     uint64_t system = system_handle(path);
     if (system) return system;
     char error[1024];
-    /* ARM64 bionic RTLD_GLOBAL, independent of the build host's dlfcn.h. */
-    GuestLibrary* l = linker_open(path, (flags & 0x100) != 0, error, sizeof error);
+    /* ARM64 bionic flags, independent of the build host's dlfcn.h. */
+    enum { GUEST_NOLOAD = 4, GUEST_GLOBAL = 0x100 };
+    GuestLibrary* l = linker_open(path, flags & GUEST_GLOBAL, flags & GUEST_NOLOAD, error, sizeof error);
     if (!l) {
         char text[1100];
         snprintf(text, sizeof text, "dlopen failed: %s", error);
@@ -134,6 +135,13 @@ static void g_dlsym(CPU* c, void* data) {
 /* libraries stay loaded: bionic unloads only what nothing else holds, and engines seldom close theirs */
 static void g_dlclose(CPU* c, void* data) {
     (void)data;
+    uint64_t handle = X(0), lo = (uintptr_t)system_handles;
+    if (handle != (uintptr_t)&main_handle && !(handle >= lo && handle < lo + sizeof system_handles) &&
+        !linker_has_handle((GuestLibrary*)(uintptr_t)handle)) {
+        set_error("dlclose failed: invalid handle");
+        X(0) = (uint64_t)-1;
+        return;
+    }
     X(0) = 0;
 }
 
