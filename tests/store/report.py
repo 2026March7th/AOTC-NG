@@ -97,7 +97,9 @@ def profile_metrics(row):
         row["fault_blocks"] = ",".join(sorted(set(blocks)))
 
 
-def read_results(folder, restart=0, *, include_timings=True):
+def read_results(folder, restart=0, *, include_timings=True, unprepared=False):
+    if unprepared and restart:
+        raise ValueError("preparation comparisons use separate first starts")
     records = {}
     for shard in sorted(folder.glob("store-*")):
         if not shard.is_dir():
@@ -107,6 +109,8 @@ def read_results(folder, restart=0, *, include_timings=True):
         props = shard / "props.txt"
         api = props.read_text().splitlines()[1] if props.is_file() else "-"
         attempt = shard / f"restart-{restart}" if restart else shard
+        if unprepared:
+            attempt = shard / "unprepared"
         for log in sorted(attempt.glob("*/results.jsonl")):
             for line in log.read_text(encoding="utf-8").splitlines():
                 row = json.loads(line)
