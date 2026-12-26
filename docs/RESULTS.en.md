@@ -50,4 +50,19 @@ The [four-way run](measurements/fourway.tsv) and [raw timing data](measurements/
 
 Two independent runners gave CPU time ratios of 1.82 and 1.29 relative to native, with substantial runner variability. Across the store sample, first-frame comparisons require matching versions, two stable runs, both frame times and a recorded AOTC load. The median per-package AOTC time ratio was 1.73 against NDK Translation (27 packages) and 6.54 against native (13 packages). The two subsets differ.
 
+### Sensitivity of the pairing rule
+
+The table shows the median of the per-package AOTC-to-reference first-frame time ratios, rounded to three decimals. Each pair in the [records](measurements/arena.tsv) used the same app version, recorded both frame times and kept both original processes stable after a tap. Only the AOTC load requirement varies.
+
+| Pairing rule | Against NDK Translation | Against native x86-64 |
+| --- | ---: | ---: |
+| Recorded ARM64 library load required for AOTC | 1.726 (27 packages) | 6.538 (13 packages) |
+| No load record required | 1.009 (51 packages) | 4.623 (18 packages) |
+
+Relaxing the rule lowers the median against NDK Translation from 1.726 to 1.009. The 24 additional packages lack evidence that AOTC loaded an ARM64 library, so the larger sample cannot establish that the two translators perform equally.
+
+For the 27 packages with load records, ratios range from 0.673 to 4.700, with 12 below 1.2. Excluding the three highest ratios lowers the median to 1.431. Excluding the five highest lowers it to 1.171. Only Qalculate! and Lotus also appear in the 13 native pairs, so the two medians cannot directly compare the reference implementations.
+
+As in the [Android 16 and 17 runs](ANDROID16-17.en.md), these medians describe only qualifying pairs and exclude failures.
+
 The median first-frame ratio against the [previous release](https://github.com/YHYxxc/AOTC-NG/blob/0f319d6c6b05451c4fdf0232ed1d5f3691c23ddb/docs/RESULTS.en.md) was 0.644 across 82 stable matched packages with load and frame evidence. Runner conditions and interaction scripts changed, so the difference cannot be attributed entirely to the engine. On-demand compilation and rendering contribute to cold starts. Sustained frame rates, power use, login, online streaming and ARM32 compatibility were not tested.

@@ -1,5 +1,7 @@
 # ARM64 static translation and recovery results
 
+[Latest two-image measurements and limitations](review/round-1.en.md). The following results retain their original versions and conditions.
+
 [中文](STATIC-AOT.md) · English · [Build and prepare](BUILD.en.md) · [Design](HOW-TO-EDIT.en.md) · [Review and attribution](review/README.en.md)
 
 **Experimental build. Use a disposable emulator.** These results cover ARM64 libraries in x86-64 emulators. Load-time compilation, missing dispatch targets, native crashes and ANRs still limit use. The tests do not cover every Android release, physical devices, prolonged background use or every app feature.

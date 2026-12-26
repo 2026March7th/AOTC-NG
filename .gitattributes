@@ -1,0 +1,8 @@
+# Keep the checked-out scripts and manifest byte-identical to the files
+# covered by prebuilt/SHA256SUMS. Use LF for build patches across platforms.
+* text=auto eol=lf
+
+# The bridge and the guest's ARM64 libraries are binary.
+*.so binary
+prebuilt/guest/bin/arm64/app_process64 binary
+prebuilt/guest/bin/arm64/linker64 binary

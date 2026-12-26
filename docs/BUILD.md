@@ -31,6 +31,10 @@ sha256sum out/libaotc.so out/prebuilt.zip
 
 工具也接受已解压的 ELF 文件及多个库参数。按运行时顺序传入顶层库，依赖由链接器加载。`guest=0` 表示没有执行来宾代码。第二次调用应复用对象。运行进程需在初始化 NativeBridge 之前设置 `AOTC_MODE=load-only` 和相同的 `AOTC_CACHE`。系统桥默认采用库加载时静态编译。第三方 APK 需要宿主集成才能使用单独的预编译步骤。不要用 root 将编译结果写入别的应用目录。
 
+如需在加载顺序改变时重用静态对象，在全新的私有暂存目录中给上述准备命令加上 `AOTC_LAYOUT=record`。成功后再发布目录。运行时会尝试使用 `android-aot/placement-v1`，也可用 `AOTC_LAYOUT=0` 禁用。文件只保存库文件名、大小和对齐要求，最多 128 条。引擎重算地址，最多预留剩余窗口的四分之一。布局无效时回退到普通分配，静态对象仍须通过完整缓存键和入口校验。
+
+构建时 [jni_calls.py](../scripts/jni_calls.py) 读取 NDK Clang 的 C 语法树，为固定签名生成类型匹配的调用。浮点参数走对应寄存器。变参和 `va_list` 调用仍先转换到 A 形式。[表校验](../tests/jni_table.py)核对 JNI 1.6 的 233 个槽位。生成文件只存在于构建树。
+
 ## 分层检查
 
 前两项检查库路由和安装回退逻辑，使用临时目录模拟设备文件系统。最后一项需要 JDK 17、Android SDK 平台 34、Build Tools 34.0.0、`zip` 和一台已启动的 x86-64 测试模拟器。设置 `ANDROID_HOME`，确保能从 PATH 调用 `adb`。可将最后一行的参数替换为 `prebuilt/libaotc.so`。

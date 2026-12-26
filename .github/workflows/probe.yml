@@ -13,28 +13,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1]
+        shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v5
-        with:
-          name: aotc-x86_64
-          run-id: 50657998215
-          github-token: ${{ github.token }}
-          path: smoke
+      - name: Verify staged files
+        run: |
+          (cd prebuilt && sha256sum -c SHA256SUMS)
+          mkdir smoke
+          cp prebuilt/libaotc.so prebuilt/bin/aotc-prepare smoke/
+          (cd smoke && sha256sum libaotc.so aotc-prepare >SHA256SUMS)
       - name: Prepare system bridge probe
         run: |
           mkdir -p smoke/evidence
           cp tests/store/{*.py,*.sh,*.tsv} smoke/
           cd smoke
-          sed -i '/^com[.]xs[.]fm\s/s/$/ npth vcbasekit ttcrypto ttboringssl vcn avmdlbase avmdlv2 preload ByteVC1_dec byteVC2dec ttffmpeg ttmplayer ttmpaflns lynxbase lynx wasm quick/' startup.tsv
-          grep -F 'com.xs.fm' startup.tsv
           sha256sum -c SHA256SUMS
-          export AOTC_DAILY=1 AOTC_PACKAGES="com.xs.fm"
+          export AOTC_DAILY=1 AOTC_PACKAGES="cn.ledongli.ldl cn.missevan com.cainiao.wireless com.kuaikan.comic com.sankuai.movie com.xs.fm tv.danmaku.bili com.jdd.motorfans"
           n=${{ matrix.shard }}
-          SHARD=$((n/2)) TOTAL=1 python3 -u fetch_qq.py | tee evidence/fetch.log
+          SHARD=$((n/2)) TOTAL=2 python3 -u fetch_qq.py | tee evidence/fetch.log
           cp selection.tsv evidence/
           du -sh arm64-v8a
       - name: Create a clean x86-64 AVD
@@ -101,5 +99,3 @@ jobs:
           path: smoke/evidence/
           if-no-files-found: warn
           retention-days: 2
-
-
