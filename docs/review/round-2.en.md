@@ -4,6 +4,19 @@
 
 ## Follow-up on 986dc07
 
+### Matched rerun
+
+The jobs checked for an Intel host before downloading apps. Use [16 QPR2 shard 0](https://github.com/2026March7th/AOTC-NG/actions/runs/51975729730) and [17 shard 1](https://github.com/2026March7th/AOTC-NG/actions/runs/51975111806). Shard 0 of the latter run stopped at preflight. Each OS used a single host and image, shuffled modes and reset emulator data between modes.
+
+| OS | Time / native | Time / NDK Translation | Time / Houdini | Matched apps | AOTC resumed | NDK resumed | Houdini resumed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 QPR2 | 0.8557 | 0.4481 | 0.9838 | 6/12 | 1 | 3 | 3 |
+| 17 | 1.3208 | 0.7193 | 0.8682 | 10/12 | 4 | 5 | 5 |
+
+The [nine microbenchmarks](../measurements/workloads-986dc07-matched.tsv) used 12 runs per case. Ratios are geometric means of individual median wall-time ratios after two warmups. Lower is faster. Several cases took over 10% longer than the faster comparison translator. The [app table](../measurements/paired-986dc07-matched.tsv) retains all 72 assignments. Eight groups lack a package, successful install or log. Resume requires the original process in the foreground without a crash or ANR. Core features require separate evidence.
+
+### Full corpus and initial comparisons
+
 The [build and package](https://github.com/2026March7th/AOTC-NG/actions/runs/51969180871) passed ARM64 probes on both systems. The bridge now handles path limits and stat-free walks without comparators or changes to the working directory. The x86-64 loader formats relocation keys only for GOT and potential stub references while keeping symbol resolution and validation.
 
 | [Full run](../measurements/daily-986dc07.tsv) | Foreground | Resumed | Resumed with ARM64 dispatch | Crash | ANR | Unavailable |
