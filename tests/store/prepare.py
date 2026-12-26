@@ -31,7 +31,7 @@ def load_recipes(path):
 STARTUP = load_recipes(Path(__file__).with_name("startup.tsv"))
 
 
-def prepare(sh, package):
+def workload(sh, package):
     if package not in STARTUP:
         return {"status": "no-recipe"}
     root = f"/data/user/0/{package}/code_cache"
@@ -47,22 +47,36 @@ def prepare(sh, package):
     libs = [f"lib{item}.so" for item in STARTUP[package]]
     source = folder if sh(f"test -f {folder}/{libs[0]} && echo yes") == "yes" else base + "!/lib/arm64-v8a"
     files = " ".join(f"{source}/{lib}" for lib in libs)
-    stage = root + "/.prepare"
     owner = f"su {uid} "
     if sh(owner + "id -u") != uid:
         return {"status": "uid-switch-failed"}
-    if sh(owner + f"mkdir -m 700 {stage} && echo ready") != "ready":
-        return {"status": "staging-failed"}
+    return dict(root=root, owner=owner, files=files)
+
+
+def compile_objects(sh, job, stage, tmp="/data/local/tmp"):
     start = time.monotonic()
-    tmp = "/data/local/tmp"
-    output = sh(owner + f"env AOTC_LAYOUT=record timeout 225 {tmp}/aotc-prepare {tmp}/libaotc.so {stage} {files}", seconds=240)
+    output = sh(job["owner"] + f"env AOTC_LAYOUT=record timeout 225 {tmp}/aotc-prepare "
+                f"{tmp}/libaotc.so {stage} {job['files']}", seconds=240)
     result = {"ms": round((time.monotonic() - start) * 1000)}
     counts = re.search(r"(?m)^builds=(\d+) hits=(\d+) misses=0 guest=0\Z", output.strip())
     if not counts or output.startswith("ADB failed") or not any(map(int, counts.groups())):
         return dict(result, status="preparation-failed", error=output[-300:])
-    result.update(builds=int(counts[1]), hits=int(counts[2]))
+    return dict(result, status="ready", builds=int(counts[1]), hits=int(counts[2]))
+
+
+def prepare(sh, package):
+    job = workload(sh, package)
+    if "status" in job:
+        return job
+    root, owner = job["root"], job["owner"]
+    stage = root + "/.prepare"
+    if sh(owner + f"mkdir -m 700 {stage} && echo ready") != "ready":
+        return {"status": "staging-failed"}
+    result = compile_objects(sh, job, stage)
+    if result["status"] != "ready":
+        return result
     publish = (f"test ! -e {root}/android-aot && test ! -L {root}/android-aot && "
                f"mv {stage}/android-aot {root}/android-aot && echo published")
     if sh(owner + f"sh -c '{publish}'") != "published":
         return dict(result, status="publish-failed")
-    return dict(result, status="ready")
+    return result
