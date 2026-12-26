@@ -1745,7 +1745,6 @@ const HleSymbol hle_libc[] = {
     {"qsort", g_qsort, NULL},
     {"bsearch", g_bsearch, NULL},
     {"__cxa_finalize", nothing, NULL},
-    {"__cxa_thread_atexit_impl", zero, NULL},
     /* checks and aborts */
     {"__stack_chk_fail", stack_chk_fail, NULL},
     {"__stack_chk_guard", NULL, &stack_chk_guard},

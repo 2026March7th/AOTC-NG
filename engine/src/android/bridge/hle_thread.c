@@ -262,18 +262,73 @@ static inline unsigned key_slot(pthread_key_t k) {
  * host_keys[s] is that host key, kept verbatim (with bionic's valid flag) so the
  * bionic getspecific/setspecific below accept it. */
 static _Atomic uint64_t destructors[MAX_KEYS];
-static pthread_key_t host_keys[MAX_KEYS];
+static _Atomic pthread_key_t host_keys[MAX_KEYS];
+
+/* Guest threads run C++ TLS destructors before pthread key callbacks and
+   before their guest stack is released. A destructor may register another
+   one. Pop before invoking it so a nested registration runs next. */
+typedef struct ThreadDtor {
+    struct ThreadDtor* previous;
+    uint64_t function, argument;
+} ThreadDtor;
+static _Thread_local ThreadDtor* thread_dtors;
+static _Thread_local bool guest_started;
+
+static void call_dtor(void* opaque) {
+    ThreadDtor entry = *(ThreadDtor*)opaque;
+    free(opaque);
+    bridge_call(entry.function, &entry.argument, 1);
+}
+
+#ifdef __ANDROID__
+/* ART can enter the guest on a thread we did not start. Let bionic order
+   its callbacks with native ones. Pin this bridge, never pass an ARM64
+   function or DSO handle to the host. Guest modules remain resident. */
+extern int __cxa_thread_atexit_impl(void (*fn)(void*), void* arg, void* dso);
+extern void* __dso_handle;
+#endif
+
+static void g_thread_atexit(CPU* c, void* data) {
+    (void)data;
+    uint64_t function = X(0), argument = X(1);
+    X(0) = (uint64_t)-1;
+    if (!function) return;
+    ThreadDtor* entry = malloc(sizeof *entry);
+    if (!entry) return;
+    *entry = (ThreadDtor){thread_dtors, function, argument};
+    if (guest_started) {
+        thread_dtors = entry;
+        X(0) = 0;
+        return;
+    }
+#ifdef __ANDROID__
+    if (!__cxa_thread_atexit_impl(call_dtor, entry, &__dso_handle)) {
+        X(0) = 0;
+        return;
+    }
+#endif
+    free(entry);
+}
 
 static void run_destructors(void) {
+    while (thread_dtors) {
+        ThreadDtor* entry = thread_dtors;
+        thread_dtors = entry->previous;
+        call_dtor(entry);
+    }
+    /* Any C++ registrations made inside a pthread key callback now need
+       the host exit hook, as this manual C++ pass is complete. */
+    guest_started = false;
     /* as POSIX: up to PTHREAD_DESTRUCTOR_ITERATIONS rounds while a value remains */
     for (int round = 0; round < 4; ++round) {
         bool any = false;
         for (unsigned k = 0; k < MAX_KEYS; ++k) {
             uint64_t d = atomic_load_explicit(&destructors[k], memory_order_acquire);
             if (!d) continue;
-            void* v = pthread_getspecific(host_keys[k]);
+            pthread_key_t key = atomic_load_explicit(&host_keys[k], memory_order_relaxed);
+            void* v = pthread_getspecific(key);
             if (!v) continue;
-            pthread_setspecific(host_keys[k], NULL);
+            pthread_setspecific(key, NULL);
             uint64_t args[1] = {(uint64_t)(uintptr_t)v};
             bridge_call(d, args, 1);
             any = true;
@@ -310,6 +365,7 @@ static void cleanup_pop(CPU* c, void* data) {
 static void* thread_main(void* p) {
     Start s = *(Start*)p;
     free(p);
+    guest_started = true;
     signals_inherit(s.mask);
     uint64_t args[1] = {s.arg};
     uint64_t result = bridge_call(s.start, args, 1);
@@ -380,7 +436,7 @@ static void g_pthread_key_create(CPU* c, void* data) {
         r = EAGAIN;
     }
     if (!r) {
-        host_keys[s] = k; /* keep the verbatim host key (bionic: slot|0x80000000) */
+        atomic_store_explicit(&host_keys[s], k, memory_order_relaxed);
         atomic_store_explicit(&destructors[s], X(1), memory_order_release);
         int32_t key = (int32_t)k; /* return the host key verbatim: guest passes it back to set/getspecific */
         memcpy(PTR(0), &key, sizeof key);
@@ -414,6 +470,7 @@ static void g_pthread_once(CPU* c, void* data) {
 #define A(name, adapter) {#name, adapter, NULL}
 
 const HleSymbol hle_thread[] = {
+    A(__cxa_thread_atexit_impl, g_thread_atexit),
     A(__pthread_cleanup_push, cleanup_push), A(__pthread_cleanup_pop, cleanup_pop),
     {"pthread_create", g_pthread_create, NULL},
     {"pthread_exit", g_pthread_exit, NULL},

@@ -206,23 +206,35 @@ static int check_wide(void) {
     return swprintf(text, 4, L"%ls", L"abcd") < 0 && text[4] == L'!';
 }
 
+static volatile unsigned hook_order;
+static void prepare_one(void) { hook_order = hook_order * 10 + 1; }
+static void prepare_two(void) { hook_order = hook_order * 10 + 2; }
+static void parent_one(void) { hook_order = hook_order * 10 + 3; }
+static void parent_two(void) { hook_order = hook_order * 10 + 4; }
+static void unexpected_child(void) { hook_order = 9; }
+
 static int check_process_errors(void) {
     typedef void (*action)(void);
     int (*atfork)(action, action, action) = dlsym(RTLD_DEFAULT, "pthread_atfork");
     int (*reg)(action, action, action, void*) = dlsym(RTLD_DEFAULT, "__register_atfork");
     int (*clone_fn)(int (*)(void*), void*, int, void*, ...) = dlsym(RTLD_DEFAULT, "clone");
     pid_t (*vfork_fn)(void) = dlsym(RTLD_DEFAULT, "vfork");
-    if (!atfork || !reg || !clone_fn || !vfork_fn) return 0;
-    errno = ERANGE;
-    if (atfork(NULL, NULL, NULL) != ENOSYS || errno != ERANGE ||
-        reg(NULL, NULL, NULL, NULL) != ENOSYS || errno != ERANGE) return 0;
-    if (clone_fn(NULL, NULL, 0, NULL) != -1 || errno != ENOSYS) return 0;
+    pid_t (*fork_fn)(void) = dlsym(RTLD_DEFAULT, "fork");
+    if (!atfork || !reg || !clone_fn || !vfork_fn || !fork_fn) return 0;
     errno = 0;
-    return vfork_fn() == -1 && errno == ENOSYS;
+    if (clone_fn(NULL, NULL, 0, NULL) != -1 || errno != ENOSYS) return 0;
+    errno = ERANGE;
+    if (atfork(prepare_one, parent_one, unexpected_child) || errno != ERANGE ||
+        reg(prepare_two, parent_two, unexpected_child, NULL) || errno != ERANGE) return 0;
+    if (fork_fn() != -1 || errno != ENOSYS || hook_order != 2134) return 0;
+    errno = 0;
+    return vfork_fn() == -1 && errno == ENOSYS && hook_order == 2134;
 }
 
+int check_thread_exit(void);
+
 static int check_runtime(void) {
-    if (!check_process_errors()) return 0;
+    if (!check_process_errors() || !check_thread_exit()) return 0;
     const uintptr_t* tp;
     __asm__ volatile("mrs %0, tpidr_el0" : "=r"(tp));
     if (tp[1] != (uintptr_t)pthread_self() || pthread_gettid_np(pthread_self()) != gettid()) return 0;
