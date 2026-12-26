@@ -2,11 +2,14 @@
 import contextlib
 import csv
 import io
+import json
 from pathlib import Path
+import shutil
 import tempfile
 import unittest
 
 import suite
+import paired_apps
 
 
 class EvidenceTest(unittest.TestCase):
@@ -44,6 +47,47 @@ class EvidenceTest(unittest.TestCase):
         self.assertEqual(self.collect(), [])
         self.assertEqual(len(self.rows), 432)
         self.assertIn("AOTC / native wall time 1.0", self.log.getvalue())
+
+    def app_inputs(self):
+        folder = self.path / "records"
+        shard = folder / "store-0"
+        shard.mkdir(parents=True)
+        for path in self.path.iterdir():
+            if path.is_file():
+                shutil.copyfile(path, shard / path.name)
+        for mode in suite.MODES:
+            (shard / f"before-{mode}.txt").write_text("2" * 64 + "  /system/lib64/libndk_translation.so\n")
+        shutil.copyfile(shard / "props-aotc.txt", shard / "props.txt")
+        app = paired_apps.daily.manifest(True, "com.xs.fm")[0]
+        (shard / "fetch.log").write_text(f"com.xs.fm {app['abis']} {app['sha256']}\n")
+        (shard / "selection.tsv").write_text(f"com.xs.fm\t{app['version']}\tFalse\n")
+        for mode in paired_apps.MODES:
+            (shard / mode).mkdir()
+            row = dict(package="com.xs.fm", version=app["version"], mode=mode, abi="arm64-v8a",
+                       status="tap-only", tapped=True, opened=True, background=True, resumed=True,
+                       same_process=True, crash=False, anr=False)
+            (shard / mode / "results.jsonl").write_text(json.dumps(row) + "\n")
+        return folder, [app]
+
+    def test_app_results_retain_absent_system_without_claiming_playback(self):
+        folder, apps = self.app_inputs()
+        with contextlib.redirect_stdout(io.StringIO()):
+            rows, errors = paired_apps.collect(folder, apps, self.digest)
+        self.assertEqual(len(rows), 6)
+        self.assertEqual(len(errors), 3)
+        self.assertEqual(sum(r.get("recovered") is True for r in rows), 3)
+        self.assertFalse(any(r.get("listening_observed") for r in rows))
+        self.assertEqual(sum(r["status"] == "missing" for r in rows), 3)
+
+    def test_app_pair_needs_matching_package_and_stock_translator(self):
+        folder, apps = self.app_inputs()
+        shard = folder / "store-0"
+        with contextlib.redirect_stdout(io.StringIO()):
+            (shard / "fetch.log").write_text("com.xs.fm wrong digest\n")
+            self.assertRaisesRegex(ValueError, "download", paired_apps.collect, folder, apps, self.digest)
+            for mode in suite.MODES:
+                (shard / f"before-{mode}.txt").write_text("unknown\n")
+            self.assertRaisesRegex(ValueError, "stock translator", paired_apps.collect, folder, apps, self.digest)
 
     def test_second_smoothing_trial_is_preserved(self):
         for name in ("timing", "cpu"):

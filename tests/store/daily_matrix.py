@@ -27,18 +27,26 @@ def recovered(row):
             and all(row.get(k) is False for k in ("crash", "anr")))
 
 
-def listening_pass(row):
+def listening_observed(row):
     progress = row.get("media_progress_ms")
     return (row.get("package") == "com.xs.fm" and row.get("version") == "6.8.6.32"
             and recovered(row) and type(progress) is int and progress > 0
-            and all(row.get(k) is True for k in ("arm64_executed", "feature", "playback", "audio_active",
-                                                "paused", "played_again", "background_playing", "background_audio")))
+            and all(row.get(k) is True for k in ("feature", "playback", "audio_active", "paused",
+                                                "played_again", "background_playing", "background_audio")))
+
+
+def listening_pass(row):
+    return row.get("arm64_executed") is True and listening_observed(row)
+
+
+def translation_observed(row):
+    return ((row.get("package"), row.get("version")) == TRANSLATE
+            and recovered(row) and row.get("translation_error", False) is False
+            and all(row.get(k) is True for k in ("feature", "query_entered", "translation_verified")))
 
 
 def translation_pass(row):
-    return ((row.get("package"), row.get("version")) == TRANSLATE
-            and recovered(row) and row.get("translation_error", False) is False
-            and all(row.get(k) is True for k in ("arm64_executed", "feature", "query_entered", "translation_verified")))
+    return row.get("arm64_executed") is True and translation_observed(row)
 
 
 def matrix(folder, records, apps, digest, baseline=False):
