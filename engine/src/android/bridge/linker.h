@@ -26,7 +26,9 @@ void linker_set_verbose(bool verbose);
 bool linker_is_supported(const char* path);
 /* Load an ART entry point with its siblings as the app search directory. */
 GuestLibrary* linker_load_app(const char* path, bool global, char* error, size_t error_size);
-GuestLibrary* linker_open(const char* path, bool global, char* error, size_t error_size);
+/* Called by guest libdl. A NOLOAD query must not map a file or run its initializers. */
+GuestLibrary* linker_open(const char* path, bool global, bool no_load, char* error, size_t error_size);
+bool linker_has_handle(const GuestLibrary* library);
 
 /* the library at path (or a bare name: the app's folder, then the HLE libraries) loaded, or found loaded. NULL with
    dlerror's text in error */

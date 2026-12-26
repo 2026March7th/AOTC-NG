@@ -262,10 +262,29 @@ static const Elf64_Sym* scoped_symbol(const GuestLibrary* caller, const char* na
     return s;
 }
 
+/* Guest libdl handles are opaque. Check membership before using a pointer
+   as a library, even when the symbol would also resolve through HLE. */
+static bool has_handle(const GuestLibrary* library) {
+    for (const GuestLibrary* l = g.first; l; l = l->next)
+        if (l == library) return true;
+    return false;
+}
+
+bool linker_has_handle(const GuestLibrary* library) {
+    group_lock();
+    bool present = has_handle(library);
+    group_unlock();
+    return present;
+}
+
 uint64_t linker_symbol(GuestLibrary* library, const char* name) {
     uint64_t a = 0;
     group_lock();
     if (library) {
+        if (!has_handle(library)) {
+            group_unlock();
+            return 0;
+        }
         const GuestLibrary *owner = NULL, *after = NULL;
         const Elf64_Sym* s = lookup(dependency_tree(library), name, &owner, &after, false);
         if (s) a = symbol_address(owner, s);
@@ -1110,10 +1129,16 @@ static void discard_group(GuestLibrary* l) {
 
 /* The caller holds group_lock. No guest code runs before all new objects
    have successfully relocated and their static modules are available. */
-static GuestLibrary* open_group(const char* path, bool global, char* error, size_t error_size) {
-    bool hle;
-    GuestLibrary* root = load_needed(path, &hle, error, error_size);
-    if (hle) snprintf(error, error_size, "\"%s\" is a system library", path);
+static GuestLibrary* open_group(const char* path, bool global, bool no_load, char* error, size_t error_size) {
+    GuestLibrary* root;
+    if (no_load) {
+        root = find_loaded(path);
+        if (!root) snprintf(error, error_size, "library \"%s\" is not loaded", path);
+    } else {
+        bool hle;
+        root = load_needed(path, &hle, error, error_size);
+        if (hle) snprintf(error, error_size, "\"%s\" is a system library", path);
+    }
     if (!root) return NULL;
     if (root->root) {
         if (global && !root->global) {
@@ -1152,25 +1177,25 @@ fail:
     return NULL;
 }
 
-GuestLibrary* linker_open(const char* path, bool global, char* error, size_t error_size) {
+GuestLibrary* linker_open(const char* path, bool global, bool no_load, char* error, size_t error_size) {
     group_lock();
-    GuestLibrary* l = open_group(path, global, error, error_size);
+    GuestLibrary* l = open_group(path, global, no_load, error, error_size);
     group_unlock();
     return l;
 }
 
 GuestLibrary* linker_load(const char* path, char* error, size_t error_size) {
-    return linker_open(path, false, error, error_size);
+    return linker_open(path, false, false, error, error_size);
 }
 
 GuestLibrary* linker_load_app(const char* path, bool global, char* error, size_t error_size) {
     /* Keep selection and load under the same recursive lock. A concurrent ART
        load from another split must not change our root during DT_NEEDED. */
-    if (!strchr(path, '/')) return linker_open(path, global, error, error_size);
+    if (!strchr(path, '/')) return linker_open(path, global, false, error, error_size);
     group_lock();
     char* previous = g.library_dir;
     g.library_dir = snx_dirname(path);
-    GuestLibrary* l = open_group(path, global, error, error_size);
+    GuestLibrary* l = open_group(path, global, false, error, error_size);
     if (l) free(previous);
     else {
         free(g.library_dir);

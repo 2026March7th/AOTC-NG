@@ -367,12 +367,21 @@ static int (*volatile local_value)(void) = scope_value;
 
 static int check_scope(void) {
     typedef int (*Value)(void);
+    if (dlopen("liboptional.so", RTLD_NOW | RTLD_NOLOAD) || !dlerror() || dlerror()) return 0;
+    void* optional = dlopen("liboptional.so", RTLD_NOW);
+    if (!optional || dlopen("liboptional.so", RTLD_NOW | RTLD_NOLOAD) != optional) return 0;
+    Value init_count = (Value)dlsym(optional, "init_count");
+    if (!init_count || init_count() != 1 || dlclose(optional) || dlclose(optional)) return 0;
+    /* A non-library handle cannot resolve even a valid system name. */
+    if (dlsym(&optional, "strlen") || !dlerror() || dlerror() ||
+        dlclose(&optional) != -1 || !dlerror() || dlerror()) return 0;
     Value current = (Value)dlsym(RTLD_DEFAULT, "scope_value");
     if (local_value() != 42 || !current || current() != 42 || dlsym(RTLD_DEFAULT, "twice")) return 0;
     void* sibling = dlopen("libsibling.so", RTLD_NOW | RTLD_LOCAL);
     if (!sibling) return 0;
     Value other = (Value)dlsym(sibling, "scope_value");
-    if (!other || other() != 19 || dlopen("libsibling.so", RTLD_NOW | RTLD_GLOBAL) != sibling) return 0;
+    if (!other || other() != 19 ||
+        dlopen("libsibling.so", RTLD_NOW | RTLD_NOLOAD | RTLD_GLOBAL) != sibling) return 0;
     Value promoted = (Value)dlsym(RTLD_DEFAULT, "scope_value");
     return promoted && promoted() == 19 && local_value() == 42;
 }
