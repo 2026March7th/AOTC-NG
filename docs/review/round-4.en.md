@@ -64,18 +64,38 @@ Each writable test runs 96 instruction words. Cold is the median of two first ru
 
 Cold and steady medians fell. Patch time more than doubled on 17. Sample size and shared host scheduling limit attribution. These figures cannot predict startup or playback performance.
 
-## Export registration and the compiler lock
+## Export registration experiment (reverted)
 
-Only the bridge and the concurrency probe changed between the preceding runtime and `3dc6ce9`. All 103 files of prebuilt `7beca2f` were checked. Archive SHA-256 is `27af318a0720d9b1e4d03ef26b30c7937bd256789baa5cd9292b164064767d2d`, bridge SHA-256 is `8a3a40f1954d975fdd810546e4bc7b13fd76a6c6c367353f678c5aa213514b1f`. The 120-app results above belong to `27df6ec`. This section covers the newer binary separately.
+`b4c8a88` restored the `27df6ec` runtime and corresponding prebuilt, retaining the concurrency test. Only the bridge and the test changed in candidate `3dc6ce9`. All 103 files of candidate prebuilt `7beca2f` were checked. Archive SHA-256 is `27af318a0720d9b1e4d03ef26b30c7937bd256789baa5cd9292b164064767d2d`, bridge SHA-256 is `8a3a40f1954d975fdd810546e4bc7b13fd76a6c6c367353f678c5aa213514b1f`.
 
-One Amap ANR showed the main thread waiting for the group lock in `linker_symbol` while a worker waited for the compiler lock in `bridge_export`. This does not prove deadlock. The export array has fixed capacity at startup and its dispatch slots are disjoint from the ELF window. Registration now takes a separate mutex, publishing a slot before its count. Module and dependency loading still use the group lock. Static mode gained no dynamic monitoring.
+One Amap ANR showed the main thread waiting for the group lock in `linker_symbol` while a worker waited for the compiler lock in `bridge_export`. This does not prove deadlock. The export array has fixed capacity at startup and its dispatch slots are disjoint from the ELF window. Registration in the candidate takes a separate mutex, publishing a slot before its count. Module and dependency loading still use the group lock. Static mode gained no dynamic monitoring.
 
 - The [build and device checks](https://github.com/2026March7th/AOTC-NG/actions/runs/52011199755) included a host harness extracting the real registration functions with a reduced table and stub callbacks. While the compiler mutex remained locked, eight threads performed 65,536 lookups in two buckets, including collision and capacity checks under ASan and UBSan. In the ARM64 APK four threads each did 64 iterations resolving, comparing and calling configuration creation and destruction through `libandroid.so`. Each check included 512 lookups and 256 create/delete pairs.
 - [KOReader](../measurements/reader-3dc6ce9.tsv) passed all 18 screen checks again on [both systems](https://github.com/2026March7th/AOTC-NG/actions/runs/52012667784) with 12,636,216 / 12,728,107 static dispatches and no JIT dispatches or fills.
+
+### Runtime selection
+
+A is `27df6ec`, B is `3dc6ce9`. Both used the new APK with file and concurrency checks. The [initial comparison](https://github.com/2026March7th/AOTC-NG/actions/runs/52013107239) and [follow-up](https://github.com/2026March7th/AOTC-NG/actions/runs/52013950565) each allocated one host per image. The two follow-up cycles ran in complementary order on the same host. As above each cell is A → B in nanoseconds, with 24 post-warmup observations per binary and path. Timings from different hosts are kept separate.
+
+| System and cycle | Host | Order | static wall | static thread | AOT → JIT thread | JIT → JIT thread |
+|---|---|---|---:|---:|---:|---:|
+| 16 QPR2 · 1 | 9V45 | BAAB | 3.928 → 3.863 | 1.851 → 2.223 | 8.500 → 8.363 | 8.470 → 8.369 |
+| 16 QPR2 · 2 | 9V45 | ABBA | 3.257 → 3.750 | 2.859 → 1.695 | 7.586 → 7.752 | 7.566 → 7.736 |
+| 16 QPR2 · 3 | 9V45 | BAAB | 4.122 → 3.263 | 2.864 → 2.557 | 7.879 → 7.923 | 7.884 → 7.882 |
+| 17 · 1 | 9V74 | ABBA | 6.007 → 6.629 | 3.899 → 5.383 | 6.164 → 6.300 | 6.252 → 6.350 |
+| 17 · 2 | 8573C | ABBA | 2.884 → 4.668 | 2.714 → 2.988 | 11.252 → 11.080 | 11.303 → 11.127 |
+| 17 · 3 | 8573C | BAAB | 2.855 → 4.389 | 2.745 → 3.542 | 11.250 → 11.168 | 11.242 → 11.290 |
+
+Static thread time rose by roughly 38%, 10% and 29% in the three Android 17 cycles. The direction varied on 16 QPR2. The 96 digests agreed per object across the four cached objects and the measured loop does not register exports. Attribution to the mutex remains unproven. We kept the prior implementation. The next check should compare identical binaries on fixed cores at a fixed frequency and inspect host code placement.
+
+Each group retains 672 samples including writable code and all call directions. [Cycle 1](../measurements/calls-cpu-3dc6ce9.tsv) and [objects](../measurements/objects-3dc6ce9.tsv), [cycle 2](../measurements/calls-first-3dc6ce9.tsv) and [objects](../measurements/objects-first-3dc6ce9.tsv), [cycle 3](../measurements/calls-second-3dc6ce9.tsv) and [objects](../measurements/objects-second-3dc6ce9.tsv).
 
 ## Replay
 
 ```sh
 python tests/store/replay_daily.py docs/measurements/daily-7d54892.tsv docs/measurements/daily-27df6ec.tsv --retry docs/measurements/retry-7d54892.tsv docs/measurements/retry-27df6ec.tsv
 python tests/store/call_bench.py --long docs/measurements/calls-cpu-27df6ec.tsv
+python tests/store/call_bench.py --long docs/measurements/calls-cpu-3dc6ce9.tsv
+python tests/store/call_bench.py --long docs/measurements/calls-first-3dc6ce9.tsv
+python tests/store/call_bench.py --long docs/measurements/calls-second-3dc6ce9.tsv
 ```

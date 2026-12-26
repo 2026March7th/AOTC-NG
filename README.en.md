@@ -8,7 +8,7 @@ By default compilation happens on first library load, before constructors run. T
 
 [Translation modes and limits](docs/HOW-TO-EDIT.en.md) · The default `hybrid` mode loads or builds a static object first. The JIT handles missed entries in translated immutable ELF text and guest-owned private anonymous code pages. Writable executable pages use instruction-level checks. Patching loaded ELF text remains limited. Set `AOTC_MODE=static` to disable both dynamic paths. See [runtime scope and tests](docs/HYBRID.en.md).
 
-**[Round 4 results and limitations](docs/review/round-4.en.md)** · [Round 3](docs/review/round-3.en.md) · [Round 2](docs/review/round-2.en.md) · [Round 1](docs/review/round-1.en.md) · [Earlier tests](docs/STATIC-AOT.en.md). Initial launches may include compilation. With retries, 59 of the fixed 120 apps resumed on both images on `27df6ec`. Targeted tests on `3dc6ce9` are listed separately. Core features require separate verification.
+**[Round 4 results and limitations](docs/review/round-4.en.md)** · [Round 3](docs/review/round-3.en.md) · [Round 2](docs/review/round-2.en.md) · [Round 1](docs/review/round-1.en.md) · [Earlier tests](docs/STATIC-AOT.en.md). Initial launches may include compilation. With retries, 59 of the fixed 120 apps resumed on both images on `27df6ec`. Core features require separate verification. Candidate `3dc6ce9` was reverted after slower Android 17 static call measurements.
 
 ## Include the bridge in a system image
 

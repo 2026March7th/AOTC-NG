@@ -8,7 +8,7 @@ AOTC-NG（Ahead-Of-Time Compilation，Next Generation）是面向 Android x86-64
 
 [翻译模式和限制](docs/HOW-TO-EDIT.md)　默认使用 `hybrid`，以 ScarletNX 静态 AOT 为主。JIT 补编已翻译只读 ELF 中的遗漏入口，并按需翻译来宾申请的私有匿名代码页。可写可执行页逐条核验，修改已装载 ELF 仍有限制。用 `AOTC_MODE=static` 关闭动态路径。详见[混合运行时与验收](docs/HYBRID.md)。
 
-**[第四轮实测与限制](docs/review/round-4.md)** · [第三轮](docs/review/round-3.md) · [第二轮](docs/review/round-2.md) · [首轮](docs/review/round-1.md) · [历史测试](docs/STATIC-AOT.md)。首次启动可能需要编译代码。在 `27df6ec` 的固定 120 款应用中，含补测有 59 款在两套系统上都能回到前台。`3dc6ce9` 的专项验证另列。核心功能仍须单独验证。
+**[第四轮实测与限制](docs/review/round-4.md)** · [第三轮](docs/review/round-3.md) · [第二轮](docs/review/round-2.md) · [首轮](docs/review/round-1.md) · [历史测试](docs/STATIC-AOT.md)。首次启动可能需要编译代码。在 `27df6ec` 的固定 120 款应用中，含补测有 59 款在两套系统上都能回到前台。核心功能仍须单独验证。候选版 `3dc6ce9` 在 Android 17 的静态调用复测中变慢，已回退。
 
 [逐行审查清单与故障定位](docs/review/README.md) · [固定样本与复测方法](tests/store/README.md)
 

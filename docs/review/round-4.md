@@ -64,18 +64,38 @@
 
 冷执行和稳态中位数下降。17 上首次执行补丁的时间翻倍。样本量与共享宿主调度限制了归因。上述数字不能推算应用启动或播放性能。
 
-## 导出接口与编译锁
+## 导出接口与编译锁实验（已回退）
 
-`3dc6ce9` 与上述版本之间只有桥接层和并发探针改动。完整预构建 `7beca2f` 的 103 个文件已逐一核对，归档 SHA-256 为 `27af318a0720d9b1e4d03ef26b30c7937bd256789baa5cd9292b164064767d2d`，桥接库为 `8a3a40f1954d975fdd810546e4bc7b13fd76a6c6c367353f678c5aa213514b1f`。本节单独说明这一版的验证范围。上面的 120 款结果属于 `27df6ec`。
+`b4c8a88` 恢复了 `27df6ec` 的运行时和相应预构建，保留并发探针。以下结果属于候选版 `3dc6ce9`，与 `27df6ec` 之间只有桥接层和并发探针改动。候选预构建 `7beca2f` 的 103 个文件已逐一核对，归档 SHA-256 为 `27af318a0720d9b1e4d03ef26b30c7937bd256789baa5cd9292b164064767d2d`，桥接库为 `8a3a40f1954d975fdd810546e4bc7b13fd76a6c6c367353f678c5aa213514b1f`。
 
-高德的一次 ANR 同时记录到主线程在 `linker_symbol` 等待库组锁、工作线程在 `bridge_export` 等待编译锁。两条堆栈不足以证明死锁。导出表已在启动时分配固定容量，对应的分派槽位和 ELF 地址不重叠。现在系统接口注册只持有独立的互斥锁，先发布入口，再发布计数。模块及其依赖关系的装载锁保持不变。static 模式没有增加动态监控。
+高德的一次 ANR 同时记录到主线程在 `linker_symbol` 等待库组锁、工作线程在 `bridge_export` 等待编译锁。两条堆栈不足以证明死锁。导出表已在启动时分配固定容量，对应的分派槽位和 ELF 地址不重叠。候选版的系统接口注册只持有独立的互斥锁，先发布入口，再发布计数。模块及其依赖关系的装载锁保持不变。static 模式没有增加动态监控。
 
 - [构建和双系统测试](https://github.com/2026March7th/AOTC-NG/actions/runs/52011199755)在持有编译锁时，用独立宿主测试提取实际注册函数，配合缩小的表和替代回调，8 个线程在两个哈希桶内完成 65,536 次查找，覆盖哈希碰撞和满表拒绝。ASan 与 UBSan 通过。ARM64 APK 内四个线程各循环 64 次，经 `libandroid.so` 获取、比对、执行配置对象的创建和销毁函数。每次检查总计 512 次查找和 256 对调用。
 - [KOReader](../measurements/reader-3dc6ce9.tsv) 在[两套系统](https://github.com/2026March7th/AOTC-NG/actions/runs/52012667784)再次通过全部 18 项画面检查，静态分派 12,636,216 / 12,728,107 次，JIT 分派与补编均为零。
+
+### 选版依据
+
+A 为 `27df6ec`，B 为 `3dc6ce9`。两版共用含文件和并发检查的新版 APK。每端[第一次对照](https://github.com/2026March7th/AOTC-NG/actions/runs/52013107239)和[追加对照](https://github.com/2026March7th/AOTC-NG/actions/runs/52013950565)各申请一台宿主，追加的两组在同一台机器上以互补顺序完成。每次运行同上，单项每版取 24 个预热后样本的中位数。每个单元格为 A → B，单位为纳秒。不同主机间不合并计时。
+
+| 系统与组别 | 宿主 | 顺序 | static 墙钟 | static 线程 | AOT → JIT 线程 | JIT → JIT 线程 |
+|---|---|---|---:|---:|---:|---:|
+| 16 QPR2 · 1 | 9V45 | BAAB | 3.928 → 3.863 | 1.851 → 2.223 | 8.500 → 8.363 | 8.470 → 8.369 |
+| 16 QPR2 · 2 | 9V45 | ABBA | 3.257 → 3.750 | 2.859 → 1.695 | 7.586 → 7.752 | 7.566 → 7.736 |
+| 16 QPR2 · 3 | 9V45 | BAAB | 4.122 → 3.263 | 2.864 → 2.557 | 7.879 → 7.923 | 7.884 → 7.882 |
+| 17 · 1 | 9V74 | ABBA | 6.007 → 6.629 | 3.899 → 5.383 | 6.164 → 6.300 | 6.252 → 6.350 |
+| 17 · 2 | 8573C | ABBA | 2.884 → 4.668 | 2.714 → 2.988 | 11.252 → 11.080 | 11.303 → 11.127 |
+| 17 · 3 | 8573C | BAAB | 2.855 → 4.389 | 2.745 → 3.542 | 11.250 → 11.168 | 11.242 → 11.290 |
+
+Android 17 上三组 static 线程时间均上升，约 38%、10%、29%。16 QPR2 方向不一致。四个缓存对象的 96 条摘要按对象逐一相同，计时区内没有注册导出符号，尚无证据把差异直接归因于互斥锁。当前保留原实现。下一步要在固定核心和频率的机器上增加同版对照并检查宿主代码布局。
+
+原始数据包含每组 672 个样本、可写页和全部方向。[第 1 组](../measurements/calls-cpu-3dc6ce9.tsv)及[对象](../measurements/objects-3dc6ce9.tsv)，[第 2 组](../measurements/calls-first-3dc6ce9.tsv)及[对象](../measurements/objects-first-3dc6ce9.tsv)，[第 3 组](../measurements/calls-second-3dc6ce9.tsv)及[对象](../measurements/objects-second-3dc6ce9.tsv)。
 
 ## 复算
 
 ```sh
 python tests/store/replay_daily.py docs/measurements/daily-7d54892.tsv docs/measurements/daily-27df6ec.tsv --retry docs/measurements/retry-7d54892.tsv docs/measurements/retry-27df6ec.tsv
 python tests/store/call_bench.py --long docs/measurements/calls-cpu-27df6ec.tsv
+python tests/store/call_bench.py --long docs/measurements/calls-cpu-3dc6ce9.tsv
+python tests/store/call_bench.py --long docs/measurements/calls-first-3dc6ce9.tsv
+python tests/store/call_bench.py --long docs/measurements/calls-second-3dc6ce9.tsv
 ```
