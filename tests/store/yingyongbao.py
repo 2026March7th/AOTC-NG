@@ -82,10 +82,13 @@ def choose(xml, pkg, accepted, used):
     return None, labels
 
 
+PERMISSION_FOCUS = re.compile(r" (com\.(?:google\.)?android\.permissioncontroller)/")
+
+
 def deny_optional_prompt(sh):
     """Dismiss only Android's own deny button in a disposable AVD."""
     focus = sh("dumpsys window | grep -m1 'mCurrentFocus='")
-    owner = re.search(r" (com\.(?:google\.)?android\.permissioncontroller)/", focus)
+    owner = PERMISSION_FOCUS.search(focus)
     if not owner:
         return False
     package = owner[1]
@@ -104,6 +107,8 @@ def deny_optional_prompt(sh):
         bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
         if bounds and sh("dumpsys window | grep -m1 'mCurrentFocus='") == focus:
             x, y, right, bottom = map(int, bounds.groups())
+            if not (x < right <= 720 and y < bottom <= 1280):
+                return False
             return not sh(f"input tap {(x + right) // 2} {(y + bottom) // 2}")
     return False
 
@@ -294,29 +299,20 @@ def exercise(row, folder, component, pid):
     actions = row["actions"] = []
 
     def dismiss_permission():
-        if not deny_optional_prompt(sh):
+        if not pid or sh("pidof " + pkg).split() != pid or not deny_optional_prompt(sh):
             return False
         row["denied_permission"] = True
         time.sleep(1)
         return True
 
     def has_focus():
-        # A window transition can briefly have no resumed activity.
-        # A PID change or another foreground window must stop the test.
-        if not pid or sh("pidof " + pkg).split() != pid:
-            return False
-        if foreground(pkg):
-            return True
-        focus = sh("dumpsys window | grep -m1 'mCurrentFocus='")
-        if "mCurrentFocus=null" not in focus and " " + pkg + "/" not in focus:
-            return False
-        time.sleep(1)
-        return foreground(pkg) and sh("pidof " + pkg).split() == pid
+        return bool(pid) and sh("pidof " + pkg).split() == pid and foreground(pkg)
 
     reader = pkg == "com.xs.fm" and row.get("version") == "6.8.6.32"
     translate = (pkg, row.get("version")) == TRANSLATE
     if translate:
         row["translation_verified"] = False
+    deferred = 0
     for step in range(15 if reader else 8):
         if dismiss_permission():
             continue
@@ -327,6 +323,16 @@ def exercise(row, folder, component, pid):
             # for idle. Never tap coordinates from the now stale XML.
             if dismiss_permission():
                 continue
+            # A launcher handoff or a pending permission dialog can span
+            # several dumps. Wait only in the original process, and always
+            # take a new hierarchy before selecting any coordinates.
+            if deferred < 3 and pid and sh("pidof " + pkg).split() == pid:
+                window = sh("dumpsys window | grep -m1 'mCurrentFocus='")
+                if ("mCurrentFocus=null" in window or " " + pkg + "/" in window
+                        or PERMISSION_FOCUS.search(window)):
+                    deferred += 1
+                    time.sleep(1)
+                    continue
             return "lost-focus"
         (folder / f"screen-{step}.json").write_text(json.dumps(labels, ensure_ascii=False))
         before = shot(folder / f"screen-{step}.png")
@@ -336,7 +342,9 @@ def exercise(row, folder, component, pid):
                 row["translation_verified"] = True
                 break
             if choice == "type":
-                if not any(a["label"] == "Translate text" for a in actions) or not has_focus():
+                window = sh("dumpsys window | grep -m1 'mCurrentFocus='")
+                if (" " + pkg + "/" not in window or not has_focus() or
+                        not any(a["label"] == "Translate text" for a in actions)):
                     break
                 if sh("input text sunflower"):
                     return "input-failed"
@@ -408,6 +416,8 @@ def exercise(row, folder, component, pid):
                 # A category or library can reveal a separate playback control.
                 continue
             break
+    if not has_focus():
+        return "lost-focus"
     if sh("input keyevent KEYCODE_HOME"):
         return "home-failed"
     time.sleep(2)
