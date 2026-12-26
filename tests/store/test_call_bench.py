@@ -4,7 +4,7 @@ import unittest
 import call_bench as bench
 
 
-def log():
+def log(mutable=False):
     lines = ["Model name: Test CPU"]
     for build, digest in zip(bench.ROLES, ("a" * 64, "b" * 64)):
         lines.extend((f"CALL_BEGIN {build}", f"{digest}  ./out/libaotc.so"))
@@ -14,14 +14,19 @@ def log():
                     lines.append(f"AotcProbe: CALL phase={phase} round={n} slot={i} pair={i} "
                                  f"count=50000 ns=123456 value={350000 + n}")
             lines.append(f"AotcProbe: PASS arm64 result=42 run=1-2-{mode}")
+        if mutable:
+            for n in range(14):
+                lines.append(f"AotcProbe: MUTABLE round={n} words=96 count=500 "
+                             f"first_ns=560 ns=175000 value={(96 + n) * 500}")
+            lines.append("AotcProbe: PASS arm64 result=42 run=1-2-mutable-bench")
         lines.append(f"CALL_END {build}")
     return "\n".join(lines)
 
 
 class PairedCalls(unittest.TestCase):
-    def extract(self, text):
+    def extract(self, text, mutable=False):
         digests = dict(zip(bench.ROLES, ("a" * 64, "b" * 64)))
-        return [r for api in ("36.1", "37.0") for r in bench.extract(api, text, digests)]
+        return [r for api in ("36.1", "37.0") for r in bench.extract(api, text, digests, mutable)]
 
     def test_complete(self):
         rows = self.extract(log())
@@ -33,6 +38,20 @@ class PairedCalls(unittest.TestCase):
                     log().replace("CALL_END current", "")):
             with self.assertRaises(ValueError):
                 self.extract(bad)
+
+    def test_require_mutable_results_and_guest_assertions(self):
+        data = log(True)
+        rows = self.extract(data, True)
+        bench.validate(rows, True)
+        self.assertEqual(len(rows), 336)
+        with self.assertRaises(ValueError):
+            self.extract(data)
+        for bad in (log(), data.replace("mutable-bench", "other", 1),
+                    data.replace("MUTABLE round=1 ", "MUTABLE round=2 ", 1),
+                    data.replace("words=96", "words=95", 1), data.replace("value=48000", "value=0", 1),
+                    data.replace("first_ns=560", "first_ns=0", 1)):
+            with self.assertRaises(ValueError):
+                bench.validate(self.extract(bad, True), True)
 
     def test_incomplete_or_repeated(self):
         rows = self.extract(log())

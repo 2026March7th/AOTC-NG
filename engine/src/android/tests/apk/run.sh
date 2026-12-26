@@ -309,7 +309,14 @@ for pass in missing prepare load-only default static hybrid-bench mutable-bench;
         if grep -Eq "AotcProbe.*(PASS|FAIL).*run=$marker" run.log; then break; fi
         sleep 1
     done
-    cat run.log
+    # Logcat's window includes the preceding launch if both began in the
+    # same second. Emit its timings once, during the phase that owns them.
+    # Keep all failures and let the reader reject repeats within a phase.
+    awk -v phase="$phase" '
+        /AotcProbe: CALL phase=/ && !index($0, "CALL phase=" phase " ") { next }
+        /AotcProbe: MUTABLE / && phase != 6 { next }
+        { print }
+    ' run.log
     expected="arm64 result=42"
     if ((phase < 2)); then expected="phase=$phase"; fi
     grep -q "AotcProbe.*PASS $expected run=$marker" run.log
