@@ -497,7 +497,7 @@ class DriverTest(unittest.TestCase):
         xml = ('<hierarchy><node package="org.test" enabled="true" clickable="true" '
                'text="Play" bounds="[0,0][10,10]"/></hierarchy>')
         with TemporaryDirectory() as folder, patch("time.sleep"), \
-                patch.object(drive, "sh", return_value=xml) as shell, \
+                patch.object(drive, "sh", side_effect=lambda cmd, **kw: "7" if cmd.startswith("pidof ") else xml) as shell, \
                 patch.object(drive, "foreground", return_value=False), \
                 patch.object(yingyongbao, "deny_optional_prompt", side_effect=[False, True, False, False]):
             status = yingyongbao.exercise(row, Path(folder), "org.test/.Main", ["7"])
@@ -506,7 +506,27 @@ class DriverTest(unittest.TestCase):
         self.assertEqual(row["actions"], [])
         commands = [call.args[0] for call in shell.call_args_list]
         self.assertEqual(sum(cmd.startswith("uiautomator dump") for cmd in commands), 2)
-        self.assertTrue(all(cmd.startswith(("uiautomator dump", "pidof ")) for cmd in commands))
+        self.assertTrue(all(cmd.startswith(("uiautomator dump", "pidof ", "dumpsys window ")) for cmd in commands))
+
+    def test_transient_focus_retries_only_in_the_original_process(self):
+        for pid, focus, dumps in (("7", "mCurrentFocus=null", 4), ("7", " another.app/.Login", 1),
+                                  ("8", "mCurrentFocus=null", 1)):
+            def sh(cmd, **kw):
+                if cmd.startswith("pidof "):
+                    return pid
+                if cmd.startswith("dumpsys window "):
+                    return focus
+                self.assertTrue(cmd.startswith("uiautomator dump"))
+                return "<hierarchy/>"
+            with TemporaryDirectory() as folder, patch("time.sleep"), patch.object(drive, "sh", side_effect=sh) as shell, \
+                    patch.object(drive, "foreground", return_value=False), \
+                    patch.object(yingyongbao, "deny_optional_prompt", return_value=False) as deny:
+                row = {"package": "org.test"}
+                status = yingyongbao.exercise(row, Path(folder), "org.test/.Main", ["7"])
+            self.assertEqual(status, "lost-focus")
+            self.assertEqual(sum(c.args[0].startswith("uiautomator dump") for c in shell.call_args_list), dumps)
+            if pid != "7":
+                deny.assert_not_called()
 
     def test_separate_avd(self):
         apps = [{"package": pkg} for pkg in ("a", "b", "c", "d", "e")]
