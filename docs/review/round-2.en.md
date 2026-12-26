@@ -2,6 +2,24 @@
 
 [中文](round-2.md) · [Methods and replay](../../tests/store/README.md) · [Reviewed lines](ledger.tsv)
 
+## Follow-up on 986dc07
+
+The [build and package](https://github.com/2026March7th/AOTC-NG/actions/runs/51969180871) passed ARM64 probes on both systems. The bridge now handles path limits and stat-free walks without comparators or changes to the working directory. The x86-64 loader formats relocation keys only for GOT and potential stub references while keeping symbol resolution and validation.
+
+| [Full run](../measurements/daily-986dc07.tsv) | Foreground | Resumed | Resumed with ARM64 dispatch | Crash | ANR | Unavailable |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 QPR2 | 87 | 40 | 38 | 55 | 12 | 1 |
+| 17 | 84 | 40 | 38 | 52 | 9 | 2 |
+
+Of [120 assignments per image](https://github.com/2026March7th/AOTC-NG/actions/runs/51970655419), 36 packages resumed on both. All 19 preparation lists built on both systems. Static dispatch shares were 99.592% and 99.693%. [Reads at 0xc](../measurements/faults-986dc07.tsv) still affected 26 apps across 48 reports. The [focused trial](../measurements/followup-986dc07.tsv) passed com.xs.fm with advances of 17876 and 12460 ms. Both full runs recorded zero progress. CapCut China and Bilibili still failed resume.
+
+- The [matched cache comparison](../measurements/cache-986dc07.tsv) isolated key generation. Object sizes stayed the same. Using the method below, warm time ratios were 0.9145 and 0.8523. Single cold trials measured 1.1263 and 0.9687, showing no consistent gain.
+- [KOReader on 17](https://github.com/2026March7th/AOTC-NG/actions/runs/51970702476) opened the guide and failed the document assertion. [Direct retries](../measurements/reader-986dc07.tsv) passed on both. The driver recognizes the pinned guide and retains all PID and page checks. A [separate guide test](../measurements/reader-guide-94765b0.tsv) used an [experimental build](https://github.com/2026March7th/AOTC-NG/actions/runs/51972777077) and [explicitly opened the chapter from the guide](https://github.com/2026March7th/AOTC-NG/actions/runs/51973939881) on both images.
+- The [four-way probes](https://github.com/2026March7th/AOTC-NG/actions/runs/51970747757) measured elapsed time ratios of 1.7800, 0.3721 and 1.0061 against native, NDK Translation and Houdini on 16 QPR2. Houdini failed to initialize on 17 with `0x00010002`. A strict replay of the [partial timings](../measurements/workloads-986dc07.tsv) should fail.
+- In the [12-app pilot](https://github.com/2026March7th/AOTC-NG/actions/runs/51972188167), only seven app and image combinations out of [72 translator assignments](../measurements/paired-986dc07.tsv) had matched hosts, packages, complete probes and usable logs for all three translators. AOTC resumed two, NDK Translation three and Houdini four. The other 17 combinations had initialization, installation, device or evidence failures. This sample cannot establish an overall ranking.
+
+## Earlier builds
+
 Each run assigned the same [120 pinned Tencent MyApp APKs](../../tests/store/daily120.tsv) to both x86-64 emulators. The report checks APK and bridge hashes and keeps missing downloads in the denominator.
 
 | Engine | Android | Foreground | Resumed | Resumed with ARM64 dispatch | Crash | ANR | Unavailable |

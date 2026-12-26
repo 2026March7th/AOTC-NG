@@ -62,17 +62,7 @@ static const uint32_t dlopen_code[] = {
 enum { DLOPEN = (sizeof jump_code / sizeof *jump_code + 1) & ~1u, LITERAL = DLOPEN + 8 };
 _Static_assert(LITERAL % 2 == 0, "the veneer's literal is 8-byte aligned");
 
-static const uint32_t stream_code[] = {
-#include "guest_stream.inc"
-};
-enum { STREAM = DLOPEN + sizeof dlopen_code / sizeof *dlopen_code };
 static uint64_t code;
-
-bool hle_stream_write(uint64_t stream, const char* text, size_t size) {
-    if (!code || !stream || !text || size > INT64_MAX) return false;
-    uint64_t args[] = {stream, (uintptr_t)text, size};
-    return bridge_call(code + STREAM * 4, args, 3) == size;
-}
 
 bool hle_code_init(char* error, size_t capacity) {
     if (!code) {
@@ -81,17 +71,16 @@ bool hle_code_init(char* error, size_t capacity) {
             snprintf(error, capacity, "no space for bionic stubs");
             return false;
         }
-        uint32_t words[STREAM + sizeof stream_code / sizeof *stream_code] = {0};
+        uint32_t words[DLOPEN + sizeof dlopen_code / sizeof *dlopen_code] = {0};
         memcpy(words, jump_code, sizeof jump_code);
         memcpy(words + DLOPEN, dlopen_code, sizeof dlopen_code);
-        memcpy(words + STREAM, stream_code, sizeof stream_code);
         uint64_t loader = hle_symbol("__loader_dlopen");
         words[LITERAL] = (uint32_t)loader;
         words[LITERAL + 1] = (uint32_t)(loader >> 32);
         /* the window is reserved without access: this page is the guest's, readable for the compiler */
         bridge_map_code(code, words, sizeof words);
     }
-    uint64_t roots[] = {code + SETJMP * 4, code + LONGJMP * 4, code + DLOPEN * 4, code + STREAM * 4};
+    uint64_t roots[] = {code + SETJMP * 4, code + LONGJMP * 4, code + DLOPEN * 4};
     return bridge_precompile(code, 0, roots, sizeof roots / sizeof *roots, error, capacity);
 }
 

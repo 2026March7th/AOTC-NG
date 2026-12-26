@@ -2,6 +2,24 @@
 
 [English](round-2.en.md) · [方法与复核命令](../../tests/store/README.md) · [逐行记录](ledger.tsv)
 
+## 986dc07 追加验证
+
+[构建与打包](https://github.com/2026March7th/AOTC-NG/actions/runs/51969180871)通过两个系统的 ARM64 探针。补上路径限制查询和不带回调、不切换工作目录、不读取 stat 的文件遍历。x86-64 对象装载时，只在需要 GOT 或跳板时生成重定位键。仍解析并校验每个引用。
+
+| [全量记录](../measurements/daily-986dc07.tsv) | 前台 | 原进程恢复 | 恢复且有 ARM64 分派 | 崩溃 | ANR | 未取得 APK |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 QPR2 | 87 | 40 | 38 | 55 | 12 | 1 |
+| 17 | 84 | 40 | 38 | 52 | 9 | 2 |
+
+[两版各 120 份分配](https://github.com/2026March7th/AOTC-NG/actions/runs/51970655419)中，36 款在两边都能恢复。19 份清单在两边均预编译成功。静态分派占比为 99.592% 和 99.693%。[读取 0xc](../measurements/faults-986dc07.tsv)仍有 26 款、48 份记录。番茄畅听在[专项](../measurements/followup-986dc07.tsv)中分别前进 17876 和 12460 毫秒，两次均通过，在全量中两次均为零。剪映和哔哩哔哩仍未通过。
+
+- [同机缓存对照](../measurements/cache-986dc07.tsv)仅改变重定位键生成时机。三款应用对象体积不变。按下文相同方法计算，热加载耗时比分别为 0.9145、0.8523。单次冷编译为 1.1263、0.9687。冷编译未显示稳定改善。
+- [KOReader 首轮](https://github.com/2026March7th/AOTC-NG/actions/runs/51970702476)的 17 实际打开了快速指南，文档断言失败。[直接打开复测](../measurements/reader-986dc07.tsv)在两个系统通过。新增指南识别并保留原进程和页面断言。[另测指南路径](../measurements/reader-guide-94765b0.tsv)使用[实验构建](https://github.com/2026March7th/AOTC-NG/actions/runs/51972777077)，[强制从指南打开同一文档](https://github.com/2026March7th/AOTC-NG/actions/runs/51973939881)，两系统均通过。
+- [四组探针](https://github.com/2026March7th/AOTC-NG/actions/runs/51970747757)的 16 QPR2 版对原生、NDK Translation、Houdini 的耗时比分别为 1.7800、0.3721、1.0061。17 的 Houdini 初始化失败，代码为 `0x00010002`。[原始计时](../measurements/workloads-986dc07.tsv)不完整，四组复核应失败。
+- [首批 12 款三桥对照](https://github.com/2026March7th/AOTC-NG/actions/runs/51972188167)的 [72 份分配](../measurements/paired-986dc07.tsv)中，仅 7 组应用与系统组合满足同机、同包、四组探针完整和三方都有可判定日志。原进程恢复分别为 AOTC 2、NDK Translation 3、Houdini 4。其余 17 组存在初始化、安装、设备断连或缺测问题。样本不足以推断综合排名。
+
+## 此前两个版本
+
 两次全量运行都使用[固定的 120 款应用宝 APK](../../tests/store/daily120.tsv)。每款分别分配给 Android 16 QPR2 和 17。核对 APK 和桥文件摘要，缺包仍计入分母。以下均为 x86-64 模拟器结果。
 
 | 引擎 | 系统 | 前台 | 原进程恢复 | 恢复且有 ARM64 分派 | 崩溃 | ANR | 未取得 APK |

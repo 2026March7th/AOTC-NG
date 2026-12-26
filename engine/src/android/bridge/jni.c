@@ -384,14 +384,16 @@ uint64_t bridge_jni_created_vms(void) {
    a TLS offset. platform_entry already checked the exact symbol and address.
    Require the same loaded image that services this VM's GetEnv. */
 typedef void* (*CurrentThread)(void);
-static _Thread_local CurrentThread current_thread;
+/* This is the VM's accessor, never the opaque pointer it returns. */
+static _Atomic(CurrentThread) current_thread;
 static bool owns_vm(const void* image) {
     Dl_info owner;
     return j.started && image && dladdr((const void*)(*j.vm)->GetEnv, &owner) && owner.dli_fbase == image;
 }
 static void art_current_thread(CPU* c, void* data) {
-    current_thread = (CurrentThread)data;
-    X(0) = (uintptr_t)current_thread();
+    CurrentThread current = (CurrentThread)data;
+    atomic_store_explicit(&current_thread, current, memory_order_release);
+    X(0) = (uintptr_t)current();
 }
 
 uint64_t bridge_jni_current_thread(const void* image, void* address) {
@@ -400,51 +402,53 @@ uint64_t bridge_jni_current_thread(const void* image, void* address) {
 }
 
 #ifdef __ANDROID__
-/* A platform standard stream has a host streambuf. Resolve the exact object
-   and its typed writer from the same loaded system libc++. Never dispatch a
-   virtual method on a guest object from the host. */
-static bool platform_stream(const Dl_info* owner, void* stream, const char* text, size_t size) {
-    const char* file = owner->dli_fname;
-    if (!file || (strncmp(file, "/system/lib64/", 14) && strncmp(file, "/apex/", 6)) ||
-        strcmp(strrchr(file, '/') + 1, "libc++.so")) return false;
+/* Send the text through the real platform cerr, including any redirection.
+   Never dereference a guest ostream or call through a guest vtable. */
+static const char* write_stack(JNIEnv* env, void* stream) {
+    Dl_info owner, fn;
+    if (!dladdr(stream, &owner) || !owner.dli_fname || !owner.dli_sname ||
+        owner.dli_saddr != stream || strcmp(owner.dli_sname, "_ZNSt3__14cerrE")) return "stream";
+    const char* file = owner.dli_fname;
+    if ((strncmp(file, "/system/lib64/", 14) && strncmp(file, "/apex/", 6)) ||
+        strcmp(strrchr(file, '/') + 1, "libc++.so")) return "library";
     void* lib = dlopen(file, RTLD_NOLOAD | RTLD_NOW | RTLD_LOCAL);
-    if (!lib) return false;
-    bool known = stream == dlsym(lib, "_ZNSt3__14cerrE") ||
-                 stream == dlsym(lib, "_ZNSt3__14clogE") ||
-                 stream == dlsym(lib, "_ZNSt3__14coutE");
+    if (!lib) return "namespace";
     typedef void* (*Write)(void*, const char*, long);
     Write write_text = (Write)dlsym(lib, "_ZNSt3__113basic_ostreamIcNS_11char_traitsIcEEE5writeEPKcl");
-    Dl_info fn;
-    bool ok = known && write_text && dladdr((void*)write_text, &fn) && fn.dli_fbase == owner->dli_fbase &&
-              size <= INT64_MAX && write_text(stream, text, (long)size) == stream;
+    const char* error = "writer";
+    if (write_text && dladdr((void*)write_text, &fn) && fn.dli_fbase == owner.dli_fbase &&
+        stream == dlsym(lib, "_ZNSt3__14cerrE")) {
+        char* text;
+        size_t size;
+        error = "trace";
+        if (art_stack_text(env, &text, &size)) {
+            if (size <= INT64_MAX && write_text(stream, text, (long)size) == stream) error = NULL;
+            free(text);
+        }
+    }
     dlclose(lib);
-    return ok;
+    return error;
 }
 
 /* Only the current thread without suspension checks or lock reporting.
    Recheck identity after possible detach and never dereference the peer. */
-bool bridge_jni_dump_stack(const void* image, uint64_t thread, uint64_t stream,
-                           uint8_t check_suspended, uint8_t dump_locks, unsigned* order) {
+const char* bridge_jni_dump_stack(const void* image, uint64_t thread, uint64_t stream,
+                                  uint8_t check_suspended, uint8_t dump_locks, unsigned* order) {
     int api = android_get_device_api_level();
-    if (api < 36 || api > 37 || !owns_vm(image) || !current_thread ||
-        !art_stack_supported((uintptr_t)current_thread(), thread, stream, check_suspended, dump_locks))
-        return false;
+    if (api < 36 || api > 37 || !owns_vm(image)) return "runtime";
+    CurrentThread current = atomic_load_explicit(&current_thread, memory_order_acquire);
+    if (!current) return "accessor";
+    if (!art_stack_supported((uintptr_t)current(), thread, stream, check_suspended, dump_locks))
+        return "arguments";
     JNIEnv* env = NULL;
-    if ((*j.vm)->GetEnv(j.vm, (void**)&env, JNI_VERSION_1_6) != JNI_OK || !env) return false;
-    char* text;
-    size_t size;
-    if (!art_stack_text(env, &text, &size)) return false;
-    Dl_info owner;
-    void* output = (void*)(uintptr_t)stream;
-    bool ok = dladdr(output, &owner) ? platform_stream(&owner, output, text, size)
-                                     : hle_stream_write(stream, text, size);
-    free(text);
-    if (ok) {
-        /* DumpOrder for a lock-free dump. Android normally designates the
-           process main thread as JIT-sensitive. */
+    if ((*j.vm)->GetEnv(j.vm, (void**)&env, JNI_VERSION_1_6) != JNI_OK || !env) return "detached";
+    const char* error = write_stack(env, (void*)(uintptr_t)stream);
+    if (!error) {
+        /* Approximate ART's lock-free DumpOrder using the process main
+           thread. ART's JIT-sensitive thread flag is private. */
         *order = gettid() == getpid() ? 0 : 3;
     }
-    return ok;
+    return error;
 }
 #endif
 

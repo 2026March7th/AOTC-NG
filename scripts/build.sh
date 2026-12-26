@@ -9,7 +9,7 @@ test -d "$dst/bridge" || { echo "Missing ScarletNX tree at $dst" >&2; exit 1; }
 
 for sub in bridge nativebridge; do
     mkdir -p "$dst/$sub"
-    for file in "$src/$sub"/*.{c,cpp,h,S,inc}; do
+    for file in "$src/$sub"/*.{c,h,S,inc}; do
         test -f "$file" || continue
         target="$dst/$sub/${file##*/}"
         cp -f "$file" "$target"

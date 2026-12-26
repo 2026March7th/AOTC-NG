@@ -118,26 +118,6 @@ python3 "$SCRIPT_DIR/jni_calls.py" "$CC26" "$TC/sysroot/usr/include/jni.h" "$SRC
 ADAPTER="$SRC/src/android/nativebridge"
 [ -d "$ADAPTER" ] || die "源码树缺少适配层 $ADAPTER —— 请使用本仓库（含 src/android/nativebridge/），而非纯官方 clone"
 mkdir -p "$NB" "$PREBUILT" "$NB/full_objs" "$NB/out"
-# One self-contained ARM64 function, translated with the other bridge stubs.
-# Reject external calls or data references instead of copying unlinked code.
-"$TC/bin/aarch64-linux-android26-clang++" -std=c++17 -O2 -Wall -Wextra -Werror \
-  -fno-exceptions -fno-rtti -fno-unwind-tables -fno-asynchronous-unwind-tables \
-  -c "$SRC/src/android/bridge/guest_stream.cpp" -o "$NB/guest_stream.o"
-"$TC/bin/llvm-objcopy" --dump-section ".text=$NB/guest_stream.bin" "$NB/guest_stream.o"
-python3 - "$TC/bin" "$NB" <<'PY_STREAM'
-from pathlib import Path
-import struct, subprocess, sys
-tools, nb = map(Path, sys.argv[1:])
-obj = nb / "guest_stream.o"
-text = (nb / "guest_stream.bin").read_bytes()
-symbols = subprocess.check_output([tools / "llvm-nm", "-S", obj], text=True)
-relocs = subprocess.check_output([tools / "llvm-readelf", "-r", obj], text=True)
-entry = [s.split() for s in symbols.splitlines() if s.endswith(" aotc_stream_write")]
-if (len(entry) != 1 or entry[0][2] != "T" or int(entry[0][0], 16) or int(entry[0][1], 16) != len(text)
-        or not 0 < len(text) <= 1024 or len(text) % 4 or ".rela.text" in relocs or ".rel.text" in relocs):
-    sys.exit(f"expected one stream entry with no text relocations\n{symbols}\n{relocs}")
-(nb / "guest_stream.inc").write_text("".join(f"0x{word:08x},\n" for word, in struct.iter_unpack("<I", text)))
-PY_STREAM
 for f in native_bridge.h trampoline.h trampoline.c aotc.c aotc_stub.S; do
   [ -f "$ADAPTER/$f" ] || die "缺少适配层文件: $ADAPTER/$f"
   cp -f "$ADAPTER/$f" "$NB/"
