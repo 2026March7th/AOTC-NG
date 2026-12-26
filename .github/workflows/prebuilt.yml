@@ -53,7 +53,8 @@ jobs:
             done
             exit 1
           fi
-          grep 'warning:' scripts/build.log || true
+          # Keep every diagnostic in the artifact, print each warning once.
+          grep 'warning:' scripts/build.log | LC_ALL=C sort -u || true
           tail -36 scripts/build.log
           bash scripts/package.sh
           cd out
@@ -84,7 +85,9 @@ jobs:
         if: always()
         with:
           name: audit
-          path: audit/**/*.txt
+          path: |
+            audit/**/*.txt
+            scripts/build.log
           retention-days: 4
   probe:
     needs: android
