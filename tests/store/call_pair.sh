@@ -12,11 +12,21 @@ done
 LC_ALL=C lscpu | grep '^Model name:'
 mapfile -t modes < <(shuf -e reference current)
 test "${#modes[@]}" = 2
-for build in "${modes[@]}"; do
-    echo "CALL_BEGIN $build"
-    where=.
-    if [[ $build == reference ]]; then where=reference; fi
-    sha256sum "$where/out/libaotc.so"
-    timeout 260 bash engine/src/android/tests/apk/run.sh "$where/out/libaotc.so" --benchmark </dev/null
-    echo "CALL_END $build"
+option=--benchmark
+pairs=1
+if [[ ${1:-} == --long ]]; then
+    option=--long-benchmark
+    pairs=2
+fi
+for ((pair=1; pair<=pairs; ++pair)); do
+    echo "CALL_PAIR $pair"
+    for build in "${modes[@]}"; do
+        echo "CALL_BEGIN $build"
+        where=.
+        if [[ $build == reference ]]; then where=reference; fi
+        sha256sum "$where/out/libaotc.so"
+        timeout 260 bash engine/src/android/tests/apk/run.sh "$where/out/libaotc.so" "$option" </dev/null
+        echo "CALL_END $build"
+    done
+    modes=("${modes[1]}" "${modes[0]}")
 done

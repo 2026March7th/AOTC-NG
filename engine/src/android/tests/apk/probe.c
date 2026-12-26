@@ -1,5 +1,6 @@
 /* x86-64 test driver. Exercise the public callbacks without modifying the device's zygote. */
 #include "native_bridge.h"
+#include "call_count.h"
 #include <android/log.h>
 #include <android/api-level.h>
 #include <android/native_activity.h>
@@ -164,7 +165,7 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
         CHECK(compiled == 9 && calls == 17 && changed >= 2);
     } else if (phase == 5) {
         /* One dynamic loop and one dynamic leaf. Two ways use each. */
-        CHECK(compiled == 2 && calls == 2 * 14 * (50000 + 1) && !changed);
+        CHECK(compiled == 2 && calls == 2 * 14 * (AOTC_CALL_COUNT + 1) && !changed);
     } else if (phase == 6) {
         /* 14 timed sequences, twelve new ones, then revisit the first. */
         CHECK(calls == 96 * (14 * 501 + 13) && changed == 13);

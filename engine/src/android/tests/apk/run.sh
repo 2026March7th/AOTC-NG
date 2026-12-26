@@ -16,8 +16,10 @@ mkdir -p "$tmp/$arm" "$tmp/$host" "$tmp/assets"
 cp "${1:?path to libaotc.so}" "$tmp/$host/libaotc.so"
 if [[ -f "$(dirname "$1")/aotc-prepare" ]]; then cp "$(dirname "$1")/aotc-prepare" "$tmp/"; fi
 cd "$tmp"
+repeats=50000
+if [[ ${2:-} == --long-benchmark ]]; then repeats=2000000; fi
 "$tc/x86_64-linux-android26-clang" -shared -fPIC -I"$here/../../nativebridge" \
-    "$here/probe.c" -ldl -llog -o "$host/libprobe.so"
+    -DAOTC_CALL_COUNT="$repeats" "$here/probe.c" -ldl -llog -o "$host/libprobe.so"
 "$tc/x86_64-linux-android26-clang" -shared -fPIC -x c - -o assets/helper.bin <<'C'
 #include <jni.h>
 JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_local(JNIEnv* env, jclass cls, jint n) {
@@ -25,7 +27,8 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_local(JNIEnv* env, jclass cls, 
 }
 C
 cc=("$tc/aarch64-linux-android26-clang" -fPIC -shared -O2 "-Wl,-z,max-page-size=16384")
-"${cc[@]}" -fno-builtin "$here/activity.c" "$here/thread_exit.c" -landroid -lmediandk -ldl -llog -o "$arm/libactivity.so"
+"${cc[@]}" -fno-builtin -DAOTC_CALL_COUNT="$repeats" "$here/activity.c" "$here/thread_exit.c" \
+    -landroid -lmediandk -ldl -llog -o "$arm/libactivity.so"
 # Deliberately absent from all DT_NEEDED lists. A query must not load it.
 "${cc[@]}" -Wl,-soname,liboptional.so -x c - -o "$arm/liboptional.so" <<'C'
 static int initialized;
@@ -319,7 +322,7 @@ phase=0
 for pass in missing prepare load-only default static hybrid-bench mutable-bench; do
     # When comparing different releases, diagnostic counters in the default
     # probe are version-specific. Run that check in each release's own CI.
-    if [[ ${2:-} == --benchmark && $pass == default ]]; then
+    if [[ $pass == default && ( ${2:-} == --benchmark || ${2:-} == --long-benchmark ) ]]; then
         phase=$((phase + 1))
         continue
     fi

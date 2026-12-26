@@ -2,6 +2,7 @@
 /* One position-independent A64 loop and leaf. Both copies use the same
    registers, BLR, arithmetic and RET. No logging inside timed intervals. */
 #include <time.h>
+#include "call_count.h"
 
 typedef uint32_t (*LeafFn)(uint32_t);
 typedef uint32_t (*LoopFn)(uint32_t, LeafFn, uint32_t);
@@ -46,7 +47,7 @@ static uint64_t call_time(void) {
 }
 
 static int call_benchmark(int phase) {
-    enum { REPEATS = 50000, ROUNDS = 14 };
+    enum { REPEATS = AOTC_CALL_COUNT, ROUNDS = 14 };
     size_t page = (size_t)getpagesize();
     size_t bytes = (uintptr_t)bench_end - (uintptr_t)bench_loop;
     size_t offset = (uintptr_t)bench_leaf - (uintptr_t)bench_loop;
