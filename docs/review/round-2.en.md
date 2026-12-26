@@ -17,6 +17,19 @@ The comparison with `986dc07` excludes pairs missing a package, install, log or 
 
 Anonymous dispatch was observed in 38 and 46 cases respectively. Static shares were 99.639% and 97.819% among readable profiles. The v4 denominator includes anonymous code, unlike v3. On 17, `com.tencent.tmgp.supercell.hayday` alone accounted for 25,375,242 dynamic dispatches.
 
+### 98cd331 retries and matched controls
+
+[Retries](https://github.com/2026March7th/AOTC-NG/actions/runs/51985746999) covered only [24 assignments](../measurements/retry-98cd331.tsv) without a verified download, installation, log or process ID. The original table is unchanged. Filling these gaps gives 96 foreground launches on each image. QPR2 recorded 61 recoveries, 23 crashes and 18 ANRs. Android 17 recorded 66 recoveries, 24 crashes and 12 ANRs, including Bilibili. Two packages and one process ID are still missing per image. All 47 previous fault cases recorded anonymous dispatch, 32 recovered and none produced another matching `0xc` tombstone.
+
+[Intel comparisons](https://github.com/2026March7th/AOTC-NG/actions/runs/51984253720) randomized the four modes on each host with separate boots. The [nine workloads](../measurements/workloads-98cd331-matched.tsv) retain all 864 samples. Each ratio uses the median wall time of samples 3–12 per workload and the geometric mean across workloads. Below 1 means less time for AOTC.
+
+| Image | AOTC / native | AOTC / NDK Translation | AOTC / Houdini |
+| --- | ---: | ---: | ---: |
+| 16 QPR2 | 1.2565 | 0.4884 | 0.5979 |
+| 17 | 1.5812 | 0.7416 | 1.2613 |
+
+Only 17/24 [three-way app comparisons](../measurements/paired-98cd331-matched.tsv) matched. All three recovered 2/6 on QPR2. On 17, AOTC recovered 5/11 and each control recovered 6/11. The other seven cases lack downloads, successful installs or logs. Preparation differs across translators. These observations do not establish a lead in app responsiveness or functionality.
+
 ## Follow-up on 986dc07
 
 ### Matched rerun
