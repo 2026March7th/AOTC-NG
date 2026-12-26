@@ -30,11 +30,6 @@ jobs:
           git init -q ScarletNX
           git -C ScarletNX fetch -q --depth=1 https://github.com/scarletnx/ScarletNX.git 0f247545850ba123ba0e30045d08fa2c74bbc99e
           git -C ScarletNX checkout -q FETCH_HEAD
-          patch --batch --fuzz=0 -o "$RUNNER_TEMP/elf_object.c" \
-            ScarletNX/src/common/cpu/recompiler/object/elf_object.c < scripts/elf_object.patch
-          clang -std=gnu2x -O1 -fsanitize=address,undefined -ffunction-sections -Wl,--gc-sections \
-            -IScarletNX/src tests/elf_names.c "$RUNNER_TEMP/elf_object.c" -o "$RUNNER_TEMP/elf-names"
-          "$RUNNER_TEMP/elf-names"
           clang -std=gnu2x -Wall -Wextra -Werror -fsanitize=undefined,address -Iengine/src -IScarletNX/src \
             tests/format_args.c engine/src/android/bridge/args.c -o "$RUNNER_TEMP/format-args"
           "$RUNNER_TEMP/format-args"

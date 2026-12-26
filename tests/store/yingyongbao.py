@@ -209,24 +209,45 @@ def audio_active(audio, uid):
     )
 
 
+def media_owner(media, package):
+    """Keep global media keys and position samples on one Android session."""
+    owners = re.findall(r"(?m)^\s*Media button session is (\S+)", media)
+    if len(owners) == 1 and owners[0].startswith(package + "/"):
+        return owners[0]
+    return None
+
+
 def check_player(sh, row, folder, pkg, current, initial):
     uid = sh(f"stat -c %u /data/user/0/{pkg}")
+    owner = media_owner(initial, pkg)
+    if not owner or not uid.isdigit():
+        return
     start = media_position(initial, pkg, 3)
-    # A PLAYING session may be buffering. Let the pause snapshot report
-    # elapsed playback and keep all the evidence within this launch.
-    time.sleep(5)
-    row["audio_active"] = audio_active(sh("dumpsys audio"), uid)
+    # Initial buffering can outlast the first audio snapshot. Wait up to
+    # three intervals, without estimating progress from time or speed.
+    for i in range(3):
+        time.sleep(5)
+        session = sh("dumpsys media_session")
+        if not current() or media_owner(session, pkg) != owner or not is_playing(session, pkg):
+            return
+        (folder / f"playing-{i}.txt").write_text(session)
+        row["audio_active"] = audio_active(sh("dumpsys audio"), uid)
+        now = media_position(session, pkg, 3)
+        if row["audio_active"] and start is not None and now is not None and now > start:
+            break
     # Use media keys only while the verified player owns the foreground.
     # Record incomplete steps rather than inferring success from a visible UI.
     for tag, key, before, after in (("paused", "PAUSE", 3, 2), ("played_again", "PLAY", 2, 3)):
-        if not current() or not media_state(sh("dumpsys media_session"), pkg, before):
+        session = sh("dumpsys media_session")
+        if (media_owner(session, pkg) != owner or not media_state(session, pkg, before)
+                or not current()):
             return
         if sh("input keyevent KEYCODE_MEDIA_" + key):
             return
         time.sleep(2)
         session = sh("dumpsys media_session")
         (folder / f"{tag}.txt").write_text(session)
-        row[tag] = media_state(session, pkg, after)
+        row[tag] = media_owner(session, pkg) == owner and media_state(session, pkg, after)
         if not row[tag]:
             return
         if tag == "paused":

@@ -449,6 +449,43 @@ class DriverTest(unittest.TestCase):
         self.assertIsNone(position(playing.replace("position=54, ", ""), "org.player", 3))
         self.assertIsNone(position(playing.replace("54", "-1"), "org.player", 3))
 
+    def test_media_keys_follow_one_session_and_require_measured_progress(self):
+        owner = "Media button session is org.player/Example/1 (userId=0)"
+        def session(tag, position, target=owner):
+            return f"{target}\n package=org.player\n state=PlaybackState {{state={tag}, position={position}}}"
+
+        for scenario in ("advanced", "buffering", "owner-changed", "ambiguous", "lost-focus"):
+            keys, samples = [], []
+
+            def sh(cmd):
+                if cmd.startswith("stat "):
+                    return "10223"
+                if cmd == "dumpsys audio":
+                    return "piid:1 u/pid:10223/7000 state:started"
+                if cmd == "dumpsys media_session":
+                    samples.append(cmd)
+                    if scenario == "owner-changed":
+                        return session(3, 500, owner.replace("/1 ", "/2 "))
+                    if scenario == "ambiguous":
+                        return session(3, 500, owner + "\n" + owner)
+                    position = 100 if scenario == "advanced" and len(samples) >= 2 else 0
+                    return session(2 if len(keys) == 1 else 3, position)
+                self.assertTrue(cmd.startswith("input keyevent KEYCODE_MEDIA_"))
+                keys.append(cmd.split("_")[-1])
+                return ""
+
+            with TemporaryDirectory() as tmp, patch("time.sleep"):
+                row = {}
+                yingyongbao.check_player(sh, row, Path(tmp), "org.player",
+                                        lambda: scenario != "lost-focus", session(3, 0))
+            if scenario in ("advanced", "buffering"):
+                self.assertEqual(keys, ["PAUSE", "PLAY"])
+                self.assertTrue(row["paused"] and row["played_again"] and row["audio_active"])
+                self.assertEqual(row["media_progress_ms"], 100 if scenario == "advanced" else 0)
+            else:
+                self.assertFalse(keys)
+                self.assertNotIn("media_progress_ms", row)
+
     def test_listening_needs_one_complete_run(self):
         required = ("opened", "background", "resumed", "same_process", "arm64_executed", "feature",
                     "playback", "audio_active", "paused", "played_again", "background_playing", "background_audio")
