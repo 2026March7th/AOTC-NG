@@ -189,7 +189,8 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
         CHECK(n == sizeof snapshot && snapshot.version == 4 && snapshot.pid == (uint64_t)getpid());
         CHECK(snapshot.aot && snapshot.hits >= 4 && !snapshot.builds);
         CHECK(snapshot.dynamic_builds == compiled && snapshot.dynamic_calls == calls);
-        CHECK(snapshot.dynamic_links == 1 && snapshot.dynamic_changes == changed);
+        /* One RX hit, then 3 unchanged RWX words and finally all 4. */
+        CHECK(snapshot.dynamic_links == 8 && snapshot.dynamic_changes == changed);
         CHECK(snapshot.fills == 1 && snapshot.jit >= calls + 2 && !snapshot.fault);
         __android_log_print(ANDROID_LOG_INFO, "AotcProbe", "hybrid fills=1 reused=1 aot=%" PRIu64
                             " jit=%" PRIu64, (uint64_t)snapshot.aot, (uint64_t)snapshot.jit);

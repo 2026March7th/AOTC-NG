@@ -2,6 +2,21 @@
 
 [中文](round-2.md) · [Methods and replay](../../tests/store/README.md) · [Reviewed lines](ledger.tsv)
 
+## Hybrid runtime at 98cd331
+
+The [build and probes](https://github.com/2026March7th/AOTC-NG/actions/runs/51981296564) passed on both images. The full package has 103 files. The SHA-256 of `libaotc.so` is `9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7`. The [matched call benchmark](../HYBRID.en.md) is separate.
+
+| [Assignments](../measurements/daily-98cd331.tsv) | Foreground | Same process resumed | Resumed with ARM64 dispatch | Crash | ANR | Missing APK | Install failed | Missing log or PID |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 QPR2 | 83 | 51 | 49 | 20 | 18 | 13 | 5 | 2 |
+| 17 | 95 | 66 | 64 | 24 | 11 | 3 | 0 | 1 |
+
+The [first 240 assignments](https://github.com/2026March7th/AOTC-NG/actions/runs/51982713415) include 24 incomplete cases. Forty-eight apps resumed on both images. Fanqie Changting passed playback checks only on 16 QPR2. Bilibili had an ANR on 16 QPR2 and a missing APK on 17. The separate [KOReader regression](https://github.com/2026March7th/AOTC-NG/actions/runs/51984693580) passed [page, menu and resume checks](../measurements/reader-98cd331.tsv) on both.
+
+The comparison with `986dc07` excludes pairs missing a package, install, log or PID in either build. Crashes and ANRs remain included. In 99 comparable cases on 16 QPR2, resumes rose from 33 to 50, crashes fell from 47 to 20 and ANRs rose from 12 to 18. In 115 cases on 17, resumes rose from 39 to 65, crashes fell from 51 to 24 and ANRs rose from 9 to 11. The earlier 48 reads of `0xc` involved 47 app/OS pairs. Of these, 44 had data, all used anonymous dispatch and 30 resumed. The [new fault table](../measurements/faults-98cd331.tsv) contains only its header. Missing cases and other crashes remain unresolved.
+
+Anonymous dispatch was observed in 38 and 46 cases respectively. Static shares were 99.639% and 97.819% among readable profiles. The v4 denominator includes anonymous code, unlike v3. On 17, `com.tencent.tmgp.supercell.hayday` alone accounted for 25,375,242 dynamic dispatches.
+
 ## Follow-up on 986dc07
 
 ### Matched rerun

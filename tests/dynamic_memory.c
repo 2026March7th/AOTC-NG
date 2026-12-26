@@ -51,8 +51,12 @@ static atomic_bool stop;
 static void* observer(void* arg) {
     DynamicImage snapshot;
     uint64_t pc = (uintptr_t)arg;
-    while (!atomic_load(&stop))
-        if (dynamic_fetch(pc, &snapshot)) assert(snapshot.words[0] == 41 || snapshot.words[0] == 42);
+    while (!atomic_load(&stop)) {
+        if (!dynamic_fetch(pc, &snapshot)) continue;
+        assert(snapshot.words[0] == 41 || snapshot.words[0] == 42);
+        /* Protection can change between taking a snapshot and validating. */
+        if (dynamic_word_matches(pc, snapshot.link_epoch, snapshot.words[0])) assert(snapshot.writable);
+    }
     return NULL;
 }
 
@@ -72,7 +76,8 @@ int main(void) {
     assert(request(DYN_PROTECT, (uintptr_t)&a & ~(page - 1), page, RX, 0, 0) == -EACCES);
     protect(pc, 1, RX);
     assert(!dynamic_fetch(lo, &a) && !dynamic_fetch(pc + page, &a) && !dynamic_fetch(pc + 1, &a));
-    assert(dynamic_fetch(pc, &a) && a.count > 1 && a.words[0] == 41);
+    assert(dynamic_fetch(pc, &a) && a.count > 1 && a.words[0] == 41 && !a.writable);
+    assert(!dynamic_word_matches(pc, a.link_epoch, 41));
     assert(dynamic_fetch(pc + page - 4, &end) && end.count == 1);
     no_host_exec(pc);
     protect(pc, page, PROT_NONE);
@@ -81,17 +86,31 @@ int main(void) {
     assert(dynamic_fetch(pc, &b) && !dynamic_same(&a, &b));
     protect(lo, 3 * page, RWX);
     no_host_exec(pc);
-    assert(dynamic_fetch(pc, &a) && a.count == 1);
+    assert(dynamic_fetch(pc, &a) && a.count == 1 && a.writable);
+    assert(dynamic_word_matches(pc, a.link_epoch, 41));
+    assert(!dynamic_word_matches(pc + 1, a.link_epoch, 41));
+    assert(!dynamic_word_matches(UINT64_MAX - 3, a.link_epoch, 0));
     assert(dynamic_fetch(pc + 4, &end));
     words[0] = 42;
+    assert(!dynamic_word_matches(pc, a.link_epoch, 41));
+    assert(dynamic_word_matches(pc + 4, end.link_epoch, end.words[0]));
     assert(dynamic_fetch(pc, &b) && !dynamic_same(&a, &b) && b.words[0] == 42);
     assert(dynamic_fetch(pc + 4, &b) && dynamic_same(&end, &b));
     assert(!request(DYN_ADVISE, pc, page, MADV_DONTNEED, 0, 0));
+    assert(!dynamic_word_matches(pc, a.link_epoch, 0));
     assert(dynamic_fetch(pc, &b) && !b.words[0]);
+#ifdef MADV_FREE
+    words[0] = 42;
+    assert(!request(DYN_ADVISE, pc, page, MADV_FREE, 0, 0));
+    assert(dynamic_fetch(pc, &b) && !b.words[0]);
+#endif
     release(pc, 1);
+    assert(!dynamic_word_matches(pc, b.link_epoch, 0));
+    assert(!dynamic_word_matches(pc, atomic_load(&dynamic_epoch), 0));
     assert(!dynamic_fetch(pc, &b) && dynamic_fetch(lo, &a) && dynamic_fetch(pc + page, &b));
     assert(request(DYN_PROTECT, lo, page * 3, RX, 0, 0) == -EACCES);
     assert(request(DYN_MAP, lo, page, RWX, ANON | MAP_FIXED, -1) == (long)lo);
+    assert(!dynamic_word_matches(lo, a.link_epoch, 0));
     assert(dynamic_fetch(lo, &b) && !dynamic_same(&a, &b));
     release(lo, 3 * page);
 
@@ -107,7 +126,7 @@ int main(void) {
     for (int i = 0; i < 5000; ++i) {
         protect(pc, page, RW);
         *(uint32_t*)(uintptr_t)pc = 41 + (i & 1);
-        protect(pc, page, RX);
+        protect(pc, page, (i & 1) ? RX : RWX);
     }
     atomic_store(&stop, true);
     assert(!pthread_join(reader, NULL));

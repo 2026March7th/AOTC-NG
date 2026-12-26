@@ -171,7 +171,13 @@ bool dynamic_memory(long nr, const uint64_t a[6], bool libc_call, long* result) 
     } else if (!owns(lo, hi)) {
         *result = -EACCES;
     } else if (nr == DYN_ADVISE) {
-        *result = madvise((void*)(uintptr_t)lo, size, (int)a[2]) ? -errno : 0;
+        int advice = (int)a[2];
+#ifdef MADV_FREE
+        /* These are private anonymous pages. Discard now, while links are
+           withdrawn. A lazy discard could change an RX word after relinking. */
+        if (advice == MADV_FREE) advice = MADV_DONTNEED;
+#endif
+        *result = madvise((void*)(uintptr_t)lo, size, advice) ? -errno : 0;
     } else if (prot & ~(PROT_EXEC | PROT_READ | PROT_WRITE)) {
         *result = -EINVAL;
     } else if (mprotect((void*)(uintptr_t)lo, size, host_prot(prot))) {
@@ -195,22 +201,34 @@ bool dynamic_fetch(uint64_t pc, DynamicImage* image) {
         Span s = memory.spans[i];
         image->pc = pc;
         image->generation = s.generation;
+        image->link_epoch = atomic_load_explicit(&dynamic_epoch, memory_order_acquire);
+        image->writable = (s.prot & PROT_WRITE) != 0;
         /* Never read the next page. A writable instruction can change even
            without an IC IVAU. Compare the actual word before each dispatch. */
         size_t bytes = memory.page - pc % memory.page;
         if (bytes > sizeof image->words) bytes = sizeof image->words;
-        if (s.prot & PROT_WRITE) {
-            image->link_epoch = 0;
+        if (image->writable) {
             image->count = 1;
             image->words[0] = __atomic_load_n((const uint32_t*)(uintptr_t)pc, __ATOMIC_ACQUIRE);
         } else {
-            image->link_epoch = atomic_load_explicit(&dynamic_epoch, memory_order_acquire);
             image->count = bytes / 4;
             memcpy(image->words, (const void*)(uintptr_t)pc, bytes);
         }
     }
     pthread_mutex_unlock(&memory.lock);
     return ok;
+}
+
+bool dynamic_word_matches(uint64_t pc, uint64_t epoch, uint32_t word) {
+    if (!pc || (pc & 3)) return false;
+    pthread_mutex_lock(&memory.lock);
+    size_t i = find(pc);
+    int wx = PROT_WRITE | PROT_EXEC;
+    bool valid = epoch == atomic_load_explicit(&dynamic_epoch, memory_order_acquire) &&
+                 i < memory.count && memory.spans[i].lo <= pc && (memory.spans[i].prot & wx) == wx &&
+                 __atomic_load_n((const uint32_t*)(uintptr_t)pc, __ATOMIC_ACQUIRE) == word;
+    pthread_mutex_unlock(&memory.lock);
+    return valid;
 }
 
 bool dynamic_same(const DynamicImage* a, const DynamicImage* b) {

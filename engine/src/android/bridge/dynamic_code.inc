@@ -68,10 +68,12 @@ static void release_arena(DynamicArena* arena) {
 
 /* One reference per thread with active links. On a nested miss the old
    arena can still contain the return address of a linked call. */
-enum { LINK_COUNT = 16 };
+enum { LINK_COUNT = 64 };
 typedef struct {
     uint64_t pc, epoch;
     GuestFn fn;
+    uint32_t word;
+    bool writable;
 } DynamicLink;
 typedef struct DynamicLinks {
     DynamicArena* owner;
@@ -107,7 +109,8 @@ static void link_dynamic(Thread* t, const DynamicImage* image, GuestFn fn) {
         links->owner = dynamic.arena;
         ++links->owner->users;
     }
-    links->slots[link_slot(image->pc)] = (DynamicLink){image->pc, image->link_epoch, fn};
+    links->slots[link_slot(image->pc)] =
+        (DynamicLink){image->pc, image->link_epoch, fn, image->words[0], image->writable};
 }
 
 static void dynamic_flush(CPU* c, uint64_t addr) {
@@ -127,7 +130,8 @@ static inline void count_dynamic(bool linked) {
 }
 
 /* The generated BLR already supplies the same CPU and PC as an ELF entry.
-   A linked RX target does not need a second lookup, a snapshot or a lock. */
+   An RX hit needs no lock. An RWX hit must still observe a guest store,
+   including a store in the immediately preceding instruction. */
 static void hybrid_miss(CPU* c, u64 pc) {
     Thread* t = c->thread;
     DynamicLinks* links = t->links;
@@ -135,7 +139,8 @@ static void hybrid_miss(CPU* c, u64 pc) {
         DynamicLink link = links->slots[link_slot(pc)];
         Dispatch* frame = t->dispatch;
         if (link.pc == pc && link.fn && link.epoch == atomic_load_explicit(&dynamic_epoch, memory_order_acquire)
-            && (!frame || frame->top <= (uintptr_t)&frame + (256u << 10))) {
+            && (!frame || frame->top <= (uintptr_t)&frame + (256u << 10))
+            && (!link.writable || dynamic_word_matches(pc, link.epoch, link.word))) {
             ++links->depth;
             count_dynamic(true);
             link.fn(c, pc);

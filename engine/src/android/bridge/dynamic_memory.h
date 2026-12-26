@@ -16,11 +16,14 @@ bool dynamic_memory(long nr, const uint64_t args[6], bool libc_call, long* resul
 typedef struct {
     uint64_t pc, generation, link_epoch;
     size_t count;
+    bool writable;
     uint32_t words[64];
 } DynamicImage;
 bool dynamic_fetch(uint64_t pc, DynamicImage* image);
 bool dynamic_same(const DynamicImage* a, const DynamicImage* b);
 
-/* Only immutable snapshots carry a nonzero link_epoch. */
+/* RX links need the epoch alone. Mutable links must additionally check
+   the word under the same lock that protects mapping replacement. */
 extern _Atomic uint64_t dynamic_epoch;
+bool dynamic_word_matches(uint64_t pc, uint64_t epoch, uint32_t word);
 #endif
