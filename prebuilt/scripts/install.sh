@@ -33,10 +33,18 @@ trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 stage=$(mktemp -d "$SYS/.aotc.XXXXXX")
 
+# Preserve permissions without setting timestamps on overlays or FUSE.
+owner=$(stat -c '%u:%g' "$BP")
+mode=$(stat -c '%a' "$BP")
+set_prop_metadata() {
+    current=$(stat -c '%u:%g' "$1")
+    if [ "$current" != "$owner" ]; then chown "$owner" "$1"; fi
+    chmod "$mode" "$1"
+}
+
 # Generate and validate the property file before replacing any library.
 MARK="# >>> AOTC-NG native bridge >>>"
 ENDMARK="# <<< AOTC-NG native bridge <<<"
-cp -p "$BP" "$stage/build.prop"
 awk -v s="$MARK" -v e="$ENDMARK" '
 BEGIN {
   nkey = 4
@@ -64,7 +72,13 @@ BEGIN {
 END { if (inblk) exit 2; for (j=1;j<=nkey;j++) if (seen[j]==0) print key[j] "=" val[j] }
 ' "$BP" > "$stage/build.prop" || die "build.prop 标记块未闭合"
 [ "$(grep -cxF ro.dalvik.vm.native.bridge=libaotc.so "$stage/build.prop")" = 1 ] || die "桥接属性无效"
-[ -s "$BAK" ] || cp -p "$BP" "$BAK"
+set_prop_metadata "$stage/build.prop"
+if [ ! -s "$BAK" ]; then
+    # A failed copy must not leave a partial backup for the next install.
+    cat "$BP" > "$stage/original"
+    set_prop_metadata "$stage/original"
+    mv -f "$stage/original" "$BAK"
+fi
 mkdir -p "$GUEST"
 : > "$stage/installed.sha256"
 for file in "$libs"/*.so; do

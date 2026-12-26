@@ -11,6 +11,7 @@ import zipfile
 
 from PIL import Image
 import drive
+import cache_pair
 import prepare
 import fetch_qq
 import daily_matrix
@@ -21,6 +22,26 @@ import report
 
 
 class DriverTest(unittest.TestCase):
+    def test_cache_pair(self):
+        orders = list(cache_pair.orders("test"))
+        self.assertEqual(len(orders), 13)
+        self.assertEqual(sum(order[0] == "candidate" for order in orders[3:]), 5)
+        job = dict(root="/private", owner="su 10432 ", files="/app/lib.so")
+        cold = dict(status="ready", builds=1, hits=0, ms=23)
+        warm = dict(status="ready", builds=0, hits=1, ms=2)
+        hashes = dict.fromkeys(cache_pair.VARIANTS, ["cli", "bridge"])
+        with patch.object(cache_pair, "workload", return_value=job), \
+                patch.object(cache_pair, "sh", side_effect=lambda cmd: "ready" if "mkdir" in cmd else "4096"), \
+                patch.object(cache_pair, "compile_objects") as compile_call:
+            compile_call.side_effect = [cold, cold] + [warm] * 24
+            import csv
+            output = io.StringIO()
+            cache_pair.compare("org.demo", "test", csv.writer(output), hashes)
+            self.assertEqual(len(output.getvalue().splitlines()), 26)
+            compile_call.side_effect = [cold, cold, warm, cold]
+            with self.assertRaisesRegex(RuntimeError, "cache miss"):
+                cache_pair.compare("org.demo", "test", csv.writer(output), hashes)
+
     def test_startup_input(self):
         self.assertLessEqual(set(prepare.STARTUP), {r["package"] for r in fetch_qq.manifest(True)})
         with TemporaryDirectory() as folder:

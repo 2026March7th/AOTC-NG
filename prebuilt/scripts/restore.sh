@@ -25,7 +25,14 @@ trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 stage=$(mktemp -d "$SYS/.aotc.XXXXXX")
 
-cp -p "$BAK" "$stage/build.prop"
+# Keep the original backup until the entire rollback succeeds. Restoring
+# owner and mode explicitly avoids timestamp writes on overlays and FUSE.
+owner=$(stat -c '%u:%g' "$BAK")
+mode=$(stat -c '%a' "$BAK")
+cat "$BAK" > "$stage/build.prop"
+current=$(stat -c '%u:%g' "$stage/build.prop")
+if [ "$current" != "$owner" ]; then chown "$owner" "$stage/build.prop"; fi
+chmod "$mode" "$stage/build.prop"
 mv -f "$stage/build.prop" "$BP"
 if command -v restorecon >/dev/null; then restorecon "$BP"; fi
 # Never erase an entire library directory, app cache, or changed installation.

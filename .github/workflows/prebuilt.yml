@@ -15,7 +15,8 @@ jobs:
         run: |
           set -euxo pipefail
           python3 scripts/verify_logic.py
-          clang -std=c11 -Wall -Wextra -Werror tests/static_entries.c -o "$RUNNER_TEMP/static-entries"
+          python3 tests/system_image.py
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined,address tests/static_entries.c -o "$RUNNER_TEMP/static-entries"
           "$RUNNER_TEMP/static-entries"
           clang -std=c11 -Wall -Wextra -Werror tests/source_map.c -o "$RUNNER_TEMP/source-map"
           "$RUNNER_TEMP/source-map"
