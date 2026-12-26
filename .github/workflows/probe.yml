@@ -32,6 +32,9 @@ jobs:
           git init -q ScarletNX
           git -C ScarletNX fetch -q --depth=1 https://github.com/scarletnx/ScarletNX.git 0f247545850ba123ba0e30045d08fa2c74bbc99e
           git -C ScarletNX checkout -q FETCH_HEAD
+          clang -std=gnu2x -Wall -Wextra -Werror -fsanitize=undefined,address -Iengine/src -IScarletNX/src \
+            tests/format_args.c engine/src/android/bridge/args.c -o "$RUNNER_TEMP/format-args"
+          "$RUNNER_TEMP/format-args"
           for f in scripts/*.sh engine/src/android/tests/apk/*.sh; do bash -n "$f"; done
           echo "AOTC_WORK=$PWD" >> "$GITHUB_ENV"
           echo "NDK=$ANDROID_HOME/ndk/26.3.11579264" >> "$GITHUB_ENV"
@@ -162,4 +165,5 @@ jobs:
           name: full-prebuilt
           path: out/prebuilt.zip
           if-no-files-found: error
+
 

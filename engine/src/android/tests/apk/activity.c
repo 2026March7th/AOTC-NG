@@ -136,6 +136,18 @@ static int check_wide(void) {
     if (n != 13 || wcscmp(text, L"\u9875 ab/-7/2.5/%") || wcsspn(text, L"\u9875 ab") != 4) return 0;
     n = wide_args(text, 64, L"%lc%u%u%u%u%u%u%lld:%s", L'Z', 1u, 2u, 3u, 4u, 5u, 6u, 4294967297LL, "OK");
     if (n != 20 || wcscmp(text, L"Z1234564294967297:OK")) return 0;
+    n = wide_args(text, 64, L"%4$*1$.*2$Lf %3$ls/%3$ls", 5, 2, L"ok", 3.25L);
+    if (n != 11 || wcscmp(text, L" 3.25 ok/ok")) return 0;
+    /* Six integers spill x7, then eight ordinary doubles consume v0..v7.
+       The following quad must skip eight bytes of stack alignment padding. */
+    n = wide_args(text, 64, L"%d%d%d%d%d%d/%.0f%.0f%.0f%.0f%.0f%.0f%.0f%.0f/%.2Lf/%d",
+                  1, 2, 3, 4, 5, 6, 1., 2., 3., 4., 5., 6., 7., 8., -7.75L, 91);
+    if (n != 24 || wcscmp(text, L"123456/12345678/-7.75/91")) return 0;
+    char buf[64];
+    n = snprintf(buf, sizeof buf, "%3$.*2$Lf/%1$s/%1$s", "XY", 20, 0x1.0000000000000001p0L);
+    if (n != 28 || strcmp(buf, "1.00000000000000000005/XY/XY")) return 0;
+    errno = 0;
+    if (wide_args(text, 64, L"%2$ls", 1, L"unused") != -1 || errno != EINVAL) return 0;
     text[4] = L'!';
     return swprintf(text, 4, L"%ls", L"abcd") < 0 && text[4] == L'!';
 }
