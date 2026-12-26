@@ -150,7 +150,7 @@ def main():
             fields = FIELDS + ["words", "first_ns"] if args.mutable else FIELDS
             if any("thread_ns" in r for r in rows):
                 fields = fields + ["thread_ns"]
-            writer = csv.DictWriter(out, fields, delimiter="\t", lineterminator="\n")
+            writer = csv.DictWriter(out, fields, delimiter="\t", lineterminator="\n", restval="-")
             writer.writeheader()
             writer.writerows(rows)
         if args.objects:

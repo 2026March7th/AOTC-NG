@@ -18,6 +18,7 @@ import prepare
 import prepare_pair
 import fetch_qq
 import daily_matrix
+import replay_daily
 import reader
 import fault_cluster
 import yingyongbao
@@ -273,6 +274,34 @@ class DriverTest(unittest.TestCase):
             fetch.write_text("a.b arm64-v8a " + digest)
             with self.assertRaisesRegex(ValueError, "unverified APK"):
                 run()
+
+    def test_daily_retry_must_preserve_observed_failures(self):
+        expected = {("36", "a"): "1", ("37", "a"): "1"}
+        missing = dict(api="36", package="a", version="1", status="missing-pid",
+                       recovered=False, bridge_sha256="a" * 64)
+        failed = dict(missing, api="37", status="crash-log", crash=True)
+        success = dict(missing, status="tap-only", recovered=True, opened=True,
+                       resumed=True, background=True, same_process=True, crash=False, anr=False)
+
+        def write(path, rows):
+            with path.open("w", encoding="utf8", newline="") as out:
+                writer = csv.DictWriter(out, daily_matrix.COLUMNS, delimiter="\t", restval="-")
+                writer.writeheader()
+                writer.writerows(rows)
+
+        with TemporaryDirectory() as tmp:
+            first, retry = Path(tmp) / "first", Path(tmp) / "retry"
+            write(first, [missing, failed])
+            write(retry, [success])
+            rows = replay_daily.load(first, retry, expected)
+            self.assertTrue(rows["36", "a"]["recovered"])
+            self.assertTrue(rows["37", "a"]["crash"])
+            for bad in ([], [success, success], [dict(success, api="37")],
+                        [dict(success, version="2")], [dict(success, bridge_sha256="b" * 64)],
+                        [dict(success, anr=True)]):
+                write(retry, bad)
+                with self.assertRaises(ValueError):
+                    replay_daily.load(first, retry, expected)
 
     def test_same_avd_preparation_pairs(self):
         app = dict(package="a.b", version="1", sha256="1" * 64, abis="arm64-v8a")

@@ -1,0 +1,337 @@
+api	host	build	order	bridge_sha256	phase	round	slot	pair	count	ns	value	words	first_ns
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	6	0	0	writable	500	11193077	48000	96	115242869
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	6	1	0	writable	500	15666979	48500	96	637077
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	6	2	0	writable	500	7090375	49000	96	3135919
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	6	3	0	writable	500	7315288	49500	96	630868
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	6	4	0	writable	500	3238301	50000	96	681993
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	6	5	0	writable	500	5289422	50500	96	780617
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	6	6	0	writable	500	3317235	51000	96	630447
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	6	7	0	writable	500	3250053	51500	96	685832
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	6	8	0	writable	500	5777926	52000	96	619484
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	6	9	0	writable	500	5339413	52500	96	632009
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	6	10	0	writable	500	6927692	53000	96	632042
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	6	11	0	writable	500	7089016	53500	96	658807
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	6	12	0	writable	500	7982214	54000	96	578177
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	6	13	0	writable	500	8922626	54500	96	678012
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	4	0	0	aot-aot	50000	188798	350000	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	4	1	0	aot-aot	50000	178119	350001	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	4	2	0	aot-aot	50000	175620	350002	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	4	3	0	aot-aot	50000	196117	350003	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	4	4	0	aot-aot	50000	178876	350004	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	4	5	0	aot-aot	50000	179505	350005	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	4	6	0	aot-aot	50000	176212	350006	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	4	7	0	aot-aot	50000	192765	350007	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	4	8	0	aot-aot	50000	196399	350008	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	4	9	0	aot-aot	50000	177024	350009	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	4	10	0	aot-aot	50000	179267	350010	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	4	11	0	aot-aot	50000	2835877	350011	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	4	12	0	aot-aot	50000	183499	350012	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	4	13	0	aot-aot	50000	1077155	350013	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	0	0	jit-aot	50000	17750750	350000	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	0	1	jit-jit	50000	6664799	350000	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	0	2	aot-aot	50000	231719	350000	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	0	3	aot-jit	50000	632324	350000	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	1	0	jit-aot	50000	1280502	350001	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	1	1	jit-jit	50000	990125	350001	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	1	2	aot-aot	50000	314330	350001	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	1	3	aot-jit	50000	802563	350001	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	2	0	jit-aot	50000	221534	350002	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	2	1	aot-aot	50000	217926	350002	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	2	2	aot-jit	50000	698732	350002	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	2	3	jit-jit	50000	658701	350002	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	3	0	jit-aot	50000	222920	350003	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	3	1	jit-jit	50000	662017	350003	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	3	2	aot-aot	50000	221908	350003	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	3	3	aot-jit	50000	652278	350003	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	4	0	jit-aot	50000	226659	350004	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	4	1	aot-jit	50000	715933	350004	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	4	2	jit-jit	50000	1383304	350004	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	4	3	aot-aot	50000	265064	350004	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	5	0	aot-aot	50000	219806	350005	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	5	1	jit-aot	50000	219206	350005	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	5	2	aot-jit	50000	680597	350005	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	5	3	jit-jit	50000	645036	350005	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	6	0	aot-aot	50000	267158	350006	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	6	1	jit-aot	50000	888687	350006	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	6	2	aot-jit	50000	683407	350006	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	6	3	jit-jit	50000	659545	350006	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	7	0	jit-jit	50000	652716	350007	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	7	1	aot-jit	50000	631802	350007	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	7	2	aot-aot	50000	239467	350007	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	7	3	jit-aot	50000	220244	350007	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	8	0	aot-jit	50000	626538	350008	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	8	1	jit-aot	50000	5097616	350008	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	8	2	aot-aot	50000	218910	350008	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	8	3	jit-jit	50000	919037	350008	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	9	0	aot-aot	50000	426539	350009	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	9	1	jit-jit	50000	5812199	350009	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	9	2	jit-aot	50000	227718	350009	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	9	3	aot-jit	50000	7982857	350009	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	10	0	jit-aot	50000	270402	350010	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	10	1	aot-jit	50000	2882227	350010	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	10	2	jit-jit	50000	763564	350010	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	10	3	aot-aot	50000	218986	350010	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	11	0	jit-aot	50000	224512	350011	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	11	1	jit-jit	50000	637931	350011	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	11	2	aot-jit	50000	3142653	350011	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	11	3	aot-aot	50000	173927	350011	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	12	0	jit-jit	50000	568008	350012	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	12	1	jit-aot	50000	20563637	350012	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	12	2	aot-aot	50000	189431	350012	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	12	3	aot-jit	50000	636181	350012	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	13	0	jit-aot	50000	223980	350013	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	13	1	aot-jit	50000	616407	350013	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	13	2	aot-aot	50000	3232970	350013	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	current	1	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	13	3	jit-jit	50000	814597	350013	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	6	0	0	writable	500	8883437	48000	96	133570368
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	6	1	0	writable	500	7309420	48500	96	590396
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	6	2	0	writable	500	5427263	49000	96	629752
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	6	3	0	writable	500	8050405	49500	96	609214
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	6	4	0	writable	500	4739472	50000	96	618023
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	6	5	0	writable	500	6109109	50500	96	643135
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	6	6	0	writable	500	7458072	51000	96	1391147
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	6	7	0	writable	500	8875986	51500	96	633486
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	6	8	0	writable	500	8126938	52000	96	602663
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	6	9	0	writable	500	8565036	52500	96	586906
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	6	10	0	writable	500	4503982	53000	96	615771
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	6	11	0	writable	500	7727569	53500	96	587863
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	6	12	0	writable	500	4227393	54000	96	661723
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	6	13	0	writable	500	8012657	54500	96	616984
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	4	0	0	aot-aot	50000	132701	350000	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	4	1	0	aot-aot	50000	325904	350001	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	4	2	0	aot-aot	50000	161217	350002	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	4	3	0	aot-aot	50000	1126950	350003	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	4	4	0	aot-aot	50000	119536	350004	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	4	5	0	aot-aot	50000	133888	350005	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	4	6	0	aot-aot	50000	311876	350006	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	4	7	0	aot-aot	50000	119545	350007	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	4	8	0	aot-aot	50000	119461	350008	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	4	9	0	aot-aot	50000	119466	350009	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	4	10	0	aot-aot	50000	137650	350010	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	4	11	0	aot-aot	50000	119497	350011	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	4	12	0	aot-aot	50000	132974	350012	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	4	13	0	aot-aot	50000	209506	350013	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	0	0	jit-aot	50000	2669844	350000	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	0	1	jit-jit	50000	1138135	350000	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	0	2	aot-aot	50000	127465	350000	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	0	3	aot-jit	50000	10472745	350000	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	1	0	jit-aot	50000	123274	350001	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	1	1	jit-jit	50000	443946	350001	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	1	2	aot-aot	50000	134134	350001	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	1	3	aot-jit	50000	471874	350001	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	2	0	jit-aot	50000	134233	350002	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	2	1	aot-aot	50000	133986	350002	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	2	2	aot-jit	50000	3793709	350002	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	2	3	jit-jit	50000	421846	350002	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	3	0	jit-aot	50000	160819	350003	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	3	1	jit-jit	50000	423626	350003	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	3	2	aot-aot	50000	123134	350003	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	3	3	aot-jit	50000	470183	350003	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	4	0	jit-aot	50000	143637	350004	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	4	1	aot-jit	50000	456034	350004	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	4	2	jit-jit	50000	419332	350004	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	4	3	aot-aot	50000	126191	350004	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	5	0	aot-aot	50000	156845	350005	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	5	1	jit-aot	50000	148869	350005	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	5	2	aot-jit	50000	7937675	350005	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	5	3	jit-jit	50000	419549	350005	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	6	0	aot-aot	50000	122680	350006	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	6	1	jit-aot	50000	152406	350006	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	6	2	aot-jit	50000	467052	350006	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	6	3	jit-jit	50000	961470	350006	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	7	0	jit-jit	50000	3324640	350007	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	7	1	aot-jit	50000	887830	350007	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	7	2	aot-aot	50000	327313	350007	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	7	3	jit-aot	50000	325574	350007	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	8	0	aot-jit	50000	546838	350008	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	8	1	jit-aot	50000	151807	350008	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	8	2	aot-aot	50000	134074	350008	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	8	3	jit-jit	50000	5511980	350008	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	9	0	aot-aot	50000	132340	350009	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	9	1	jit-jit	50000	474506	350009	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	9	2	jit-aot	50000	161459	350009	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	9	3	aot-jit	50000	438254	350009	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	10	0	jit-aot	50000	122504	350010	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	10	1	aot-jit	50000	448409	350010	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	10	2	jit-jit	50000	6073567	350010	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	10	3	aot-aot	50000	132140	350010	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	11	0	jit-aot	50000	150228	350011	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	11	1	jit-jit	50000	443889	350011	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	11	2	aot-jit	50000	449856	350011	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	11	3	aot-aot	50000	148956	350011	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	12	0	jit-jit	50000	717741	350012	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	12	1	jit-aot	50000	156284	350012	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	12	2	aot-aot	50000	143554	350012	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	12	3	aot-jit	50000	466918	350012	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	13	0	jit-aot	50000	9212952	350013	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	13	1	aot-jit	50000	542003	350013	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	13	2	aot-aot	50000	122693	350013	-	-
+36.1	Intel(R) Xeon(R) 6973P-C	reference	2	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	13	3	jit-jit	50000	459574	350013	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	6	0	0	writable	500	4873361	48000	96	187992823
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	6	1	0	writable	500	5902999	48500	96	549986
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	6	2	0	writable	500	6768724	49000	96	548454
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	6	3	0	writable	500	13738235	49500	96	2879473
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	6	4	0	writable	500	8513904	50000	96	722992
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	6	5	0	writable	500	7417387	50500	96	523426
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	6	6	0	writable	500	8731106	51000	96	531889
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	6	7	0	writable	500	3046220	51500	96	547552
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	6	8	0	writable	500	3730104	52000	96	7277469
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	6	9	0	writable	500	35019854	52500	96	4406198
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	6	10	0	writable	500	7551785	53000	96	573561
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	6	11	0	writable	500	7794336	53500	96	522706
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	6	12	0	writable	500	7443445	54000	96	590156
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	6	13	0	writable	500	4746083	54500	96	586780
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	4	0	0	aot-aot	50000	167148	350000	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	4	1	0	aot-aot	50000	151495	350001	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	4	2	0	aot-aot	50000	161389	350002	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	4	3	0	aot-aot	50000	162561	350003	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	4	4	0	aot-aot	50000	195450	350004	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	4	5	0	aot-aot	50000	162832	350005	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	4	6	0	aot-aot	50000	1804247	350006	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	4	7	0	aot-aot	50000	1058531	350007	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	4	8	0	aot-aot	50000	184264	350008	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	4	9	0	aot-aot	50000	158896	350009	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	4	10	0	aot-aot	50000	162801	350010	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	4	11	0	aot-aot	50000	192456	350011	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	4	12	0	aot-aot	50000	1118710	350012	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	4	13	0	aot-aot	50000	577336	350013	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	0	0	jit-aot	50000	3232487	350000	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	0	1	jit-jit	50000	4990696	350000	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	0	2	aot-aot	50000	174729	350000	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	0	3	aot-jit	50000	257672	350000	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	1	0	jit-aot	50000	160137	350001	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	1	1	jit-jit	50000	257742	350001	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	1	2	aot-aot	50000	163012	350001	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	1	3	aot-jit	50000	271653	350001	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	2	0	jit-aot	50000	162601	350002	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	2	1	aot-aot	50000	162821	350002	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	2	2	aot-jit	50000	257532	350002	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	2	3	jit-jit	50000	310951	350002	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	3	0	jit-aot	50000	3491751	350003	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	3	1	jit-jit	50000	340405	350003	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	3	2	aot-aot	50000	162171	350003	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	3	3	aot-jit	50000	257943	350003	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	4	0	jit-aot	50000	165716	350004	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	4	1	aot-jit	50000	346815	350004	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	4	2	jit-jit	50000	358572	350004	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	4	3	aot-aot	50000	197894	350004	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	5	0	aot-aot	50000	162050	350005	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	5	1	jit-aot	50000	278984	350005	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	5	2	aot-jit	50000	481694	350005	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	5	3	jit-jit	50000	258033	350005	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	6	0	aot-aot	50000	164344	350006	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	6	1	jit-aot	50000	164314	350006	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	6	2	aot-jit	50000	454985	350006	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	6	3	jit-jit	50000	289459	350006	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	7	0	jit-jit	50000	258814	350007	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	7	1	aot-jit	50000	259475	350007	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	7	2	aot-aot	50000	557097	350007	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	7	3	jit-aot	50000	163112	350007	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	8	0	aot-jit	50000	340776	350008	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	8	1	jit-aot	50000	163382	350008	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	8	2	aot-aot	50000	289489	350008	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	8	3	jit-jit	50000	453103	350008	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	9	0	aot-aot	50000	402227	350009	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	9	1	jit-jit	50000	295779	350009	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	9	2	jit-aot	50000	163102	350009	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	9	3	aot-jit	50000	257642	350009	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	10	0	jit-aot	50000	1274972	350010	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	10	1	aot-jit	50000	867958	350010	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	10	2	jit-jit	50000	674922	350010	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	10	3	aot-aot	50000	288197	350010	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	11	0	jit-aot	50000	162301	350011	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	11	1	jit-jit	50000	1003499	350011	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	11	2	aot-jit	50000	1058511	350011	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	11	3	aot-aot	50000	161690	350011	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	12	0	jit-jit	50000	257642	350012	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	12	1	jit-aot	50000	186357	350012	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	12	2	aot-aot	50000	159407	350012	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	12	3	aot-jit	50000	271073	350012	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	13	0	jit-aot	50000	162241	350013	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	13	1	aot-jit	50000	286194	350013	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	13	2	aot-aot	50000	162881	350013	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	reference	1	9e12f8d1d547b4cab11b1ad2bbe3f1715dcbc4e975f0c09e03b2d3ae4fe050a7	5	13	3	jit-jit	50000	2255226	350013	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	6	0	0	writable	500	4780764	48000	96	109120042
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	6	1	0	writable	500	6822553	48500	96	775912
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	6	2	0	writable	500	2808001	49000	96	809812
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	6	3	0	writable	500	4156377	49500	96	531018
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	6	4	0	writable	500	2998319	50000	96	540021
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	6	5	0	writable	500	3459704	50500	96	515885
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	6	6	0	writable	500	2715579	51000	96	1548098
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	6	7	0	writable	500	2933062	51500	96	506371
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	6	8	0	writable	500	4780864	52000	96	507674
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	6	9	0	writable	500	6082716	52500	96	499391
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	6	10	0	writable	500	2464977	53000	96	556506
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	6	11	0	writable	500	4846882	53500	96	1974029
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	6	12	0	writable	500	3889832	54000	96	531298
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	6	13	0	writable	500	6442359	54500	96	1219960
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	4	0	0	aot-aot	50000	162962	350000	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	4	1	0	aot-aot	50000	149682	350001	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	4	2	0	aot-aot	50000	149291	350002	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	4	3	0	aot-aot	50000	162150	350003	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	4	4	0	aot-aot	50000	201629	350004	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	4	5	0	aot-aot	50000	170143	350005	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	4	6	0	aot-aot	50000	163092	350006	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	4	7	0	aot-aot	50000	165586	350007	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	4	8	0	aot-aot	50000	163913	350008	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	4	9	0	aot-aot	50000	185034	350009	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	4	10	0	aot-aot	50000	163182	350010	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	4	11	0	aot-aot	50000	4482051	350011	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	4	12	0	aot-aot	50000	187769	350012	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	4	13	0	aot-aot	50000	163012	350013	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	0	0	jit-aot	50000	2014930	350000	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	0	1	jit-jit	50000	892505	350000	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	0	2	aot-aot	50000	166206	350000	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	0	3	aot-jit	50000	283631	350000	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	1	0	jit-aot	50000	165195	350001	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	1	1	jit-jit	50000	282339	350001	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	1	2	aot-aot	50000	163853	350001	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	1	3	aot-jit	50000	310100	350001	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	2	0	jit-aot	50000	19971550	350002	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	2	1	aot-aot	50000	178254	350002	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	2	2	aot-jit	50000	1811948	350002	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	2	3	jit-jit	50000	280586	350002	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	3	0	jit-aot	50000	162581	350003	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	3	1	jit-jit	50000	337090	350003	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	3	2	aot-aot	50000	158526	350003	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	3	3	aot-jit	50000	279505	350003	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	4	0	jit-aot	50000	162912	350004	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	4	1	aot-jit	50000	2533079	350004	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	4	2	jit-jit	50000	279655	350004	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	4	3	aot-aot	50000	150162	350004	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	5	0	aot-aot	50000	149742	350005	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	5	1	jit-aot	50000	159096	350005	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	5	2	aot-jit	50000	279695	350005	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	5	3	jit-jit	50000	5686387	350005	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	6	0	aot-aot	50000	467934	350006	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	6	1	jit-aot	50000	987356	350006	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	6	2	aot-jit	50000	496978	350006	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	6	3	jit-jit	50000	508074	350006	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	7	0	jit-jit	50000	2196990	350007	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	7	1	aot-jit	50000	1350885	350007	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	7	2	aot-aot	50000	258133	350007	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	7	3	jit-aot	50000	260607	350007	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	8	0	aot-jit	50000	1771708	350008	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	8	1	jit-aot	50000	261177	350008	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	8	2	aot-aot	50000	286595	350008	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	8	3	jit-jit	50000	1628316	350008	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	9	0	aot-aot	50000	1107403	350009	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	9	1	jit-jit	50000	794128	350009	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	9	2	jit-aot	50000	355127	350009	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	9	3	aot-jit	50000	736333	350009	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	10	0	jit-aot	50000	354516	350010	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	10	1	aot-jit	50000	8109283	350010	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	10	2	jit-jit	50000	1106342	350010	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	10	3	aot-aot	50000	288799	350010	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	11	0	jit-aot	50000	262179	350011	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	11	1	jit-jit	50000	522485	350011	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	11	2	aot-jit	50000	2076351	350011	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	11	3	aot-aot	50000	385742	350011	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	12	0	jit-jit	50000	598297	350012	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	12	1	jit-aot	50000	338042	350012	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	12	2	aot-aot	50000	317481	350012	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	12	3	aot-jit	50000	629384	350012	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	13	0	jit-aot	50000	260887	350013	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	13	1	aot-jit	50000	543596	350013	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	13	2	aot-aot	50000	257812	350013	-	-
+37.0	AMD EPYC 9V74 80-Core Processor	current	2	3d53c89fd2833695278d8b3342f83ea157e81cbaf5a216f8b085a35b2eb887d3	5	13	3	jit-jit	50000	520122	350013	-	-

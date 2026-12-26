@@ -11,6 +11,7 @@ from report import read_results
 from yingyongbao import TRANSLATE
 
 APIS = ("36", "37")
+INCOMPLETE = {"missing", "unavailable", "driver-error", "install", "wrong-abi", "missing-log", "missing-pid"}
 COLUMNS = ("api", "package", "version", "status", "abi", "loaded", "opened", "background", "resumed", "same_process",
            "crash", "anr", "recovered", "tapped", "feature_changed", "playback", "audio_active", "paused",
            "played_again", "background_playing", "background_audio", "media_progress_ms", "listening_pass",
@@ -106,7 +107,7 @@ def main():
         print("changed and recovered", sum(bool(r.get("recovered") and r.get("feature_changed")) for r in group),
               "ARM64 confirmed", sum(r.get("arm64_executed") is True for r in group),
               "unknown", sum("arm64_executed" not in r for r in group))
-    if any(r["status"] in {"missing", "unavailable", "driver-error", "missing-log"} for r in rows):
+    if any(r["status"] in INCOMPLETE for r in rows):
         sys.exit("incomplete matrix, keep missing rows in the denominator")
 
 
