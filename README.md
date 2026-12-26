@@ -2,11 +2,11 @@
 
 中文 · [English](README.en.md)
 
-AOTC-NG（Ahead-Of-Time Compilation，Next Generation）是 Android x86-64 的实验性 NativeBridge。ART 继续负责 Java 和 Kotlin。ScarletNX 把 ARM64 原生库的可执行段静态翻译成 x86-64 对象，桥接层负责装载、分派和跨架构调用。
+AOTC-NG（Ahead-Of-Time Compilation，Next Generation）是面向 Android x86-64 的开源混合翻译运行时，采用 NativeBridge 接口，仍在实验阶段。ART 继续负责 Java 和 Kotlin。ScarletNX 把 ARM64 原生库的可执行段静态翻译成 x86-64 对象，桥接层负责装载、分派和跨架构调用。
 
 默认在库首次加载时完成静态翻译，再运行构造器。也可以用 `aotc-prepare` 在应用启动前生成对象。再次加载时，桥接层根据代码内容、地址、入口和编译配置匹配缓存，重定位并校验对象，再发布可调用入口。
 
-[翻译模式和限制](docs/HOW-TO-EDIT.md)　默认使用 `hybrid`。先加载或生成静态对象，遇到遗漏的间接跳转目标时，才在已翻译的只读 ELF 代码段内用 JIT 补编。可用 `AOTC_MODE=static` 关闭补编。匿名可执行页和自修改代码仍不受支持。
+[翻译模式和限制](docs/HOW-TO-EDIT.md)　默认使用 `hybrid`，以 ScarletNX 静态 AOT 为主。JIT 补编已翻译只读 ELF 中的遗漏入口，并按需翻译来宾申请的私有匿名代码页。可写可执行页逐条核验，修改已装载 ELF 仍有限制。用 `AOTC_MODE=static` 关闭动态路径。详见[混合运行时与验收](docs/HYBRID.md)。
 
 **[双系统 120 款应用和九项性能对照](docs/review/round-2.md)** · [首轮结果](docs/review/round-1.md) · [历史测试](docs/STATIC-AOT.md)。首次启动可能需要编译代码。部分应用在初始化、图形渲染或后台线程中失败。选择了 ARM64、进入启动页、完成功能操作是三个独立的检查项。
 

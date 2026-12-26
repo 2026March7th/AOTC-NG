@@ -45,7 +45,7 @@ bash tests/device-fixture.sh
 bash engine/src/android/tests/apk/run.sh out/libaotc.so
 ```
 
-The probe starts five processes. An empty cache must fail in `load-only` mode. `prepare` must save objects with zero guest executions. The following `load-only`, default `hybrid` and `static` runs must reuse four objects with no recovery on ordinary calls. Only the hybrid test then jumps to an unpublished mid-function entry. It must return 42 twice and log `hybrid fills=1 reused=1`. The APK is uninstalled afterward.
+The probe starts six processes. An empty cache must fail in `load-only` mode. `prepare` must save objects with zero guest executions. The following `load-only`, default `hybrid` and `static` runs must reuse four objects with no recovery on ordinary calls. Only the hybrid test then jumps to an unpublished mid-function entry. It must return 42 twice and log `hybrid fills=1 reused=1`. The final process selects `hybrid` explicitly and measures four call directions with diagnostics off. The APK is uninstalled afterward.
 
 With `aotc-prepare` beside the input bridge, the script also runs the CLI four times in a separate temporary cache. It truncates one object before the third run. Expect 4, 0, 1 and 0 builds, with 0, 4, 3 and 4 hits respectively. Every run must report `misses=0 guest=0`.
 
@@ -53,7 +53,7 @@ With `aotc-prepare` beside the input bridge, the script also runs the CLI four t
 - `libanswer.so` calls a dependency that calls back into its parent. An independently loaded library exports the same function name. Checks cover local relocations, explicit handles, `RTLD_DEFAULT` and promotion to `RTLD_GLOBAL`. Switch probes exercise halfword indices and signed 32-bit displacements.
 - Runtime checks exercise property callbacks, the device API level, raw ARM64 system calls, thread cleanup, wide strings, formatting, file errors, timerfd, eventfd, ppoll and the looper.
 - The ARM64 test library generates twelve silent MP3 frames and calls the Android [Media NDK](https://developer.android.com/ndk/reference/group/media) to extract a track and decode it synchronously. Expect `media track=1 started=1` with a positive PCM byte count. This offline test needs no microphone or audio output. Third-party playback, asynchronous callbacks and protected media are outside its scope.
-- The static test calls 256 hidden functions through relocated pointers without unwind table hints. The dynamic test checks that an anonymous executable mapping is rejected with `EACCES`.
+- The static test calls 256 hidden functions through relocated pointers without unwind table hints. The `static` and `load-only` tests require `EACCES` for anonymous executable mappings. Hybrid checks permission transitions, page boundaries, modifying the next instruction in the same invocation and translation counts.
 - Event loop checks cover `epoll_create1`, `epoll_ctl`, `epoll_pwait`, 64-bit payloads, temporary signal mask restoration and an invalid mask size. Property tests compare the legacy and callback APIs.
 - The timerfd tests verify creation, setting, reading and errors through `syscall`. Raw `svc` must return negative error numbers and preserve libc `errno`.
 

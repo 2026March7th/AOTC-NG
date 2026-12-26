@@ -26,6 +26,8 @@ jobs:
           "$RUNNER_TEMP/packed"
           python3 scripts/test_review.py
           python3 tests/store/test_suite.py
+          python3 tests/store/test_call_bench.py
+          bash tests/art_stack.sh
           bash tests/dynamic_memory.sh
           bash tests/device-fixture.sh
           git init -q ScarletNX

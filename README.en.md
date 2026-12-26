@@ -2,11 +2,11 @@
 
 [中文](README.md) · English · [Source review and crash evidence](docs/review/README.en.md)
 
-AOTC-NG (Ahead-Of-Time Compilation, Next Generation) is an experimental Android NativeBridge for x86-64. ART handles Java and Kotlin. ScarletNX translates executable ARM64 ELF segments into x86-64 objects. The bridge loads the objects, publishes entry points and adapts calls between architectures.
+AOTC-NG (Ahead-Of-Time Compilation, Next Generation) is an experimental open-source hybrid translation runtime for Android x86-64 using NativeBridge. ART handles Java and Kotlin. ScarletNX translates executable ARM64 ELF segments into x86-64 objects. The bridge loads the objects, publishes entry points and adapts calls between architectures.
 
 By default compilation happens on first library load, before constructors run. The separate `aotc-prepare` tool can build objects before app startup. The cache key covers code, addresses, entry points and compiler configuration. The loader relocates and checks each object before making its entries callable.
 
-[Translation modes and limits](docs/HOW-TO-EDIT.en.md) · The default `hybrid` mode loads or builds a static object first. JIT recovery handles missing indirect entries only within translated, immutable ELF text. Set `AOTC_MODE=static` to disable recovery. Anonymous executable pages and self-modifying code remain unsupported.
+[Translation modes and limits](docs/HOW-TO-EDIT.en.md) · The default `hybrid` mode loads or builds a static object first. The JIT handles missed entries in translated immutable ELF text and guest-owned private anonymous code pages. Writable executable pages use instruction-level checks. Patching loaded ELF text remains limited. Set `AOTC_MODE=static` to disable both dynamic paths. See [runtime scope and tests](docs/HYBRID.en.md).
 
 **[120 apps on two images and nine performance comparisons](docs/review/round-2.en.md)** · [First round](docs/review/round-1.en.md) · [Earlier results](docs/STATIC-AOT.en.md). Initial launches may include compilation. Some apps fail during initialization, rendering or background work. ABI selection, a visible window and successful feature use are separate checks.
 

@@ -34,18 +34,18 @@ The linker gathers relocated pointers, constructors, dynamic symbols and common 
 
 | `AOTC_MODE` | Missing object | Guest execution |
 | --- | --- | --- |
-| `hybrid` (default) | Compile the segment at library load | Yes, with recovery |
+| `hybrid` (default) | Compile the segment at library load | Yes, including recovery and private anonymous code |
 | `static` | Compile the segment at library load | Yes, without recovery |
 | `prepare` | Compile and save, fail on write errors | No |
 | `load-only` | Reject the load | Prepared objects only |
 
 On a dispatch miss, `recover_entry` in `bridge.c` rechecks the slot under the compiler lock. Only aligned targets inside immutable ELF text with a ready static module qualify. `aotc_recover` analyzes one function in a window of at most 64 KiB. Atomic publication only fills empty slots. Recovered entries live in process memory, stay out of the static object store and retire with the mapping. A failed static build still fails the load.
 
-`aotc_fallback_count()` counts successful recoveries in the process. `[JIT] fills` logs the first eight and subsequent powers of two. Store results sum per-process maxima in `reported_jit_fills`. This is a lower bound. It cannot measure the share of time spent in generated code.
+The separate `aotc_dynamic_stats` interface counts anonymous code. `aotc_fallback_count()` counts successful ELF recoveries in the process. `[JIT] fills` logs the first eight and subsequent powers of two. Store results sum per-process maxima in `reported_jit_fills`. This is a lower bound. It cannot measure the share of time spent in generated code.
 
 Set the mode and `AOTC_CACHE` before bridge initialization. Use a fresh process for each mode. The private `android-aot/` directory stores objects keyed by backend version, architecture features, code addresses, bytes and entry sets. Load order and address changes can cause misses. Never share the object directory across UIDs. Normal Android installation does not invoke the helper automatically.
 
-`[AOT] ready/roots` counts discovered entry points only. `entries` counts dispatch entries. `builds` and `hits` are cumulative backend calls and object hits for one process. `NO_CODE` identifies a missing target. Anonymous executable mappings and dynamically generated code are unsupported. Guest network requests use the Android application UID. `AOTC_OFFLINE=1` restricts only selected socket and resolver calls. Use container network isolation when required.
+`[AOT] ready/roots` counts discovered entry points only. `entries` counts dispatch entries. `builds` and `hits` are cumulative backend calls and object hits for one process. `NO_CODE` identifies a missing target. Only `hybrid` grants guest execution on private anonymous memory allocated through the bridge. Host data pages stay non-executable. See [mapping lifetime](HYBRID.en.md). Guest network requests use the Android application UID. `AOTC_OFFLINE=1` restricts only selected socket and resolver calls. Use container network isolation when required.
 
 `scripts/graphics_api.py` generates `gfx_abi.inc` from NDK headers. Check parameters and return types when adding graphics calls, especially callbacks, varargs and spilled arguments. Never return a host function pointer as an ARM64 entry point.
 

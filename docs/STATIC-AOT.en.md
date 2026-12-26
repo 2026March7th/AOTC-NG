@@ -113,7 +113,7 @@ The [nine store retests](measurements/static-cache.tsv) all confirmed ARM64 and 
 
 - ScarletNX translates ELF executable segments using symbols, relocations, unwind metadata, control flow and additional jump table discovery. By default each library is compiled at load time before its constructors run. A later `dlopen` can still incur compilation.
 - `aotc-prepare` builds objects in a separate process. `AOTC_MODE=load-only` rejects cache misses. Package installation does not invoke the tool automatically. Both processes need matching addresses, load order, inputs, CPU features and a private cache.
-- Strict static mode rejects missing targets. The hybrid default can recover entries in already translated immutable ELF text. JNI stubs adapt calling conventions. Anonymous executable ARM64 pages and self-modifying guest code are unsupported. The `ready` count covers known roots only. It cannot establish full indirect branch coverage.
+- Strict static mode rejects missing targets. The hybrid default can recover entries in already translated immutable ELF text. JNI stubs adapt calling conventions. These historical builds did not handle anonymous code. See [current runtime limits](HYBRID.en.md). The `ready` count covers known roots only. It cannot establish full indirect branch coverage.
 - Changes include copied switch indices, link-relative targets, ELF string tables, timers, networking, regular expressions and checked formatting. Checks included Clang on 45 C translation units, ShellCheck and the device script fixture. A manual line-by-line review of the entire repository remains incomplete.
 
 ## Tencent YingYongBao
