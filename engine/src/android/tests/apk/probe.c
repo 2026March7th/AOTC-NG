@@ -27,7 +27,12 @@ static const char* method_shorty(JNIEnv* env, jmethodID method) {
 
 JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, jstring apk, jstring cache, jint phase) {
     const char* path = (*env)->GetStringUTFChars(env, apk, NULL);
+    if (!path) return -1;
     const char* dir = (*env)->GetStringUTFChars(env, cache, NULL);
+    if (!dir) {
+        (*env)->ReleaseStringUTFChars(env, apk, path);
+        return -1;
+    }
     int result = -1;
     char entry[4096] = "libaotc.so";
     void* bridge = dlopen("libaotc.so", RTLD_NOW);
@@ -53,7 +58,8 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     }
     bool started = nb->initialize(phase == 3 ? &art_callbacks : NULL, dir, "x86_64");
     if (phase == 0) {
-        CHECK(!started && strstr(nb->getError(), "static object missing"));
+        const char* error = nb->getError();
+        CHECK(!started && error && strstr(error, "static object missing"));
         stats(&builds, &hits, &misses, &runs);
         CHECK(!builds && !hits && !misses && !runs);
         result = 0;
