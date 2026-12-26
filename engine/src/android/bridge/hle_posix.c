@@ -2398,7 +2398,14 @@ static void g_getpwuid_r(CPU* c, void* data) {
 }
 #endif
 
-/* ---- what an app may not do in its sandbox: fork, exec, ptrace ---- */
+/* No guest process creation yet. Never pass guest callbacks or stacks to
+   host clone, or return zero (the child path) for an unsupported fork.
+   pthread routines report the error in the return value, not errno. */
+static void no_atfork(CPU* c, void* data) {
+    (void)data;
+    X(0) = GNU_ENOSYS;
+}
+
 static void g_ptrace(CPU* c, void* data) {
     (void)data;
     fail_errno(c, GNU_EPERM);
@@ -2720,7 +2727,9 @@ const HleSymbol hle_posix[] = {
 #endif
     A(getentropy, g_getentropy), A(sysconf, g_sysconf), A(getpagesize, g_getpagesize), A(getauxval, g_getauxval),
     A(arc4random, g_arc4random), A(arc4random_buf, g_arc4random_buf),
-    A(fork, refused), A(execl, refused), A(system, refused), A(waitpid, refused), A(ptrace, g_ptrace),
+    A(clone, refused), A(fork, refused), A(vfork, refused),
+    A(pthread_atfork, no_atfork), A(__register_atfork, no_atfork),
+    A(execl, refused), A(system, refused), A(waitpid, refused), A(ptrace, g_ptrace),
     A(sigemptyset, g_sigemptyset), A(sigfillset, g_sigfillset), A(sigaddset, g_sigaddset),
     A(sigdelset, g_sigdelset), A(sigismember, g_sigismember),
     /* sigset64_t is sigset_t on LP64 */
