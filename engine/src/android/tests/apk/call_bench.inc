@@ -40,9 +40,9 @@ __asm__(".pushsection .text.bench,\"ax\",%progbits\n"
         "bench_end:\n"
         ".popsection\n");
 
-static uint64_t call_time(void) {
+static uint64_t call_time(clockid_t clock) {
     struct timespec ts;
-    if (clock_gettime(CLOCK_MONOTONIC, &ts)) return 0;
+    if (clock_gettime(clock, &ts)) return 0;
     return (uint64_t)ts.tv_sec * 1000000000ull + ts.tv_nsec;
 }
 
@@ -76,16 +76,19 @@ static int call_benchmark(int phase) {
         }
         for (unsigned i = 0; i < ways; ++i) {
             unsigned pair = order[i];
-            uint64_t begin = call_time();
+            uint64_t begin = call_time(CLOCK_MONOTONIC);
+            uint64_t cpu = call_time(CLOCK_THREAD_CPUTIME_ID);
             uint32_t value = loops[pair >> 1](REPEATS, leaves[pair & 1], round);
-            uint64_t end = call_time();
-            if (!begin || end <= begin || value != round + 7 * REPEATS) {
+            uint64_t done = call_time(CLOCK_THREAD_CPUTIME_ID);
+            uint64_t end = call_time(CLOCK_MONOTONIC);
+            if (!begin || end <= begin || !cpu || done <= cpu || value != round + 7 * REPEATS) {
                 result = -23;
                 break;
             }
             __android_log_print(ANDROID_LOG_INFO, "AotcProbe",
-                "CALL phase=%d round=%u slot=%u pair=%u count=%d ns=%llu value=%u",
-                phase, round, i, pair, REPEATS, (unsigned long long)(end - begin), value);
+                "CALL phase=%d round=%u slot=%u pair=%u count=%d ns=%llu value=%u thread_ns=%llu",
+                phase, round, i, pair, REPEATS, (unsigned long long)(end - begin), value,
+                (unsigned long long)(done - cpu));
         }
     }
     if (copy && munmap(copy, page)) return -24;
@@ -106,12 +109,12 @@ static int mutable_benchmark(void) {
     int result = -27;
     for (unsigned round = 0; round < ROUNDS; ++round) {
         code[WORDS / 2] = add_w0(round + 2);
-        uint64_t begin = call_time();
+        uint64_t begin = call_time(CLOCK_MONOTONIC);
         uint32_t first = leaf(round);
-        uint64_t ready = call_time();
+        uint64_t ready = call_time(CLOCK_MONOTONIC);
         uint32_t value = 0;
         for (unsigned i = 0; i < REPEATS; ++i) value = leaf(value);
-        uint64_t end = call_time();
+        uint64_t end = call_time(CLOCK_MONOTONIC);
         if (!begin || ready <= begin || end <= ready || first != WORDS + 2 * round ||
             value != (WORDS + round) * REPEATS) goto done;
         __android_log_print(ANDROID_LOG_INFO, "AotcProbe",

@@ -15,7 +15,7 @@ MUTABLE = re.compile(r"AotcProbe: MUTABLE round=(\d+) words=(\d+) count=(\d+) "
 ROLES = ("reference", "current")
 
 
-def validate(rows, mutable=False):
+def validate(rows, mutable=False, balanced=False):
     """Totals alone cannot detect repeats, wrong results or missing late rounds."""
     expected = {(api, build, phase, n, pair)
                 for api in ("36.1", "37.0") for build in ROLES
@@ -24,13 +24,15 @@ def validate(rows, mutable=False):
     if mutable:
         expected.update((api, build, 6, n, "writable")
                         for api in ("36.1", "37.0") for build in ROLES for n in range(14))
+    rounds = 2 if balanced else 1
+    expected = {(i, *item) for i in range(rounds) for item in expected}
     seen, slots, metadata, hashes = set(), set(), {}, {}
     for row in rows:
         api, build = row["api"], row["build"]
         phase, n, slot, count, ns, value, order = (int(row[k]) for k in
             ("phase", "round", "slot", "count", "ns", "value", "order"))
-        key = (api, build, phase, n, row["pair"])
-        pos = (*key[:4], slot)
+        key = ((order - 1) // 2, api, build, phase, n, row["pair"])
+        pos = (*key[:-1], slot)
         if key not in expected or key in seen or pos in slots or not 0 <= slot < (4 if phase == 5 else 1):
             raise ValueError(f"unexpected or repeated measurement {key} slot {slot}")
         seen.add(key)
@@ -39,25 +41,27 @@ def validate(rows, mutable=False):
             if (count != 500 or ns <= 0 or int(row.get("words", 0)) != 96 or
                     int(row.get("first_ns", 0)) <= 0 or value != (96 + n) * count):
                 raise ValueError(f"bad mutable result or time {key}")
-        elif count != 50000 or ns <= 0 or value != n + 7 * count:
+        elif count != (2000000 if balanced else 50000) or ns <= 0 or value != n + 7 * count:
             raise ValueError(f"bad output or time {key}")
         digest = row["bridge_sha256"]
         if not re.fullmatch("[0-9a-f]{64}", digest) or hashes.setdefault(build, digest) != digest:
             raise ValueError(f"inconsistent bridge {build}")
-        if order not in (1, 2) or not row["host"] or metadata.setdefault((api, order), (row["host"], build)) != (row["host"], build):
+        if not row["host"] or metadata.setdefault((api, order), (row["host"], build)) != (row["host"], build):
             raise ValueError(f"inconsistent controls {api}")
     if seen != expected:
         raise ValueError(f"missing {len(expected - seen)} samples")
     for api in ("36.1", "37.0"):
         if metadata[api, 1][0] != metadata[api, 2][0]:
             raise ValueError(f"different hosts {api}")
+        if balanced and (metadata[api, 3] != metadata[api, 2] or metadata[api, 4] != metadata[api, 1]):
+            raise ValueError(f"expected the reverse order on the same host for {api}")
 
 
-def extract(api, log, digests, mutable=False):
+def extract(api, log, digests, mutable=False, balanced=False):
     host = re.search(r"Model name:\s+([^\r\n]+)", log)
     runs = list(re.finditer(r"CALL_BEGIN (reference|current)\r?\n(.*?)CALL_END \1\b", log, re.S))
-    if not host or len(runs) != 2 or len({m[1] for m in runs}) != 2:
-        raise ValueError(f"expected two completed APK runs on one host for {api}")
+    if not host or len(runs) != (4 if balanced else 2) or len({m[1] for m in runs}) != 2:
+        raise ValueError(f"missing or extra APK runs for {api}")
     for order, match in enumerate(runs, 1):
         build, body = match.groups()
         digest = digests[build]
@@ -85,8 +89,8 @@ def extract(api, log, digests, mutable=False):
                        phase=phase, round=n, slot=slot, pair=PAIRS[pair], count=count, ns=ns, value=value)
 
 
-def summarize(rows, mutable=False):
-    validate(rows, mutable)
+def summarize(rows, mutable=False, balanced=False):
+    validate(rows, mutable, balanced)
     for api in ("36.1", "37.0"):
         for build in ROLES:
             times = {}
@@ -97,10 +101,10 @@ def summarize(rows, mutable=False):
             print(api, build, "median ns/iteration",
                   *(f"{k}={median(times[k]):.3f}" for k in ("static", *PAIRS)))
             if mutable:
-                first = {int(r["round"]): int(r["first_ns"]) for r in rows
-                         if r["api"] == api and r["build"] == build and int(r["phase"]) == 6}
+                first = [(int(r["round"]), int(r["first_ns"])) for r in rows
+                         if r["api"] == api and r["build"] == build and int(r["phase"]) == 6]
                 print(api, build, "writable ns/96 words",
-                      f"cold={first[0]} patch={median(first[n] for n in range(2, 14)):.1f}",
+                      f"cold={median(t for n, t in first if not n)} patch={median(t for n, t in first if n >= 2):.1f}",
                       f"stable={median(times['writable']):.3f}")
 
 
@@ -110,14 +114,17 @@ def main():
     parser.add_argument("--logs", nargs=2, type=Path, metavar=("QPR2", "ANDROID17"))
     parser.add_argument("--sha256", nargs=2, metavar=("REFERENCE", "CURRENT"))
     parser.add_argument("--mutable", action="store_true", help="require the 56 writable-page samples")
+    parser.add_argument("--long", action="store_true", help="two pairs in reverse order, 2M calls per sample")
     args = parser.parse_args()
+    if args.long:
+        args.mutable = True
     if bool(args.logs) != bool(args.sha256):
         parser.error("provide both --logs and --sha256, or neither to replay a table")
     if args.logs:
         digests = dict(zip(ROLES, args.sha256))
         rows = [r for api, path in zip(("36.1", "37.0"), args.logs)
-                for r in extract(api, path.read_text(encoding="utf8"), digests, args.mutable)]
-        summarize(rows, args.mutable)
+                for r in extract(api, path.read_text(encoding="utf8"), digests, args.mutable, args.long)]
+        summarize(rows, args.mutable, args.long)
         with args.table.open("w", newline="", encoding="utf8") as out:
             fields = FIELDS + ["words", "first_ns"] if args.mutable else FIELDS
             writer = csv.DictWriter(out, fields, delimiter="\t", lineterminator="\n")
@@ -125,7 +132,7 @@ def main():
             writer.writerows(rows)
     else:
         with args.table.open(encoding="utf8") as f:
-            summarize(list(csv.DictReader(f, delimiter="\t")), args.mutable)
+            summarize(list(csv.DictReader(f, delimiter="\t")), args.mutable, args.long)
 
 
 if __name__ == "__main__":

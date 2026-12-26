@@ -4,15 +4,16 @@ import unittest
 import call_bench as bench
 
 
-def log(mutable=False):
+def log(mutable=False, reverse=False, count=50000):
     lines = ["Model name: Test CPU"]
-    for build, digest in zip(bench.ROLES, ("a" * 64, "b" * 64)):
+    builds = list(zip(bench.ROLES, ("a" * 64, "b" * 64)))
+    for build, digest in reversed(builds) if reverse else builds:
         lines.extend((f"CALL_BEGIN {build}", f"{digest}  ./out/libaotc.so"))
         for phase, mode in ((4, "static"), (5, "hybrid-bench")):
             for n in range(14):
                 for i in range(1 if phase == 4 else 4):
                     lines.append(f"AotcProbe: CALL phase={phase} round={n} slot={i} pair={i} "
-                                 f"count=50000 ns=123456 value={350000 + n}")
+                                 f"count={count} ns=123456 value={7 * count + n}")
             lines.append(f"AotcProbe: PASS arm64 result=42 run=1-2-{mode}")
         if mutable:
             for n in range(14):
@@ -24,9 +25,19 @@ def log(mutable=False):
 
 
 class PairedCalls(unittest.TestCase):
-    def extract(self, text, mutable=False):
+    def extract(self, text, mutable=False, balanced=False):
         digests = dict(zip(bench.ROLES, ("a" * 64, "b" * 64)))
-        return [r for api in ("36.1", "37.0") for r in bench.extract(api, text, digests, mutable)]
+        return [r for api in ("36.1", "37.0") for r in bench.extract(api, text, digests, mutable, balanced)]
+
+    def test_long_pairs_require_both_orders(self):
+        a = log(True, count=2000000)
+        b = log(True, reverse=True, count=2000000)
+        rows = self.extract(a + "\n" + b, True, True)
+        self.assertEqual(len(rows), 672)
+        bench.validate(rows, True, True)
+        for bad in (a, a + "\n" + a, a + "\n" + log(True, reverse=True)):
+            with self.assertRaises(ValueError):
+                bench.validate(self.extract(bad, True, True), True, True)
 
     def test_complete(self):
         rows = self.extract(log())

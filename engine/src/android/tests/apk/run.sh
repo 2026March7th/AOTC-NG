@@ -306,6 +306,10 @@ if [[ -f aotc-prepare ]]; then
         fi
         adb shell "$layout $remote/aotc-prepare $remote/libaotc.so $remote/cache $remote/probe.apk!/lib/arm64-v8a/libanswer.so $remote/probe.apk!/lib/arm64-v8a/libactivity.so" | tee cli.log
         grep -F "$expected misses=0 guest=0" cli.log
+        if [[ $expected == "builds=4 hits=0" && ${2:-} == --long-benchmark ]]; then
+            adb shell "cd $remote/cache/android-aot && sha256sum *.objs" | tr -d '\r' |
+                LC_ALL=C sort | sed 's/^/AOT_OBJECT /'
+        fi
         layout=""
     done
     # Static cache keys include addresses. Reverse the library load order
