@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
    Copyright 2026 the ScarletNX contributors */
 /* bionic's libm as HLE (hle.h): the host's libm, called with the guest's registers by one adapter per type, and
-   bionic's own where the host's differs or lacks a function. Its functions of long double, IEEE's quadruple precision
-   on AArch64, which no host type holds, are not here */
+   bionic's own where the host's differs or lacks a function. Classification
+   operates on the guest representation, including AArch64 binary128. */
 #include "android/bridge/hle.h"
 #include "android/bridge/hle_impl.h"
 #include "common/utilities/ascii.h"
@@ -233,21 +233,28 @@ static void ilogb_f(CPU* c, void* fn) {
     (void)fn;
     X(0) = (uint32_t)ilogb_of(hle_f(c, 0));
 }
-static void finite_d(CPU* c, void* fn) {
-    (void)fn;
-    X(0) = isfinite(hle_d(c, 0)) ? 1 : 0;
+/* Bionic FP_* values differ from glibc. Use integer fields so signaling
+   NaNs are not quieted and guest subnormals survive host flush-to-zero. */
+enum { FP_INF_BIT = 1, FP_NAN_BIT = 2, FP_NORMAL_BIT = 4, FP_SUB_BIT = 8, FP_ZERO_BIT = 16,
+       FP_FINITE_BITS = FP_NORMAL_BIT | FP_SUB_BIT | FP_ZERO_BIT, FP_SIGN_QUERY = 32 };
+
+static void fp_result(CPU* c, void* query, unsigned sign, unsigned exp, unsigned max, uint64_t frac) {
+    unsigned kind = !exp ? (frac ? FP_SUB_BIT : FP_ZERO_BIT)
+                  : exp == max ? (frac ? FP_NAN_BIT : FP_INF_BIT) : FP_NORMAL_BIT;
+    uintptr_t mask = (uintptr_t)query;
+    X(0) = !mask ? kind : mask == FP_SIGN_QUERY ? sign : (kind & mask) != 0;
 }
-static void finite_f(CPU* c, void* fn) {
-    (void)fn;
-    X(0) = isfinite(hle_f(c, 0)) ? 1 : 0;
+static void classify_f(CPU* c, void* query) {
+    uint32_t bits = (uint32_t)c->v[0].d[0];
+    fp_result(c, query, bits >> 31, (bits >> 23) & 255, 255, bits & 0x7fffff);
 }
-static void signbit_d(CPU* c, void* fn) {
-    (void)fn;
-    X(0) = signbit(hle_d(c, 0)) ? 1 : 0;
+static void classify_d(CPU* c, void* query) {
+    uint64_t bits = c->v[0].d[0];
+    fp_result(c, query, bits >> 63, (bits >> 52) & 2047, 2047, bits & 0xfffffffffffffULL);
 }
-static void signbit_f(CPU* c, void* fn) {
-    (void)fn;
-    X(0) = signbit(hle_f(c, 0)) ? 1 : 0;
+static void classify_l(CPU* c, void* query) {
+    uint64_t hi = c->v[0].d[1], lo = c->v[0].d[0];
+    fp_result(c, query, hi >> 63, (hi >> 48) & 32767, 32767, (hi & 0xffffffffffffULL) | lo);
 }
 
 /* scalb, x times 2 to a double n, as msun's: a NaN in either is NaN, an infinite n scales to infinity or to 0, a
@@ -605,14 +612,22 @@ static void fe_none(CPU* c, void* fn) {
 #define BESSEL(name) name
 #endif
 
-static void g_isnanf(CPU* c, void* data) {
-    (void)data;
-    X(0) = isnan(hle_f(c, 0)) != 0;
-}
+#define FP_PRECISIONS(name, mask) \
+    {name, classify_d, (void*)(uintptr_t)(mask)}, \
+    {name "f", classify_f, (void*)(uintptr_t)(mask)}, \
+    {name "l", classify_l, (void*)(uintptr_t)(mask)}
+#define FP_ALIASES(name, mask) FP_PRECISIONS(name, mask), FP_PRECISIONS("__" name, mask)
 
 const HleSymbol hle_libm[] = {
-    {"__isnanf", g_isnanf, NULL},
-    {"isnanf", g_isnanf, NULL},
+    FP_ALIASES("isnan", FP_NAN_BIT),
+    FP_ALIASES("isinf", FP_INF_BIT),
+    FP_ALIASES("isnormal", FP_NORMAL_BIT),
+    FP_ALIASES("isfinite", FP_FINITE_BITS),
+    FP_PRECISIONS("__fpclassify", 0),
+    H(__fpclassifyd, classify_d),
+    FP_PRECISIONS("__signbit", FP_SIGN_QUERY),
+    {"finite", classify_d, (void*)FP_FINITE_BITS},
+    {"finitef", classify_f, (void*)FP_FINITE_BITS},
     /* the host's, of doubles */
     T(acos, d_d),
     T(asin, d_d),
@@ -775,10 +790,6 @@ const HleSymbol hle_libm[] = {
     H(sincosf, sincos_f),
     H(ilogb, ilogb_d),
     H(ilogbf, ilogb_f),
-    H(finite, finite_d),
-    H(finitef, finite_f),
-    H(__signbit, signbit_d),
-    H(__signbitf, signbit_f),
     H(scalb, scalb_d),
     H(scalbf, scalb_f),
     H(significand, significand_d),
