@@ -4,6 +4,7 @@
    the guest invocation tables and AArch64 variadic arguments at the boundary. */
 #define _GNU_SOURCE
 #include "android/bridge/args.h"
+#include "android/bridge/art_stack.h"
 #include "android/bridge/bridge.h"
 #include "android/bridge/hle.h"
 #include "android/bridge/hle_impl.h"
@@ -16,6 +17,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdatomic.h>
+#ifdef __ANDROID__
+#include <android/api-level.h>
+#include <unistd.h>
+#endif
 #include "android/bridge/log.h"
 #define jni_diag(...) aotc_logf(4, "aotc-jni", __VA_ARGS__)
 
@@ -378,17 +383,44 @@ uint64_t bridge_jni_created_vms(void) {
    the opaque identity (including null on detached threads) without guessing
    a TLS offset. platform_entry already checked the exact symbol and address.
    Require the same loaded image that services this VM's GetEnv. */
+typedef void* (*CurrentThread)(void);
+static _Thread_local CurrentThread current_thread;
+static bool owns_vm(const void* image) {
+    Dl_info owner;
+    return j.started && image && dladdr((const void*)(*j.vm)->GetEnv, &owner) && owner.dli_fbase == image;
+}
 static void art_current_thread(CPU* c, void* data) {
-    typedef void* (*CurrentThread)(void);
-    X(0) = (uintptr_t)((CurrentThread)data)();
+    current_thread = (CurrentThread)data;
+    X(0) = (uintptr_t)current_thread();
 }
 
 uint64_t bridge_jni_current_thread(const void* image, void* address) {
-    Dl_info owner;
-    if (!j.started || !image || !address ||
-        !dladdr((const void*)(*j.vm)->GetEnv, &owner) || owner.dli_fbase != image) return 0;
+    if (!owns_vm(image) || !address) return 0;
     return bridge_export("ART::Thread::CurrentFromGdb", art_current_thread, address);
 }
+
+#ifdef __ANDROID__
+/* Only the current thread without suspension checks or lock reporting.
+   Recheck identity after possible detach and never dereference the peer. */
+bool bridge_jni_dump_stack(const void* image, uint64_t thread, uint64_t stream, unsigned* order) {
+    int api = android_get_device_api_level();
+    if (api < 36 || api > 37 || !owns_vm(image) || !thread || !stream ||
+        !current_thread || (uintptr_t)current_thread() != thread) return false;
+    JNIEnv* env = NULL;
+    if ((*j.vm)->GetEnv(j.vm, (void**)&env, JNI_VERSION_1_6) != JNI_OK || !env) return false;
+    char* text;
+    size_t size;
+    if (!art_stack_text(env, &text, &size)) return false;
+    bool ok = hle_stream_write(stream, text, size);
+    free(text);
+    if (ok) {
+        /* DumpOrder for a lock-free dump. Android normally designates the
+           process main thread as JIT-sensitive. */
+        *order = gettid() == getpid() ? 0 : 3;
+    }
+    return ok;
+}
+#endif
 
 uint64_t bridge_jni_symbol_by_jni_name(const char* jni_name) {
     if (!jni_name) return 0;

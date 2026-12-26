@@ -325,14 +325,8 @@ static GuestFn recover_entry(uint64_t pc) {
 /* Native libraries can pass a process-local platform function pointer
    through shared data. Only resolve known entries through typed guest
    adapters. Unknown addresses must never be called or translated. */
-static uint64_t platform_entry(uint64_t pc) {
-    Dl_info info;
-    void* address = (void*)(uintptr_t)pc;
-    if (!pc || !dladdr(address, &info) || !info.dli_fname || !info.dli_sname || info.dli_saddr != address)
-        return 0;
-    const char* path = info.dli_fname;
-    const char* file = strrchr(path, '/');
-    file = file ? file + 1 : path;
+static uint64_t platform_entry(const char* file, Dl_info info) {
+    void* address = info.dli_saddr;
     if (!strcmp(file, "libart.so")) {
         if (!strcmp(info.dli_sname, "JNI_GetCreatedJavaVMs"))
             return hle_symbol("JNI_GetCreatedJavaVMs");
@@ -346,6 +340,31 @@ static uint64_t platform_entry(uint64_t pc) {
     /* Confirm the address against our own bionic namespace as well. */
     if (s->handler == hle_pass ? s->data != address : dlsym(RTLD_DEFAULT, s->name) != address) return 0;
     return hle_symbol(s->name);
+}
+
+static bool platform_call(CPU* c, uint64_t pc, int saved_errno) {
+    Dl_info info;
+    void* address = (void*)(uintptr_t)pc;
+    if (!pc || !dladdr(address, &info) || !info.dli_fname || !info.dli_sname || info.dli_saddr != address)
+        return false;
+    const char* file = strrchr(info.dli_fname, '/');
+    file = file ? file + 1 : info.dli_fname;
+    if (!strcmp(file, "libart.so") &&
+        !strcmp(info.dli_sname, "_ZNK3art6Thread13DumpJavaStackERNSt3__113basic_ostreamIcNS1_11char_traitsIcEEEEbb")) {
+        unsigned order;
+        if ((uint8_t)c->x[2] || (uint8_t)c->x[3] ||
+            !bridge_jni_dump_stack(info.dli_fbase, c->x[0], c->x[1], &order)) return false;
+        c->x[0] = order;
+        c->pc = c->x[30];
+        errno = saved_errno;
+        signals_check(c);
+        return true;
+    }
+    uint64_t target = platform_entry(file, info);
+    errno = saved_errno;
+    if (target < b.exports_base || target >= b.hi || !compiled(target)) return false;
+    atomic_load_explicit(&b.table[(target - b.lo) >> 2], memory_order_acquire)(c, target);
+    return true;
 }
 #endif
 
@@ -365,12 +384,8 @@ static void miss(CPU* c, u64 pc) {
        A missing translation inside the window remains a bridge error. */
     if (pc < b.lo || pc >= b.hi) {
         int saved = errno;
-        uint64_t target = platform_entry(pc);
+        if (platform_call(c, pc, saved)) return;
         errno = saved;
-        if (target >= b.exports_base && target < b.hi && compiled(target)) {
-            atomic_load_explicit(&b.table[(target - b.lo) >> 2], memory_order_acquire)(c, target);
-            return;
-        }
         c->pc = pc;
         size_t page = (size_t)getpagesize();
         unsigned char resident;
