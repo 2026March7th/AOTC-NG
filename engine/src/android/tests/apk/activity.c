@@ -14,6 +14,7 @@
 #include <fnmatch.h>
 #include <libgen.h>
 #include <stdint.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -27,6 +28,7 @@
 #include <sys/system_properties.h>
 #include <sched.h>
 #include <wchar.h>
+#include <wctype.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/timerfd.h>
@@ -118,6 +120,38 @@ static void check_abi(void* cookie, const char* name, const char* value, uint32_
     *(int*)cookie = !strcmp(name, "ro.product.cpu.abi") && !strcmp(value, "arm64-v8a");
 }
 
+static int wide_args(wchar_t* text, size_t length, const wchar_t* format, ...) {
+    va_list args;
+    va_start(args, format);
+    int result = vswprintf(text, length, format, args);
+    va_end(args);
+    return result;
+}
+
+static int check_wide(void) {
+    wchar_t text[64];
+    volatile wint_t letter = L'A';
+    if (!iswalpha(letter) || !iswupper(letter) || iswlower(letter) || towupper(L'a') != letter) return 0;
+    int n = swprintf(text, 64, L"\u9875%*.*ls/%d/%.1f/%%", 3, 2, L"abc", -7, 2.5);
+    if (n != 13 || wcscmp(text, L"\u9875 ab/-7/2.5/%") || wcsspn(text, L"\u9875 ab") != 4) return 0;
+    n = wide_args(text, 64, L"%lc%u%u%u%u%u%u%lld:%s", L'Z', 1u, 2u, 3u, 4u, 5u, 6u, 4294967297LL, "OK");
+    if (n != 20 || wcscmp(text, L"Z1234564294967297:OK")) return 0;
+    n = wide_args(text, 64, L"%4$*1$.*2$Lf %3$ls/%3$ls", 5, 2, L"ok", 3.25L);
+    if (n != 11 || wcscmp(text, L" 3.25 ok/ok")) return 0;
+    /* Six integers spill x7, then eight ordinary doubles consume v0..v7.
+       The following quad must skip eight bytes of stack alignment padding. */
+    n = wide_args(text, 64, L"%d%d%d%d%d%d/%.0f%.0f%.0f%.0f%.0f%.0f%.0f%.0f/%.2Lf/%d",
+                  1, 2, 3, 4, 5, 6, 1., 2., 3., 4., 5., 6., 7., 8., -7.75L, 91);
+    if (n != 24 || wcscmp(text, L"123456/12345678/-7.75/91")) return 0;
+    char buf[64];
+    n = snprintf(buf, sizeof buf, "%3$.*2$Lf/%1$s/%1$s", "XY", 20, 0x1.0000000000000001p0L);
+    if (n != 28 || strcmp(buf, "1.00000000000000000005/XY/XY")) return 0;
+    errno = 0;
+    if (wide_args(text, 64, L"%2$ls", 1, L"unused") != -1 || errno != EINVAL) return 0;
+    text[4] = L'!';
+    return swprintf(text, 4, L"%ls", L"abcd") < 0 && text[4] == L'!';
+}
+
 static int check_runtime(void) {
     const uintptr_t* tp;
     __asm__ volatile("mrs %0, tpidr_el0" : "=r"(tp));
@@ -166,6 +200,7 @@ static int check_runtime(void) {
 /* Indirect destinations after a return and a conditional branch.
    No relocation names the individual cases. */
 extern int hidden_switch(unsigned index);
+extern int inline_words(unsigned index);
 extern int link_offset(void);
 extern int table_switch(unsigned index);
 extern int signed_switch(unsigned index);
@@ -233,6 +268,17 @@ __asm__(".text\n"
         "mov w0, #0\n"
         "mov w0, #42\n"
         "mov x30, x9\n"
+        "ret\n"
+        ".hidden inline_words\n"
+        "inline_words:\n"
+        "adr x8, 1f\n"
+        "add x8, x8, w0, uxtw #2\n"
+        "br x8\n"
+        "1: ret\n"
+        ".rept 5\n"
+        "nop\n"
+        ".endr\n"
+        "mov w0, #42\n"
         "ret\n"
         ".hidden hidden_switch\n"
         "hidden_switch:\n"
@@ -411,12 +457,13 @@ static int check_io(ANativeActivity* activity) {
     if (table_switch(0) != 40 || table_switch(1) != 43 || table_switch(96) != 42 || table_switch(97) != 0) return 0;
     if (signed_switch(0) != 40 || signed_switch(1) != 43 || signed_switch(96) != 42 || signed_switch(97) != 0) return 0;
     if (link_offset() != 42) return 0;
+    if (inline_words(0) || inline_words(6) != 42) return 0;
     if (hidden_switch(0) != 39 || hidden_switch(1) != 40 || hidden_switch(3) != 42) return 0;
     if (!check_timer_syscalls() || !check_epoll() || !check_remap()) return 0;
     errno = ERANGE;
     if (raw_syscall(-1) != -ENOSYS || errno != ERANGE ||
         raw_syscall(172) != getpid() || raw_syscall(178) != gettid()) return 0;
-    if (!check_pipe() || !check_runtime()) return 0;
+    if (!check_pipe() || !check_runtime() || !check_wide()) return 0;
     char buf[650], *text = NULL;
     if (checked_print(buf, 0, sizeof buf, "%s-%d%d%d%d", "arm", 6, 4, 2, 1) != 8 ||
         strcmp(buf, "arm-6421") || memmem(buf, 8, "642", 3) != buf + 4 ||
@@ -436,18 +483,22 @@ static int check_io(ANativeActivity* activity) {
     if (file < 0) return 0;
     unlink(path);
     struct statfs fs;
-    int allocated = !fstatfs(file, &fs) && fs.f_bsize && posix_fallocate64(file, 0, 4096) == 0 && lseek(file, 0, SEEK_END) == 4096;
+    int allocated = !fstatfs(file, &fs) && fs.f_bsize && posix_fallocate64(file, 0, 4096) == 0 &&
+                    !posix_fadvise(file, 0, 4096, POSIX_FADV_NORMAL) &&
+                    posix_fadvise(-1, 0, 4096, POSIX_FADV_NORMAL) == EBADF && lseek(file, 0, SEEK_END) == 4096;
     void* page = mmap64(NULL, 8192, PROT_READ | PROT_WRITE, MAP_PRIVATE, file, 0);
     int intact = page != MAP_FAILED && lseek(file, 0, SEEK_END) == 4096;
     if (page != MAP_FAILED) munmap(page, 8192);
     int decoded = !ftruncate(file, 0) && !lseek(file, 0, SEEK_SET) && check_media(file);
-    FILE* stream = fdopen(file, "r");
+    FILE* stream = fdopen(file, "r+");
     if (!stream) {
         close(file);
         return 0;
     }
     fpos_t pos;
-    int restored = !fseek(stream, 0, SEEK_SET) && !fgetpos(stream, &pos) &&
+    int restored = !fseek(stream, 0, SEEK_END) && putc(42, stream) == 42 &&
+                   !fseek(stream, -1, SEEK_END) && fgetc(stream) == 42 &&
+                   !fseek(stream, 0, SEEK_SET) && !fgetpos(stream, &pos) &&
                    fgetc(stream) == 0xff && !fsetpos(stream, &pos) && fgetc(stream) == 0xff;
     fclose(stream);
     if (!allocated || !intact || !decoded || !restored) return 0;

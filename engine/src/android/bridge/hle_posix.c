@@ -33,6 +33,9 @@
 #include <signal.h>
 #include <stddef.h>
 #include <stdio.h>
+#ifdef __ANDROID__
+#include <semaphore.h>
+#endif
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -2597,6 +2600,7 @@ const HleSymbol hle_posix[] = {
     {"stderr", NULL, &g_posix.guest_stderr},
     {"environ", NULL, &g_posix.environment},
     FILE_CALLS(FILE_CALL_ENTRY)
+    {"putc", file_pass, (void*)&fc_fputc},
     A(__fread_chk, g_fread_chk), A(__fwrite_chk, g_fwrite_chk), A(__fgets_chk, g_fgets_chk), A(mkdtemp, g_mkdtemp), A(getdelim, g_getdelim), A(getline, g_getline),
     A(fopen, g_fopen), A(fopen64, g_fopen), A(fdopen, g_fdopen), A(rename, g_rename), A(setvbuf, g_setvbuf), P(tmpfile), P(remove),
     A(tmpnam, refused), A(putchar, g_putchar), A(puts, g_puts), A(perror, g_perror), A(popen, g_popen),
@@ -2617,6 +2621,7 @@ const HleSymbol hle_posix[] = {
     /* Both ABIs use 64-bit off_t. A missing preallocation call must not
        report success and leave a shared mapping beyond the end of its file. */
     P(fallocate), PH(fallocate64, fallocate), PH(posix_fallocate64, posix_fallocate),
+    P(posix_fadvise), PH(posix_fadvise64, posix_fadvise), P(sem_unlink),
     A(mmap64, g_mmap), A(openat64, g_openat),
 #endif
 #else

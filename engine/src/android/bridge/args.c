@@ -6,6 +6,12 @@
 #include <stdio.h>
 #include <limits.h>
 #include <string.h>
+#include <errno.h>
+#include <float.h>
+#include <stdlib.h>
+#include <wchar.h>
+
+#include "android/bridge/printf_field.h"
 
 static uint64_t load64(uint64_t address) {
     uint64_t v;
@@ -71,123 +77,159 @@ double args_double(GuestArgs* a) {
     return v;
 }
 
-/* one piece of output: n bytes at text, into out as far as it has room */
-static void put(char* out, size_t size, size_t* at, const char* text, size_t n) {
-    if (*at < size) memcpy(out + *at, text, n < size - *at ? n : size - *at);
-    *at = n > SIZE_MAX - *at ? SIZE_MAX : *at + n;
+/* Integer and floating arguments use independent register banks until they
+   spill to the same stack. A positional format must describe every slot up
+   to the largest index before any argument can be fetched. */
+typedef union {
+    uint64_t integer;
+    double real;
+    long double quad;
+} Value;
+
+static Value read_value(GuestArgs* a, enum Kind kind) {
+    Value v;
+    if (kind == DOUBLE) v.real = args_double(a);
+#if defined(__ANDROID__) && defined(__LP64__)
+    else if (kind == QUAD) {
+        _Static_assert(sizeof(long double) == 16, "16-byte long double required");
+        _Static_assert(LDBL_MANT_DIG == 113, "binary128 required");
+        const void* src;
+        if (a->va && a->vr_offs < 0) {
+            src = (const void*)(uintptr_t)(a->vr_top + (uint64_t)(int64_t)a->vr_offs);
+            a->vr_offs += 16;
+        } else if (!a->va && a->next_v < 8) {
+            src = &a->c->v[a->next_v++];
+        } else {
+            a->stack = (a->stack + 15) & ~(uint64_t)15;
+            src = (const void*)(uintptr_t)a->stack;
+            a->stack += 16;
+        }
+        memcpy(&v.quad, src, 16);
+    }
+#endif
+    else v.integer = args_int(a);
+    return v;
+}
+
+static Value* positional(const void* s, bool wide, size_t i, GuestArgs* a) {
+    enum Kind kinds[MAX_POSITION + 1] = {NONE};
+    int last = 0;
+    while (unit(s, wide, i)) {
+        if (unit(s, wide, i) != '%') { ++i; continue; }
+        if (unit(s, wide, i + 1) == '%') { i += 2; continue; }
+        Field f;
+        if (!field(s, wide, &i, &f)) goto invalid;
+        if (f.kind == NONE) continue;
+        if (!record_kind(kinds, f.position, f.kind, &last)) goto invalid;
+        for (int k = 0; k < f.stars; ++k)
+            if (!record_kind(kinds, f.index[k], INT, &last)) goto invalid;
+    }
+    for (int k = 1; k <= last; ++k)
+        if (kinds[k] == NONE) goto invalid;
+    Value* values = malloc((size_t)(last + 1) * sizeof *values);
+    if (!values) return NULL;
+    for (int k = 1; k <= last; ++k) values[k] = read_value(a, kinds[k]);
+    return values;
+invalid:
+    errno = EINVAL;
+    return NULL;
+}
+
+/* bionic consumes one typed conversion at a time. Never pass the guest's
+   va_list across ABIs or treat a guest pointer as a host format string. */
+static int render(void* out, size_t left, bool wide, const Field* f, GuestArgs* a, const Value* values) {
+    wchar_t spec[sizeof f->spec];
+    if (wide) {
+        size_t i = 0;
+        do { spec[i] = (wchar_t)f->spec[i]; } while (f->spec[i++]);
+    }
+    int star[2] = {0};
+    for (int i = 0; i < f->stars; ++i)
+        star[i] = (int)(values ? values[f->index[i]].integer : args_int(a));
+#define PRINT(...) (wide ? swprintf(out, left, spec, __VA_ARGS__) : snprintf(out, left, f->spec, __VA_ARGS__))
+#define FORMAT(x) (f->stars == 2 ? PRINT(star[0], star[1], (x)) : f->stars ? PRINT(star[0], (x)) : PRINT((x)))
+    if (f->kind == NONE) {
+        char unknown[32];
+        const char* text = hle_error_text(*hle_errno_location(), unknown, sizeof unknown);
+        return FORMAT(text);
+    }
+    Value v = values ? values[f->position] : read_value(a, f->kind);
+    if (f->kind == DOUBLE) return FORMAT(v.real);
+    if (f->kind == QUAD) return FORMAT(v.quad);
+    if (f->conv == 'p') return FORMAT((void*)(uintptr_t)v.integer);
+    if (f->conv == 's') {
+        const void* p = (const void*)(uintptr_t)v.integer;
+        if (f->wide_arg) return FORMAT(p ? (const wchar_t*)p : L"(null)");
+        if (!wide && p && f->spec[1] == 's') {
+            size_t n = strlen(p);
+            if (n > INT_MAX) { errno = EOVERFLOW; return -1; }
+            if (left) memcpy(out, p, n < left ? n : left);
+            return (int)n; /* format_output writes the terminator */
+        }
+        return FORMAT(p ? (const char*)p : "(null)");
+    }
+    if (f->conv == 'c') return f->wide_arg ? FORMAT((wint_t)v.integer) : FORMAT((int)v.integer);
+    bool sign = f->conv == 'd' || f->conv == 'i';
+    if (f->kind == INT) return sign ? FORMAT((int)v.integer) : FORMAT((unsigned)v.integer);
+    if (f->kind == LONG) return sign ? FORMAT((long)v.integer) : FORMAT((unsigned long)v.integer);
+    return sign ? FORMAT((long long)v.integer) : FORMAT((unsigned long long)v.integer);
+#undef FORMAT
+#undef PRINT
+}
+
+static int format_output(void* out, size_t size, const void* s, bool wide, GuestArgs* a) {
+    if (wide && !size) return -1;
+    size_t width = wide ? sizeof(wchar_t) : 1;
+    size_t at = 0, i = 0;
+    bool sequential = false;
+    Value* values = NULL;
+    int result = -1;
+    while (unit(s, wide, i)) {
+        size_t left = at < size ? size - at : 0;
+        if (left > INT_MAX) left = INT_MAX;
+        void* dest = left ? (char*)out + width * at : NULL;
+        if (unit(s, wide, i) != '%' || unit(s, wide, i + 1) == '%') {
+            if (unit(s, wide, i) == '%') ++i;
+            size_t first = i++;
+            while (unit(s, wide, i) && unit(s, wide, i) != '%') ++i;
+            size_t n = i - first;
+            if (n > INT_MAX - at) goto overflow;
+            if (wide && n >= left) goto done;
+            if (left) memcpy(dest, (const char*)s + first * width, width * (n < left ? n : left));
+            at += n;
+            continue;
+        }
+        Field f;
+        size_t start = i;
+        if (!field(s, wide, &i, &f) || (sequential && f.position)) {
+            errno = EINVAL;
+            goto done;
+        }
+        if (f.position && !values) {
+            values = positional(s, wide, start, a);
+            if (!values) goto done;
+        } else if (!f.position && f.kind != NONE) sequential = true;
+        int n = render(dest, left, wide, &f, a, values);
+        if (n < 0 || (wide && (size_t)n >= left)) goto done;
+        if (at > (size_t)(INT_MAX - n)) goto overflow;
+        at += (size_t)n;
+    }
+    result = (int)at;
+    goto done;
+overflow:
+    errno = EOVERFLOW;
+done:
+    free(values);
+    if (size) memset((char*)out + width * (at < size ? at : size - 1), 0, width);
+    return result;
 }
 
 int guest_format(char* out, size_t size, const char* format, GuestArgs* a) {
-    size_t at = 0;
-    for (const char* p = format; *p;) {
-        if (*p != '%') {
-            const char* end = strchr(p, '%');
-            size_t n = end ? (size_t)(end - p) : strlen(p);
-            put(out, size, &at, p, n);
-            p += n;
-            continue;
-        }
-        /* one conversion: copied into spec with the guest's arguments read for its * fields */
-        char spec[64];
-        size_t s = 0;
-        spec[s++] = *p++;
-        int star[2], stars = 0;
-        while (*p && strchr("-+ #0", *p) && s < 40) spec[s++] = *p++;
-        if (*p == '*') {
-            star[stars++] = (int)args_int(a);
-            spec[s++] = *p++;
-        }
-        while (*p >= '0' && *p <= '9' && s < 40) spec[s++] = *p++;
-        if (*p == '.') {
-            spec[s++] = *p++;
-            if (*p == '*') {
-                star[stars++] = (int)args_int(a);
-                spec[s++] = *p++;
-            }
-            while (*p >= '0' && *p <= '9' && s < 40) spec[s++] = *p++;
-        }
-        /* the length: the guest's long is 64 bits as the host's (LP64) */
-        int length = 0; /* 0 int, 1 long, 2 long long, 3 size_t/intmax/ptrdiff, 4 long double, -1 short, -2 char */
-        for (;;) {
-            if (*p == 'l') length = length == 1 ? 2 : 1;
-            else if (*p == 'h') length = length == -1 ? -2 : -1;
-            else if (*p == 'z' || *p == 'j' || *p == 't' || *p == 'q') length = 3;
-            else if (*p == 'L') length = 4;
-            else break;
-            ++p;
-        }
-        char conv = *p ? *p++ : 0;
-        /* Write into the remaining capacity. snprintf returns the full length
-           even when truncated or called to measure with a zero-size buffer. */
-        size_t left = at < size ? size - at : 0;
-        if (left > INT_MAX) left = INT_MAX;
-        char* dest = left ? out + at : NULL;
-        int n;
-#define FORMAT(value) (stars == 2 ? snprintf(dest, left, spec, star[0], star[1], (value)) : \
-                       stars == 1 ? snprintf(dest, left, spec, star[0], (value)) : \
-                                    snprintf(dest, left, spec, (value)))
-        if (conv && strchr("diuxXo", conv)) {
-            spec[s++] = 'l';
-            spec[s++] = 'l';
-        } else if (length == 1 && (conv == 's' || conv == 'c')) {
-            spec[s++] = 'l';
-        }
-        spec[s++] = conv;
-        spec[s] = 0;
-        switch (conv) {
-        case '%': put(out, size, &at, "%", 1); continue;
-        case 'd': case 'i': {
-            uint64_t v = args_int(a);
-            long long value = length == -2 ? (int8_t)v : length == -1 ? (int16_t)v :
-                              length == 0 ? (int32_t)v : (int64_t)v;
-            n = FORMAT(value);
-            break;
-        }
-        case 'u': case 'x': case 'X': case 'o': {
-            uint64_t v = args_int(a);
-            unsigned long long value = length == -2 ? (uint8_t)v : length == -1 ? (uint16_t)v :
-                                       length == 0 ? (uint32_t)v : v;
-            n = FORMAT(value);
-            break;
-        }
-        case 'c': {
-            int v = (int)args_int(a);
-            n = length == 1 ? FORMAT((unsigned)v) : FORMAT(v);
-            break;
-        }
-        case 'p': {
-            void* v = (void*)(uintptr_t)args_int(a);
-            n = FORMAT(v);
-            break;
-        }
-        case 'f': case 'F': case 'e': case 'E': case 'g': case 'G': case 'a': case 'A': {
-            double v = args_double(a);
-            n = FORMAT(v);
-            break;
-        }
-        case 's': {
-            const void* v = (const void*)(uintptr_t)args_int(a);
-            if (length == 1) n = FORMAT(v ? (const wchar_t*)v : L"(null)");
-            else if (s == 2 && v) {
-                put(out, size, &at, v, strlen(v));
-                continue;
-            } else n = FORMAT(v ? (const char*)v : "(null)");
-            break;
-        }
-        case 'n': args_int(a); continue; /* bionic disallows %n */
-        case 'm': {
-            char unknown[32];
-            const char* text = hle_error_text(*hle_errno_location(), unknown, sizeof unknown);
-            spec[s - 1] = 's';
-            n = FORMAT(text);
-            break;
-        }
-        default: put(out, size, &at, spec, s - !conv); continue;
-        }
-#undef FORMAT
-        if (n < 0 || at > (size_t)(INT_MAX - n)) return -1;
-        at += (size_t)n;
-    }
-    if (size) out[at < size ? at : size - 1] = 0;
-    return at > INT_MAX ? -1 : (int)at;
+    return format_output(out, size, format, false, a);
 }
+
+#ifdef __ANDROID__
+int guest_wformat(wchar_t* out, size_t size, const wchar_t* format, GuestArgs* a) {
+    return format_output(out, size, format, true, a);
+}
+#endif
