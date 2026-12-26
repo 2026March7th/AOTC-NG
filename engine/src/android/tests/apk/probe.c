@@ -151,8 +151,9 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
         Intermediate jump = (Intermediate)nb->getTrampolineWithJNICallType(
             lib, "Java_org_aotc_probe_Probe_intermediate", "II", 2, AOTC_JNI_CRITICAL);
         CHECK(jump && jump(0) == 41 && !fills());
-        CHECK(jump(1) == 42 && fills() == 1);
-        CHECK(jump(1) == 42 && jump(0) == 41 && fills() == 1);
+        CHECK(jump(1) == 42 && jump(5) == 46 && !fills());
+        CHECK(jump(6) == 47 && fills() == 1);
+        CHECK(jump(6) == 47 && jump(1) == 42 && jump(0) == 41 && fills() == 1);
         stats(&builds, &hits, &misses, &runs);
         CHECK(builds == 1 && !misses);
         snprintf(entry, sizeof entry, "%s/android-aot/aotc-profile-%d.bin", dir, getpid());

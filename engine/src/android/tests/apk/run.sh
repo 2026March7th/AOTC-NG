@@ -137,8 +137,8 @@ extern int twice(int);
 extern int scope_value(void);
 extern int from_parent(void);
 int root_value(void) { return 23; }
-/* An opaque runtime index enters the second instruction of a linear
- * block. The first instruction is the only statically referenced label. */
+/* Indices 0 through 5 are in the static BR window. Index 6 enters the
+ * same linear block just beyond it, with no independent reference. */
 __asm__(".text\n.p2align 2\n"
         ".global Java_org_aotc_probe_Probe_intermediate\n"
         ".type Java_org_aotc_probe_Probe_intermediate, %function\n"
@@ -147,6 +147,9 @@ __asm__(".text\n.p2align 2\n"
         "add x9, x9, w0, uxtw #2\n"
         "br x9\n"
         "1: mov w0, #0\n"
+        ".rept 5\n"
+        "nop\n"
+        ".endr\n"
         "add w0, w0, #41\n"
         "ret\n");
 extern void luaL_openlibs(int*);
