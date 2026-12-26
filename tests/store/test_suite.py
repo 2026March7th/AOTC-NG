@@ -74,7 +74,8 @@ class EvidenceTest(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             rows, errors = paired_apps.collect(folder, apps, self.digest)
         self.assertEqual(len(rows), 6)
-        self.assertEqual(len(errors), 3)
+        self.assertEqual(len(errors), 4)
+        self.assertEqual(sum(row["matched"] for row in rows), 3)
         self.assertEqual(sum(r.get("recovered") is True for r in rows), 3)
         self.assertFalse(any(r.get("listening_observed") for r in rows))
         self.assertEqual(sum(r["status"] == "missing" for r in rows), 3)
@@ -88,6 +89,28 @@ class EvidenceTest(unittest.TestCase):
             for mode in suite.MODES:
                 (shard / f"before-{mode}.txt").write_text("unknown\n")
             self.assertRaisesRegex(ValueError, "stock translator", paired_apps.collect, folder, apps, self.digest)
+
+    def test_disconnect_keeps_other_data_but_invalidates_group(self):
+        folder, apps = self.app_inputs()
+        shard = folder / "store-0"
+        (shard / "houdini-mount.txt").unlink()
+        with self.assertRaisesRegex(ValueError, "missing mount"):
+            paired_apps.collect(folder, apps, self.digest)
+        (shard / "houdini" / "results.jsonl").unlink()
+        rows, errors = paired_apps.collect(folder, apps, self.digest)
+        self.assertEqual(sum(row["status"] == "missing" for row in rows), 4)
+        self.assertFalse(any(row.get("probes_ok") for row in rows))
+        self.assertIn("store-0: missing houdini-mount.txt", errors)
+
+    def test_app_crash_remains_comparable_but_a_missing_log_does_not(self):
+        folder, apps = self.app_inputs()
+        path = folder / "store-0/ndk/results.jsonl"
+        row = json.loads(path.read_text())
+        for status, crash, expected in (("crash-log", True, 3), ("missing-log", False, 0)):
+            path.write_text(json.dumps(dict(row, status=status, crash=crash)) + "\n")
+            with contextlib.redirect_stdout(io.StringIO()):
+                rows, _ = paired_apps.collect(folder, apps, self.digest)
+            self.assertEqual(sum(r["matched"] for r in rows), expected)
 
     def test_second_smoothing_trial_is_preserved(self):
         for name in ("timing", "cpu"):

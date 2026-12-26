@@ -92,12 +92,12 @@ def profile_metrics(row):
         row["fault_blocks"] = ",".join(sorted(set(blocks)))
 
 
-def read_results(folder, restart=0):
+def read_results(folder, restart=0, *, include_timings=True):
     records = {}
     for shard in sorted(folder.glob("store-*")):
         if not shard.is_dir():
             continue
-        if not restart:
+        if not restart and include_timings:
             timings(shard)
         props = shard / "props.txt"
         api = props.read_text().splitlines()[1] if props.is_file() else "-"
