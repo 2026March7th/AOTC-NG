@@ -57,16 +57,26 @@ static void indirect_entries(SnxCodegen* cg, SnxU64 pc, SnxU32 word, AddressSet*
     }
 }
 
+/* Inline words after BR/RET can precede a computed landing site with no
+   relocation. Give the first few words of an otherwise unreferenced block
+   entry labels. Do not split functions already reached by normal discovery
+   or change the branch itself. A zero word ends the synthetic extent. */
+static int ends_indirect(SnxU32 word) {
+    return is_br(word) || (word & 0xfffffc1fu) == 0xd65f0000u;
+}
+
 static void android_static_blocks(SnxCodegen* cg, const size_t* explored, AddressSet* extra) {
     for (size_t i = 0; i < cg->module_count; ++i) {
         const SnxCodeImage* m = &cg->modules[i];
         SnxU64 pc = m->base + m->text_off;
         const SnxU64 end = pc + (m->text_size & ~(SnxU64)3);
+        unsigned after = 0;
         while (pc < end) {
             SnxU32 word;
             word = snx_code_image_word(m, (size_t)(pc - m->base));
             indirect_entries(cg, pc, word, extra);
             if (explored_has(cg, explored, pc) || !word) {
+                after = ends_indirect(word) ? 6 : 0;
                 pc += 4;
                 continue;
             }
@@ -75,6 +85,12 @@ static void android_static_blocks(SnxCodegen* cg, const size_t* explored, Addres
             SnxU64 first = pc;
             do {
                 if (pc != first) indirect_entries(cg, pc, word, extra);
+                if (after) {
+                    /* leaders() already covers the immediate successor. */
+                    if (after < 6) set_add(extra, pc);
+                    --after;
+                }
+                if (ends_indirect(word)) after = 6;
                 SnxA64Insn insn;
                 SnxA64Flow flow = decode(cg, word, &insn);
                 SnxU64 target = 0;
