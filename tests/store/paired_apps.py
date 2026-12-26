@@ -88,7 +88,7 @@ def collect(folder, apps, digest):
         # Retain genuine crashes and ANRs as outcomes. A broken fixture,
         # missing log or an install failure cannot establish a comparison.
         matched = all(r.get("probes_ok") and r.get("abi") == "arm64-v8a"
-                      and r["status"] not in {"missing-log", "driver-error", "install", "wrong-abi", "unavailable"}
+                      and r["status"] not in daily.INCOMPLETE
                       and type(r.get("anr")) is bool and type(r.get("crash")) is bool for r in group)
         if not matched:
             errors.append(f"unmatched {api} {pkg}")

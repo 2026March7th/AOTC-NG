@@ -102,11 +102,12 @@ class EvidenceTest(unittest.TestCase):
         self.assertFalse(any(row.get("probes_ok") for row in rows))
         self.assertIn("store-0: missing houdini-mount.txt", errors)
 
-    def test_app_crash_remains_comparable_but_a_missing_log_does_not(self):
+    def test_app_crash_remains_comparable_but_missing_evidence_does_not(self):
         folder, apps = self.app_inputs()
         path = folder / "store-0/ndk/results.jsonl"
         row = json.loads(path.read_text())
-        for status, crash, expected in (("crash-log", True, 3), ("missing-log", False, 0)):
+        for status, crash, expected in (("crash-log", True, 3), ("missing-log", False, 0),
+                                        ("missing-pid", False, 0)):
             path.write_text(json.dumps(dict(row, status=status, crash=crash)) + "\n")
             with contextlib.redirect_stdout(io.StringIO()):
                 rows, _ = paired_apps.collect(folder, apps, self.digest)
