@@ -402,10 +402,12 @@ uint64_t bridge_jni_current_thread(const void* image, void* address) {
 #ifdef __ANDROID__
 /* Only the current thread without suspension checks or lock reporting.
    Recheck identity after possible detach and never dereference the peer. */
-bool bridge_jni_dump_stack(const void* image, uint64_t thread, uint64_t stream, unsigned* order) {
+bool bridge_jni_dump_stack(const void* image, uint64_t thread, uint64_t stream,
+                           uint8_t check_suspended, uint8_t dump_locks, unsigned* order) {
     int api = android_get_device_api_level();
-    if (api < 36 || api > 37 || !owns_vm(image) || !thread || !stream ||
-        !current_thread || (uintptr_t)current_thread() != thread) return false;
+    if (api < 36 || api > 37 || !owns_vm(image) || !current_thread ||
+        !art_stack_supported((uintptr_t)current_thread(), thread, stream, check_suspended, dump_locks))
+        return false;
     JNIEnv* env = NULL;
     if ((*j.vm)->GetEnv(j.vm, (void**)&env, JNI_VERSION_1_6) != JNI_OK || !env) return false;
     char* text;

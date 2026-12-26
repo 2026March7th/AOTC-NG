@@ -352,8 +352,9 @@ static bool platform_call(CPU* c, uint64_t pc, int saved_errno) {
     if (!strcmp(file, "libart.so") &&
         !strcmp(info.dli_sname, "_ZNK3art6Thread13DumpJavaStackERNSt3__113basic_ostreamIcNS1_11char_traitsIcEEEEbb")) {
         unsigned order;
-        if ((uint8_t)c->x[2] || (uint8_t)c->x[3] ||
-            !bridge_jni_dump_stack(info.dli_fbase, c->x[0], c->x[1], &order)) return false;
+        if (!bridge_jni_dump_stack(info.dli_fbase, c->x[0], c->x[1],
+                                   (uint8_t)c->x[2], (uint8_t)c->x[3], &order)) return false;
+        if (profile) aotc_logf(4, "aotc-diag", "ART", "current stack delivered");
         c->x[0] = order;
         c->pc = c->x[30];
         errno = saved_errno;

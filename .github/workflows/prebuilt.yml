@@ -26,6 +26,7 @@ jobs:
           "$RUNNER_TEMP/packed"
           python3 scripts/test_review.py
           python3 tests/store/test_suite.py
+          bash tests/art_stack.sh
           bash tests/device-fixture.sh
           git init -q ScarletNX
           git -C ScarletNX fetch -q --depth=1 https://github.com/scarletnx/ScarletNX.git 0f247545850ba123ba0e30045d08fa2c74bbc99e

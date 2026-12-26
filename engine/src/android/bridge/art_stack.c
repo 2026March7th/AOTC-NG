@@ -32,8 +32,9 @@ static bool current_frames(JNIEnv* env, FILE* out) {
         const char* s = (*env)->GetStringUTFChars(env, line, NULL);
         if (!s) return false;
         /* Drop only leading frames introduced by this inspection. */
-        bool internal = first && (strstr(s, "dalvik.system.VMStack.getThreadStackTrace(") == s ||
-                                  strstr(s, "java.lang.Thread.getStackTrace(") == s);
+        const char* method = !strncmp(s, "java.base/", 10) ? s + 10 : s;
+        bool internal = first && (strstr(method, "dalvik.system.VMStack.getThreadStackTrace(") == method ||
+                                  strstr(method, "java.lang.Thread.getStackTrace(") == method);
         int rc = internal ? 0 : fprintf(out, "  at %s\n", s);
         if (!internal) first = false;
         (*env)->ReleaseStringUTFChars(env, line, s);
