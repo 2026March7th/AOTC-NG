@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import time
 import zipfile
 
 
@@ -19,7 +20,12 @@ def download(url, path):
         return subprocess.run([*args, *options, url], stdout=subprocess.PIPE, text=True)
 
     result = request()
-    if result.returncode in (6, 7, 18, 28, 52, 55, 56, 92):
+    if not result.returncode and result.stdout == "302":
+        # The same pinned URL can intermittently return a redirect. Never
+        # follow it or append APK bytes to its response body.
+        time.sleep(2)
+        result = request()
+    elif result.returncode in (6, 7, 18, 28, 52, 55, 56, 92):
         resume = path.is_file() and path.stat().st_size
         result = request("--continue-at", "-") if resume else request()
     if result.returncode or result.stdout not in ("200", "206"):

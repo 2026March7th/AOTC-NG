@@ -276,6 +276,19 @@ class DriverTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             fetch_qq.manifest(True, "com.typo")
 
+    def test_temporary_redirect_retries_only_the_original_url(self):
+        url = "https://imtt.dd.qq.com/test.apk"
+        with TemporaryDirectory() as tmp, patch("time.sleep"), patch.object(fetch_qq.subprocess, "run") as run:
+            payload = Path(tmp, "payload")
+            payload.write_bytes(b"redirect")
+            run.side_effect = [CompletedProcess([], 0, stdout="302"), CompletedProcess([], 0, stdout="200")]
+            self.assertIsNone(fetch_qq.download(url, payload))
+            self.assertEqual(run.call_count, 2)
+            for call in run.call_args_list:
+                args = call.args[0]
+                self.assertEqual(args[-1], url)
+                self.assertFalse({"--continue-at", "-L", "--location"}.intersection(args))
+
     def test_download_resume_and_cache(self):
         data = io.BytesIO()
         with zipfile.ZipFile(data, "w") as apk:
@@ -308,8 +321,10 @@ class DriverTest(unittest.TestCase):
                 self.assertFalse(target.exists())
                 self.assertEqual(run.call_count, 4)
             for code, status in [(22, "404"), (0, "302"), (28, "000")]:
-                with patch.object(fetch_qq.subprocess, "run", return_value=CompletedProcess([], code, stdout=status)):
+                with patch("time.sleep"), patch.object(fetch_qq.subprocess, "run",
+                                                       return_value=CompletedProcess([], code, stdout=status)) as run:
                     self.assertEqual(fetch_qq.fetch(app, folder), f"org.test unavailable curl={code} http={status}")
+                    self.assertEqual(run.call_count, 1 if status == "404" else 2)
                     self.assertFalse(target.exists())
             target.write_bytes(payload)
             self.assertEqual(fetch_qq.validation_error(target, dict(app, abis="x86")), "abi-mismatch")

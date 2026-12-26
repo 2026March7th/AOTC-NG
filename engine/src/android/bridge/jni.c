@@ -400,6 +400,27 @@ uint64_t bridge_jni_current_thread(const void* image, void* address) {
 }
 
 #ifdef __ANDROID__
+/* A platform standard stream has a host streambuf. Resolve the exact object
+   and its typed writer from the same loaded system libc++. Never dispatch a
+   virtual method on a guest object from the host. */
+static bool platform_stream(const Dl_info* owner, void* stream, const char* text, size_t size) {
+    const char* file = owner->dli_fname;
+    if (!file || (strncmp(file, "/system/lib64/", 14) && strncmp(file, "/apex/", 6)) ||
+        strcmp(strrchr(file, '/') + 1, "libc++.so")) return false;
+    void* lib = dlopen(file, RTLD_NOLOAD | RTLD_NOW | RTLD_LOCAL);
+    if (!lib) return false;
+    bool known = stream == dlsym(lib, "_ZNSt3__14cerrE") ||
+                 stream == dlsym(lib, "_ZNSt3__14clogE") ||
+                 stream == dlsym(lib, "_ZNSt3__14coutE");
+    typedef void* (*Write)(void*, const char*, long);
+    Write write_text = (Write)dlsym(lib, "_ZNSt3__113basic_ostreamIcNS_11char_traitsIcEEE5writeEPKcl");
+    Dl_info fn;
+    bool ok = known && write_text && dladdr((void*)write_text, &fn) && fn.dli_fbase == owner->dli_fbase &&
+              size <= INT64_MAX && write_text(stream, text, (long)size) == stream;
+    dlclose(lib);
+    return ok;
+}
+
 /* Only the current thread without suspension checks or lock reporting.
    Recheck identity after possible detach and never dereference the peer. */
 bool bridge_jni_dump_stack(const void* image, uint64_t thread, uint64_t stream,
@@ -413,7 +434,10 @@ bool bridge_jni_dump_stack(const void* image, uint64_t thread, uint64_t stream,
     char* text;
     size_t size;
     if (!art_stack_text(env, &text, &size)) return false;
-    bool ok = hle_stream_write(stream, text, size);
+    Dl_info owner;
+    void* output = (void*)(uintptr_t)stream;
+    bool ok = dladdr(output, &owner) ? platform_stream(&owner, output, text, size)
+                                     : hle_stream_write(stream, text, size);
     free(text);
     if (ok) {
         /* DumpOrder for a lock-free dump. Android normally designates the

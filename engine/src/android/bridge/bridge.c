@@ -352,6 +352,22 @@ static bool platform_call(CPU* c, uint64_t pc, int saved_errno) {
     if (!strcmp(file, "libart.so") &&
         !strcmp(info.dli_sname, "_ZNK3art6Thread13DumpJavaStackERNSt3__113basic_ostreamIcNS1_11char_traitsIcEEEEbb")) {
         unsigned order;
+        if (profile) {
+            Dl_info stream;
+            const char* kind = "local";
+            if (dladdr((void*)(uintptr_t)c->x[1], &stream) && stream.dli_fname) {
+                const char* last = strrchr(stream.dli_fname, '/');
+                bool cpp = last && !strcmp(last, "/libc++.so");
+                kind = cpp ? "system" : "other";
+                if (cpp && stream.dli_sname && stream.dli_saddr == (void*)(uintptr_t)c->x[1]) {
+                    if (!strcmp(stream.dli_sname, "_ZNSt3__14cerrE")) kind = "cerr";
+                    if (!strcmp(stream.dli_sname, "_ZNSt3__14clogE")) kind = "clog";
+                    if (!strcmp(stream.dli_sname, "_ZNSt3__14coutE")) kind = "cout";
+                }
+            }
+            aotc_logf(4, "aotc-diag", "ART", "stream=%s check=%u locks=%u", kind,
+                      (unsigned)(uint8_t)c->x[2], (unsigned)(uint8_t)c->x[3]);
+        }
         if (!bridge_jni_dump_stack(info.dli_fbase, c->x[0], c->x[1],
                                    (uint8_t)c->x[2], (uint8_t)c->x[3], &order)) return false;
         if (profile) aotc_logf(4, "aotc-diag", "ART", "current stack delivered");
