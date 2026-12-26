@@ -159,6 +159,12 @@ static int render(void* out, size_t left, bool wide, const Field* f, GuestArgs* 
     if (f->conv == 's') {
         const void* p = (const void*)(uintptr_t)v.integer;
         if (f->wide_arg) return FORMAT(p ? (const wchar_t*)p : L"(null)");
+        if (!wide && p && f->spec[1] == 's') {
+            size_t n = strlen(p);
+            if (n > INT_MAX) { errno = EOVERFLOW; return -1; }
+            if (left) memcpy(out, p, n < left ? n : left);
+            return (int)n; /* format_output writes the terminator */
+        }
         return FORMAT(p ? (const char*)p : "(null)");
     }
     if (f->conv == 'c') return f->wide_arg ? FORMAT((wint_t)v.integer) : FORMAT((int)v.integer);

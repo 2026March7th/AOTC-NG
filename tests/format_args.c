@@ -29,6 +29,8 @@ int main(void) {
     assert(guest_format(NULL, 0, fmt, &a) == 15);
     args_from_registers(&a, &c, 3, 0);
     assert(guest_format(buf, 5, fmt, &a) == 15 && !strcmp(buf, "   1"));
+    args_from_registers(&a, &c, 5, 0);
+    assert(guest_format(buf, 2, "%s!", &a) == 3 && !strcmp(buf, "o"));
     c.x[3] = 258;
     c.x[4] = (uint64_t)-5;
     c.x[5] = 3;

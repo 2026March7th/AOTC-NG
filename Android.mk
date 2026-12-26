@@ -42,7 +42,7 @@ LOCAL_MODULE := aotc-prepare
 LOCAL_MODULE_CLASS := EXECUTABLES
 LOCAL_MULTILIB := 64
 LOCAL_SRC_FILES := prebuilt/bin/aotc-prepare
-LOCAL_SHARED_LIBRARIES := libc libm libdl
+LOCAL_SHARED_LIBRARIES := libc libdl
 LOCAL_STRIP_MODULE := false
 include $(BUILD_PREBUILT)
 
