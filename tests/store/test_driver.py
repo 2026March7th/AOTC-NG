@@ -268,24 +268,34 @@ class DriverTest(unittest.TestCase):
             target = folder / "org.test.apk"
             target.write_bytes(b"stale")
 
-            def transfer(args):
+            def transfer(args, **kwargs):
                 self.assertFalse(target.exists())
                 path = Path(args[args.index("-o") + 1])
                 if "--continue-at" not in args:
                     path.write_bytes(payload[:12])
-                    return CompletedProcess(args, 28)
+                    return CompletedProcess(args, 28, stdout="200")
                 self.assertEqual(args[args.index("--continue-at") + 1], "-")
                 path.write_bytes(path.read_bytes() + payload[12:])
-                return CompletedProcess(args, 0)
+                return CompletedProcess(args, 0, stdout="206")
 
             with patch.object(fetch_qq.subprocess, "run", side_effect=transfer) as run:
                 fetch_qq.fetch(app, folder)
                 self.assertEqual(target.read_bytes(), payload)
                 fetch_qq.fetch(app, folder)
                 self.assertEqual(run.call_count, 2)
-                fetch_qq.fetch(dict(app, sha256="f" * 64), folder)
+                self.assertEqual(fetch_qq.fetch(dict(app, sha256="f" * 64), folder),
+                                 "org.test unavailable hash-mismatch")
                 self.assertFalse(target.exists())
                 self.assertEqual(run.call_count, 4)
+            for code, status in [(22, "404"), (0, "302"), (28, "000")]:
+                with patch.object(fetch_qq.subprocess, "run", return_value=CompletedProcess([], code, stdout=status)):
+                    self.assertEqual(fetch_qq.fetch(app, folder), f"org.test unavailable curl={code} http={status}")
+                    self.assertFalse(target.exists())
+            target.write_bytes(payload)
+            self.assertEqual(fetch_qq.validation_error(target, dict(app, abis="x86")), "abi-mismatch")
+            target.write_bytes(b"bad")
+            self.assertEqual(fetch_qq.validation_error(target, dict(app, sha256=hashlib.sha256(b"bad").hexdigest())),
+                             "bad-zip")
 
     def test_fallback_reports_are_cumulative_per_process(self):
         log = "\n".join(f"01-02 12:34:00.000 {pid} 42 I aotc-diag: [JIT] fills={n} offset=0x40"

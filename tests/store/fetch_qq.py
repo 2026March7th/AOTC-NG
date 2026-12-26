@@ -13,27 +13,37 @@ import zipfile
 def download(url, path):
     # Resume at most once on an interrupted transfer. Only a verified full
     # archive is ever moved into the directory enumerated by the driver.
-    args = ["curl", "-fsS", "--proto", "=https", "--connect-timeout", "22",
-            "--max-time", "210", "--max-filesize", "980000000", "-o", str(path)]
-    result = subprocess.run([*args, url])
+    args = ["curl", "--disable", "-fsS", "--proto", "=https", "--connect-timeout", "22",
+            "--max-time", "210", "--max-filesize", "980000000", "-o", str(path), "-w", "%{http_code}"]
+    def request(*options):
+        return subprocess.run([*args, *options, url], stdout=subprocess.PIPE, text=True)
+
+    result = request()
     if result.returncode in (6, 7, 18, 28, 52, 55, 56, 92):
-        resume = ["--continue-at", "-"] if path.exists() and path.stat().st_size else []
-        result = subprocess.run([*args, *resume, url])
-    return result.returncode == 0
+        resume = path.is_file() and path.stat().st_size
+        result = request("--continue-at", "-") if resume else request()
+    if result.returncode or result.stdout not in ("200", "206"):
+        return f"curl={result.returncode} http={result.stdout}"
+    return None
 
 
-def verified(path, app):
+def validation_error(path, app):
     with path.open("rb") as apk:
         if hashlib.file_digest(apk, "sha256").hexdigest() != app["sha256"]:
-            return False
+            return "hash-mismatch"
     try:
         with zipfile.ZipFile(path) as apk:
             abis = sorted({n.split("/")[1] for n in apk.namelist()
                            if n.startswith("lib/") and n.endswith(".so")})
     except zipfile.BadZipFile:
-        return False
-    return ("arm64-v8a" in abis and ",".join(abis) == app["abis"]
-            and not any(a.startswith("x86") for a in abis))
+        return "bad-zip"
+    if "arm64-v8a" not in abis or ",".join(abis) != app["abis"] or any(a.startswith("x86") for a in abis):
+        return "abi-mismatch"
+    return None
+
+
+def verified(path, app):
+    return validation_error(path, app) is None
 
 
 def fetch(app, folder=Path("arm64-v8a")):
@@ -48,8 +58,9 @@ def fetch(app, folder=Path("arm64-v8a")):
         target.unlink(missing_ok=True)
         with tempfile.TemporaryDirectory(dir=folder) as tmp:
             path = Path(tmp) / "payload"
-            if not download(url, path) or not verified(path, app):
-                return f"{package} unavailable or mismatched"
+            error = download(url, path) or validation_error(path, app)
+            if error:
+                return f"{package} unavailable {error}"
             path.replace(target)
     return f"{package} {app['abis']} {app['sha256']}"
 
