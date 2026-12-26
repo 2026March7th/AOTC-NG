@@ -1,5 +1,21 @@
 # 商店应用测试 · Store app tests
 
+## 指南与三组应用对照 · Guide and matched applications
+
+KOReader 默认直接打开指定文档。如果首屏精确匹配 v2026.07.1 的英文快速指南，测试保留指南截图，向同一进程重新发送一次打开文档请求。设置 `AOTC_READER_GUIDE=1` 可单独验证从指南打开文档的流程。两种模式要求相同的文档、翻页、菜单和后台恢复结果。
+
+Run the offline reader in its fresh AVD with `AOTC_READER_GUIDE=1` to require the pinned guide before opening the test chapter. The direct and guide flows use the same page hashes and process checks.
+
+对于同时包含四组计算探针和三组商店应用记录的产物，执行以下命令。省略 `--packages` 时核对全部 120 款。
+
+```sh
+python3 tests/store/paired_apps.py evidence "$BRIDGE_SHA256" paired.tsv --packages "$AOTC_PACKAGES"
+```
+
+每个分组必须包含同一宿主的原生与三种翻译器探针、干净启动前后的镜像与桥文件标识、应用清单、下载摘要和三份独立的应用记录。每个模式使用清空数据分区的模拟器。检查 `matched` 后再比较结果。初始化失败、缺日志和安装失败保留并使汇总命令返回非零。真实崩溃或 ANR 仍计入对照。其他翻译器没有 AOTC 分派计数器，不能把装载映射当成实际执行证据。
+
+For paired artifacts, use the command above with the exact space-separated package list. Each shard needs all four timing probes, the image and bridge identities, verified APK selection and separate AOTC, NDK and Houdini app results. Reset the emulator data between modes. Only compare rows with `matched=True`. Missing evidence makes the command exit nonzero. Crashes and ANRs remain outcomes. An observed action or mapped library alone cannot establish guest execution.
+
 ## 固定样本与诊断
 
 选择 `daily120` 会在 Android 16 QPR2 和 17 上各测试同一组 120 个安装包。`daily120.tsv` 固定包名、版本、ABI、签名和摘要。`baseline_api` 仅用于复核早期每款单系统的结果。默认断网。只有 `daily120` 可手动启用 `online`，允许临时容器访问公网 DNS、HTTP 和 HTTPS。`offline_dialogs` 是独立的普通隐私提示开关，联网时也需明确选择。测试设备不使用个人账号。
