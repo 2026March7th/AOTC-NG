@@ -13,6 +13,7 @@ import zipfile
 from PIL import Image
 import drive
 import cache_pair
+import cache_replay
 import prepare
 import fetch_qq
 import daily_matrix
@@ -65,6 +66,25 @@ class DriverTest(unittest.TestCase):
             compile_call.side_effect = [cold, cold, warm, cold]
             with self.assertRaisesRegex(RuntimeError, "cache miss"):
                 cache_pair.compare("org.demo", "test", csv.writer(output), hashes)
+
+    def test_replay_cache_pairs(self):
+        rows = []
+        for api in cache_replay.APIS:
+            for i, order in enumerate(cache_pair.orders(api + "org.test")):
+                for pos, variant in enumerate(order):
+                    factor = 2 if variant == "baseline" else 1
+                    rows.append(dict(api=api, package="org.test", trial=i - 1, order=pos, variant=variant,
+                                     builds=0 if i else 5, hits=5 if i else 0, bytes=100 * factor,
+                                     ms=10 * factor if i == 0 or i > 2 else 999,
+                                     tool_sha256="e" * 64, bridge_sha256=str(factor) * 64))
+        packages = ("org.test",)
+        _, ratios = cache_replay.check(rows, packages)
+        self.assertEqual(ratios, {api: (0.5, 0.5, 0.5) for api in cache_replay.APIS})
+        for change in (dict(order=1), dict(hits=3), dict(bytes=0), dict(ms=0), dict(bridge_sha256="f" * 64)):
+            with self.assertRaises(ValueError):
+                cache_replay.check([dict(rows[0], **change), *rows[1:]], packages)
+        with self.assertRaises(ValueError):
+            cache_replay.check(rows[:-1], packages)
 
     def test_startup_input(self):
         self.assertLessEqual(set(prepare.STARTUP), {r["package"] for r in fetch_qq.manifest(True)})
