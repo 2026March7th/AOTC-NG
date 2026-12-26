@@ -15,6 +15,7 @@ import drive
 import cache_pair
 import cache_replay
 import prepare
+import prepare_pair
 import fetch_qq
 import daily_matrix
 import reader
@@ -272,6 +273,38 @@ class DriverTest(unittest.TestCase):
             fetch.write_text("a.b arm64-v8a " + digest)
             with self.assertRaisesRegex(ValueError, "unverified APK"):
                 run()
+
+    def test_same_avd_preparation_pairs(self):
+        app = dict(package="a.b", version="1", sha256="1" * 64, abis="arm64-v8a")
+        digest = "2" * 64
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for api in daily_matrix.APIS:
+                folder = root / ("store-" + api)
+                folder.mkdir()
+                (folder / "props.txt").write_text("emulator\n" + api + "\n")
+                (folder / "mount.txt").write_text("Bridge mounted in emulator: " + digest)
+                (folder / "fetch.log").write_text("a.b arm64-v8a " + app["sha256"])
+                order = folder / "prepare-order.txt"
+                order.write_text("1\n0\n")
+                row = dict(mode="aotc", package="a.b", version="1", abi="arm64-v8a", status="anr", anr=True)
+                for mode in (folder / "unprepared", folder):
+                    if mode == folder:
+                        row["prepare"] = dict(status="ready", ms=300)
+                    (mode / "aotc").mkdir(parents=True)
+                    (mode / "aotc/results.jsonl").write_text(json.dumps(row))
+            rows = list(prepare_pair.compare(root, [app], digest))
+            self.assertEqual([(r["order"], r.get("prepare_ms")) for r in rows], [(2, None), (1, 300)] * 2)
+            self.assertFalse(any(r["recovered"] for r in rows))
+            with self.assertRaises(ValueError):
+                report.read_results(root, restart=1, unprepared=True)
+            order.write_text("1\n1\n")
+            with self.assertRaisesRegex(ValueError, "invalid order"):
+                list(prepare_pair.compare(root, [app], digest))
+            order.write_text("1\n0\n")
+            (folder / "unprepared/aotc/results.jsonl").write_text(json.dumps(row))
+            with self.assertRaisesRegex(ValueError, "preparation state"):
+                list(prepare_pair.compare(root, [app], digest))
 
     def test_daily_matrix(self):
         daily = fetch_qq.manifest(True)

@@ -106,4 +106,33 @@ if [[ ${AOTC_PREPARE:-0} == 1 ]]; then
   adb push aotc-prepare /data/local/tmp/aotc-prepare
   adb shell chmod 755 /data/local/tmp/aotc-prepare
 fi
+if [[ ${AOTC_PREPARE_PAIR:-0} == 1 ]]; then
+  # Two independent installations, one AVD and one mounted bridge. Do
+  # not compare a reinstall that retained the other arm's code cache.
+  test "${AOTC_PREPARE:-0}" = 1
+  test "${AOTC_QQ_RESTARTS:-0}" = 0
+  test ! -e evidence/aotc
+  mkdir evidence/unprepared evidence/prepared
+  shuf -e 0 1 >evidence/prepare-order.txt
+  mapfile -t order <evidence/prepare-order.txt
+  for enabled in "${order[@]}"; do
+    packages="$(timeout 15 adb shell pm list packages | tr -d '\r')"
+    grep -Fxq 'package:com.android.settings' <<<"$packages"
+    while read -r package _; do
+      if grep -Fxq "package:$package" <<<"$packages"; then
+        echo "Package still installed before comparison: $package" >&2
+        exit 1
+      fi
+    done <selection.tsv
+    AOTC_PREPARE="$enabled" python3 -u drive.py aotc
+    if [[ $enabled == 0 ]]; then
+      mv evidence/aotc evidence/unprepared/
+    else
+      mv evidence/aotc evidence/prepared/
+    fi
+  done
+  mv evidence/prepared/aotc evidence/
+  rmdir evidence/prepared
+  exit 0
+fi
 python3 -u drive.py aotc
