@@ -9,7 +9,7 @@ from statistics import median
 FIELDS = "api host build order bridge_sha256 phase round slot pair count ns value".split()
 PAIRS = ("aot-aot", "aot-jit", "jit-aot", "jit-jit")
 SAMPLE = re.compile(r"AotcProbe: CALL phase=(\d+) round=(\d+) slot=(\d+) pair=(\d+) "
-                    r"count=(\d+) ns=(\d+) value=(\d+)")
+                    r"count=(\d+) ns=(\d+) value=(\d+)(?: thread_ns=(\d+))?")
 MUTABLE = re.compile(r"AotcProbe: MUTABLE round=(\d+) words=(\d+) count=(\d+) "
                      r"first_ns=(\d+) ns=(\d+) value=(\d+)")
 ROLES = ("reference", "current")
@@ -25,6 +25,7 @@ def validate(rows, mutable=False, balanced=False):
         expected.update((api, build, 6, n, "writable")
                         for api in ("36.1", "37.0") for build in ROLES for n in range(14))
     rounds = 2 if balanced else 1
+    threaded = any("thread_ns" in r for r in rows)
     expected = {(i, *item) for i in range(rounds) for item in expected}
     seen, slots, metadata, hashes = set(), set(), {}, {}
     for row in rows:
@@ -43,6 +44,8 @@ def validate(rows, mutable=False, balanced=False):
                 raise ValueError(f"bad mutable result or time {key}")
         elif count != (2000000 if balanced else 50000) or ns <= 0 or value != n + 7 * count:
             raise ValueError(f"bad output or time {key}")
+        elif threaded and (not str(row.get("thread_ns", "")).isdigit() or int(row["thread_ns"]) <= 0):
+            raise ValueError(f"bad thread time {key}")
         digest = row["bridge_sha256"]
         if not re.fullmatch("[0-9a-f]{64}", digest) or hashes.setdefault(build, digest) != digest:
             raise ValueError(f"inconsistent bridge {build}")
@@ -57,7 +60,7 @@ def validate(rows, mutable=False, balanced=False):
             raise ValueError(f"expected the reverse order on the same host for {api}")
 
 
-def extract(api, log, digests, mutable=False, balanced=False):
+def extract(api, log, digests, mutable=False, balanced=False, objects=None):
     host = re.search(r"Model name:\s+([^\r\n]+)", log)
     runs = list(re.finditer(r"CALL_BEGIN (reference|current)\r?\n(.*?)CALL_END \1\b", log, re.S))
     if not host or len(runs) != (4 if balanced else 2) or len({m[1] for m in runs}) != 2:
@@ -67,6 +70,11 @@ def extract(api, log, digests, mutable=False, balanced=False):
         digest = digests[build]
         if not re.search(rf"\b{re.escape(digest)}  (?:\.|reference)/out/libaotc\.so\b", body):
             raise ValueError(f"wrong binary {api} {build}")
+        if objects is not None:
+            blobs = re.findall(r"\bAOT_OBJECT ([0-9a-f]{64})\s+([0-9a-f]+\.x64\.objs)\b", body)
+            if len(blobs) != 4 or len({name for _, name in blobs}) != 4:
+                raise ValueError(f"missing or duplicate objects {api} {build}")
+            objects.extend((api, build, order, digest, name, value) for value, name in sorted(blobs))
         modes = ("static", "hybrid-bench", "mutable-bench") if mutable else ("static", "hybrid-bench")
         for mode in modes:
             if not re.search(rf"AotcProbe: PASS arm64 result=42 run=[\d-]+-{mode}\b", body):
@@ -82,11 +90,14 @@ def extract(api, log, digests, mutable=False, balanced=False):
         elif "AotcProbe: MUTABLE " in body:
             raise ValueError("use --mutable to include the writable samples")
         for sample in SAMPLE.finditer(body):
-            phase, n, slot, pair, count, ns, value = map(int, sample.groups())
+            phase, n, slot, pair, count, ns, value = map(int, sample.groups()[:7])
             if pair >= len(PAIRS):
                 raise ValueError("unknown call direction")
-            yield dict(api=api, host=host[1].strip(), build=build, order=order, bridge_sha256=digest,
+            row = dict(api=api, host=host[1].strip(), build=build, order=order, bridge_sha256=digest,
                        phase=phase, round=n, slot=slot, pair=PAIRS[pair], count=count, ns=ns, value=value)
+            if sample[8]:
+                row["thread_ns"] = int(sample[8])
+            yield row
 
 
 def summarize(rows, mutable=False, balanced=False):
@@ -94,12 +105,18 @@ def summarize(rows, mutable=False, balanced=False):
     for api in ("36.1", "37.0"):
         for build in ROLES:
             times = {}
+            cpu = {}
             for r in rows:
                 if r["api"] == api and r["build"] == build and int(r["round"]) >= 2:
                     key = "static" if int(r["phase"]) == 4 else r["pair"]
                     times.setdefault(key, []).append(int(r["ns"]) / int(r["count"]))
+                    if int(r["phase"]) != 6 and "thread_ns" in r:
+                        cpu.setdefault(key, []).append(int(r["thread_ns"]) / int(r["count"]))
             print(api, build, "median ns/iteration",
                   *(f"{k}={median(times[k]):.3f}" for k in ("static", *PAIRS)))
+            if cpu:
+                print(api, build, "thread ns/iteration",
+                      *(f"{k}={median(cpu[k]):.3f}" for k in ("static", *PAIRS)))
             if mutable:
                 first = [(int(r["round"]), int(r["first_ns"])) for r in rows
                          if r["api"] == api and r["build"] == build and int(r["phase"]) == 6]
@@ -115,21 +132,32 @@ def main():
     parser.add_argument("--sha256", nargs=2, metavar=("REFERENCE", "CURRENT"))
     parser.add_argument("--mutable", action="store_true", help="require the 56 writable-page samples")
     parser.add_argument("--long", action="store_true", help="two pairs in reverse order, 2M calls per sample")
+    parser.add_argument("--objects", type=Path, help="also extract CLI object digests from long runs")
     args = parser.parse_args()
     if args.long:
         args.mutable = True
+    if args.objects and (not args.long or not args.logs or args.objects.resolve() == args.table.resolve()):
+        parser.error("use --objects with --long --logs and a separate output path")
     if bool(args.logs) != bool(args.sha256):
         parser.error("provide both --logs and --sha256, or neither to replay a table")
     if args.logs:
         digests = dict(zip(ROLES, args.sha256))
+        objects = [] if args.objects else None
         rows = [r for api, path in zip(("36.1", "37.0"), args.logs)
-                for r in extract(api, path.read_text(encoding="utf8"), digests, args.mutable, args.long)]
+                for r in extract(api, path.read_text(encoding="utf8"), digests, args.mutable, args.long, objects)]
         summarize(rows, args.mutable, args.long)
         with args.table.open("w", newline="", encoding="utf8") as out:
             fields = FIELDS + ["words", "first_ns"] if args.mutable else FIELDS
+            if any("thread_ns" in r for r in rows):
+                fields = fields + ["thread_ns"]
             writer = csv.DictWriter(out, fields, delimiter="\t", lineterminator="\n")
             writer.writeheader()
             writer.writerows(rows)
+        if args.objects:
+            with args.objects.open("w", newline="", encoding="utf8") as out:
+                writer = csv.writer(out, delimiter="\t", lineterminator="\n")
+                writer.writerow(("api", "build", "order", "bridge_sha256", "object", "sha256"))
+                writer.writerows(objects)
     else:
         with args.table.open(encoding="utf8") as f:
             summarize(list(csv.DictReader(f, delimiter="\t")), args.mutable, args.long)

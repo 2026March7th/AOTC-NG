@@ -44,6 +44,23 @@ class PairedCalls(unittest.TestCase):
         bench.validate(rows)
         self.assertEqual(len(rows), 280)
 
+    def test_missing_thread_time_or_object(self):
+        data = "\n".join(line + (" thread_ns=120000" if "CALL phase=" in line else "")
+                         for line in log().splitlines())
+        rows = self.extract(data)
+        bench.validate(rows)
+        self.assertEqual(rows[0]["thread_ns"], 120000)
+        for bad in (data.replace(" thread_ns=120000", "", 1), data.replace("thread_ns=120000", "thread_ns=0", 1)):
+            with self.assertRaisesRegex(ValueError, "thread time"):
+                bench.validate(self.extract(bad))
+        digests = dict(zip(bench.ROLES, ("a" * 64, "b" * 64)))
+        objects = []
+        blobs = "".join(f"AOT_OBJECT {'a' * 64}  {n:032x}.x64.objs\n" for n in range(4))
+        data = data.replace("AotcProbe: PASS", blobs + "AotcProbe: PASS", 1)
+        with self.assertRaisesRegex(ValueError, "missing or duplicate objects"):
+            list(bench.extract("36.1", data, digests, objects=objects))
+        self.assertEqual(len(objects), 4)
+
     def test_wrong_reference_or_failed_guest(self):
         for bad in (log().replace("a" * 64, "c" * 64), log().replace("PASS", "FAIL", 1),
                     log().replace("CALL_END current", "")):

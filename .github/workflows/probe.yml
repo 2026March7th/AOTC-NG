@@ -16,30 +16,6 @@ jobs:
       - name: Prepare pinned sources and check scripts
         run: |
           set -euxo pipefail
-          python3 - <<'PY'
-          from pathlib import Path
-          path=Path("engine/src/android/bridge/bridge.c")
-          source=path.read_text()
-          needle="        atomic_store_explicit(&t->cursor, i + 1, memory_order_release);"
-          assert source.count(needle)==1
-          path.write_text(source.replace(needle,needle+"""
-                  if (((c->x[0] & 7) && (!strcmp(e->name, "free") || !strncmp(e->name, "_Zd", 3))) ||
-                      (!c->x[0] && !strcmp(e->name, "fclose"))) {
-                      int previous_errno = errno;
-                      for (unsigned age = 0; age < 8; ++age) {
-                          unsigned slot = (i - age) & 7;
-                          Export* event = atomic_load_explicit(&t->recent[slot].entry, memory_order_relaxed);
-                          if (!event) break;
-                          uint64_t lr = atomic_load_explicit(&t->recent[slot].lr, memory_order_relaxed);
-                          const char* file = "<non-ELF>";
-                          for (Module* m = atomic_load_explicit(&b.modules, memory_order_acquire); m; m = m->next) {
-                              if (lr >= m->lo && lr < m->hi) { file = m->library; break; }
-                          }
-                          aotc_logf(4, "aotc-diag", "CONTRACT", "age=%u library=%s import=%.64s", age, file, event->name);
-                      }
-                      errno = previous_errno;
-                  }"""))
-          PY
           python3 scripts/verify_logic.py
           python3 tests/system_image.py
           clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined,address tests/static_entries.c -o "$RUNNER_TEMP/static-entries"
@@ -192,7 +168,6 @@ jobs:
           name: full-prebuilt
           path: out/prebuilt.zip
           if-no-files-found: error
-
 
 
 
