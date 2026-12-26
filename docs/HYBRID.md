@@ -4,14 +4,15 @@
 
 ## 当前范围
 
-版本 `98cd331` 保留四种模式。ELF 的静态构建失败时仍会拒绝装载。`hybrid` 在已完成 AOT 的只读段内补编遗漏入口，也能接管来宾创建的私有匿名页。`static`、`prepare` 和 `load-only` 都不注册动态分派和缓存刷新回调。
+版本 `5c85c50` 保留四种模式。ELF 的静态构建失败时仍会拒绝装载。`hybrid` 在已完成 AOT 的只读段内补编遗漏入口，也能接管来宾创建的私有匿名页。`static`、`prepare` 和 `load-only` 都不注册动态分派和缓存刷新回调。
 
 ### 从申请内存到执行
 
 1. Android 的 libc、`syscall` 和 SVC 共用 `bridge_dynamic_memory`。预留窗口内的 ELF 和跳板继续使用原装载路径。窗口外只有通过桥创建的 `MAP_PRIVATE | MAP_ANONYMOUS` 区间可以取得来宾执行权限。宿主映射始终去掉执行位。
 2. `dynamic_memory.c` 在锁内切分区间，处理部分改权、解除映射、重映射和同址替换。改权前撤销快速入口。只有系统调用成功后才发布新权限和版本。取指复制不会跨页，编译期间不持有映射锁。
-3. `dynamic_code.inc` 使用独立的 ScarletNX 代码区和同一 `GuestFn(CPU*, pc)` 调用约定。只读映射每次最多分析 64 条指令。可写映射每次取一条，在下一次取指前提交寄存器、条件码和 PC。缓存按地址、映射版本和实际指令核验。编译返回后再次核验，避免编译期间发生的改写被忽略。
-4. 每个线程最多保存 16 个只读入口。命中时检查地址和失效计数，再直接调用宿主函数。权限变化、映射替换或来宾窗口外的 `IC IVAU` 会撤销快速入口。每个代码区最多编译 512 个单元。执行中的调用和持有入口的线程会延长旧代码区的生命周期。动态对象不会写入 APK 静态缓存。
+3. 动态代码区沿用 ELF 入口的 `GuestFn(CPU*, pc)` 调用约定。只读快照最多包含 64 条指令。可写页每条 ARM64 指令有独立入口。首次发现时可将最多 16 个相邻入口交给 ScarletNX 一起编译。在第一条非整数数据处理指令后或已知入口前停止。所有入口仍经分派，某个指令字改变时单独重译。
+4. 每个线程最多保存 128 个直接入口。命中时核对地址和映射版本。可写入口还会在映射锁内检查当前指令字。前一条指令先提交寄存器、条件码和 PC，因此写操作可以改写紧随其后的指令。可执行映射变更或来宾窗口外的 `IC IVAU` 会撤销快速入口。每个代码区最多容纳 1,024 个单元。仍在执行或被线程引用的旧代码区延迟回收。动态对象不写入静态缓存。
+5. ART 查询函数指针时，运行时识别属于已跟踪可执行映射的对齐地址。JNI 跳板每次都重新走分派。[Android 探针](https://github.com/2026March7th/AOTC-NG/actions/runs/51991109212)验证了同一个 Critical JNI 回调在改权、两次改写和解除映射前后的行为。
 
 ### 验证与限制
 
@@ -33,7 +34,7 @@
 
 四种方向均在 `hybrid` 下运行，关闭诊断。JIT 表示私有匿名只读映射上的同一段指令。没有测量全应用纯 JIT、启动时间或可写页性能。16 QPR2 的 AOT → AOT 略慢。仅一次配对无法分离调度噪声，也不能证明严格静态模式零开销。[首次脚本](https://github.com/2026March7th/AOTC-NG/actions/runs/51982244416)只运行了一版，未纳入统计。[完整复测](https://github.com/2026March7th/AOTC-NG/actions/runs/51982861754)保留[全部 280 行](measurements/calls-98cd331.tsv)。
 
-在每套系统的独立测试容器中启动 x86-64 AVD，使用非 root 的 adb shell。把两套源码与对应的 `out/` 分别置于当前目录和 `reference/`，运行 `bash tests/store/call_pair.sh` 并保存日志。可用 `python tests/store/call_bench.py docs/measurements/calls-98cd331.tsv` 复算表格。重新采集时加上 `--logs 36.log 37.log --sha256 旧版摘要 新版摘要`，输出路径请选新文件。
+在每套系统的临时 x86-64 AVD 容器中使用非 root 的 adb shell。将两套已校验的二进制放入 `out/` 和 `reference/out/`。运行 `bash tests/store/call_pair.sh` 并保留日志。用 `python tests/store/call_bench.py --mutable NEW.tsv --logs 36.log 37.log --sha256 旧版摘要 新版摘要` 核验全部 336 个样本。复算旧版 280 行记录时省略 `--mutable`。[可写页实测与限制](review/round-3.md)。
 
 ## 设计基线
 

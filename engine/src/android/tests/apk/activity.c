@@ -28,6 +28,7 @@
 #include <sys/ucontext.h>
 #include <sys/eventfd.h>
 #include <sys/epoll.h>
+#include <sys/stat.h>
 #include <sys/statfs.h>
 #include <sys/system_properties.h>
 #include <sched.h>
@@ -55,24 +56,46 @@ static int check_pipe(void) {
     return ok;
 }
 
-static long raw_syscall(long number) {
+static long raw_svc(long number, long first, long second, long third, long fourth) {
     register long id __asm__("x8") = number;
-    register long result __asm__("x0");
-    __asm__ volatile("svc #0" : "=r"(result) : "r"(id) : "memory", "cc");
-    return result;
+    register long x0 __asm__("x0") = first;
+    register long x1 __asm__("x1") = second;
+    register long x2 __asm__("x2") = third;
+    register long x3 __asm__("x3") = fourth;
+    __asm__ volatile("svc #0" : "+r"(x0) : "r"(id), "r"(x1), "r"(x2), "r"(x3) : "memory", "cc");
+    return x0;
 }
 
-static long raw_timerfd(long clock, long flags) {
-    register long id __asm__("x8") = 85;
-    register long result __asm__("x0") = clock;
-    register long mode __asm__("x1") = flags;
-    __asm__ volatile("svc #0" : "+r"(result) : "r"(id), "r"(mode) : "memory", "cc");
-    return result;
+static int check_file_syscalls(void) {
+    const char* path = "/dev/zero";
+    FILE* file = fopen(path, "r");
+    if (!file) return 0;
+    int fd = fileno(file);
+    struct stat native, by_fd;
+    struct {
+        struct stat st;
+        uint64_t guard;
+    } by_path = {.guard = UINT64_MAX};
+    _Static_assert(sizeof(struct stat) == 128, "ARM64 stat size");
+    unsigned char data[3] = {1, 2, 3};
+    int ok = fd >= 0 && !fstat(fd, &native);
+    errno = ERANGE;
+    ok = ok && !raw_svc(79, AT_FDCWD, (long)path, (long)&by_path.st, AT_SYMLINK_NOFOLLOW) &&
+         by_path.guard == UINT64_MAX && by_path.st.st_ino == native.st_ino &&
+         by_path.st.st_dev == native.st_dev && by_path.st.st_mode == native.st_mode &&
+         !syscall(80, fd, &by_fd) && by_fd.st_rdev == native.st_rdev &&
+         by_fd.st_ino == native.st_ino && by_fd.st_size == native.st_size &&
+         raw_svc(63, fd, (long)data, 2, 0) == 2 && !data[0] && !data[1] && data[2] == 3 &&
+         raw_svc(63, -1, (long)data, 1, 0) == -EBADF &&
+         raw_svc(80, fd, 0, 0, 0) == -EFAULT && errno == ERANGE &&
+         syscall(63, -1, data, 1) == -1 && errno == EBADF &&
+         syscall(79, AT_FDCWD, "", &by_fd, 0) == -1 && errno == ENOENT;
+    return !fclose(file) && ok;
 }
 
 static int check_timer_syscalls(void) {
     errno = ERANGE;
-    if (raw_timerfd(-1, 0) != -EINVAL || errno != ERANGE) return 0;
+    if (raw_svc(85, -1, 0, 0, 0) != -EINVAL || errno != ERANGE) return 0;
     if (syscall(85, -1, 0) != -1 || errno != EINVAL) return 0;
     long fd = syscall(85, CLOCK_MONOTONIC, TFD_NONBLOCK | TFD_CLOEXEC);
     if (fd < 0) return 0;
@@ -571,10 +594,10 @@ static int check_io(ANativeActivity* activity) {
     if (link_offset() != 42) return 0;
     if (inline_words(0) || inline_words(6) != 42) return 0;
     if (hidden_switch(0) != 39 || hidden_switch(1) != 40 || hidden_switch(3) != 42) return 0;
-    if (!check_timer_syscalls() || !check_epoll() || !check_remap()) return 0;
+    if (!check_timer_syscalls() || !check_epoll() || !check_remap() || !check_file_syscalls()) return 0;
     errno = ERANGE;
-    if (raw_syscall(-1) != -ENOSYS || errno != ERANGE ||
-        raw_syscall(172) != getpid() || raw_syscall(178) != gettid()) return 0;
+    if (raw_svc(-1, 0, 0, 0, 0) != -ENOSYS || errno != ERANGE ||
+        raw_svc(172, 0, 0, 0, 0) != getpid() || raw_svc(178, 0, 0, 0, 0) != gettid()) return 0;
     if (!check_pipe() || !check_runtime() || !check_wide() || !check_fp_symbols() || !check_quad_math()) return 0;
     char buf[650], *text = NULL;
     if (checked_print(buf, 0, sizeof buf, "%s-%d%d%d%d", "arm", 6, 4, 2, 1) != 8 ||

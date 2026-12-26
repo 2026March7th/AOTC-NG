@@ -32,6 +32,7 @@
 #if defined(__linux__)
 #include <sys/syscall.h>
 #ifdef __ANDROID__
+#include "gnuabi/abi/file.h"
 #include <sys/epoll.h>
 #include <sys/timerfd.h>
 #include <sys/eventfd.h>
@@ -478,10 +479,37 @@ uint32_t hle_kernel_tid(void) {
 static bool overlaps_code(const CPU* c, uint64_t address, uint64_t size) {
     return address < c->code_hi && (address >= c->code_lo || size > c->code_lo - address);
 }
+
+/* A guest may use fileno() and then issue SVC on the same bionic descriptor.
+   Let the kernel check the read buffer and path. The stat result, unlike the
+   descriptor, must be converted from x86-64 to the 128-byte ARM64 layout. */
+static long file_syscall(long number, const uint64_t a[6]) {
+    int fd = (int)a[0];
+    if (number == 63) { /* read */
+        ssize_t n = read(fd, (void*)(uintptr_t)a[1], a[2]);
+        return n < 0 ? -errno : n;
+    }
+    GnuHostStat host;
+    bool at = number == 79; /* newfstatat or fstat */
+    int rc = at ? fstatat(fd, (const char*)(uintptr_t)a[1], &host, (int)a[3]) : fstat(fd, &host);
+    if (rc) return -errno;
+    GnuStat guest;
+    unsigned char bytes[128];
+    gnu_stat_from_host(&host, &guest);
+    gnu_stat_encode(bytes, &guest);
+    return op_write(NULL, a[at ? 2 : 1], bytes, sizeof bytes);
+}
 #endif
 
 long hle_kernel_syscall(long number, const uint64_t a[6], CPU* c, bool* known) {
 #ifdef __ANDROID__
+    if (number == 63 || number == 79 || number == 80) {
+        int saved = errno;
+        long result = file_syscall(number, a);
+        errno = saved;
+        if (known) *known = true;
+        return result;
+    }
     if (number == 215 || number == 216 || number == 222 || number == 226 || number == 233) {
         long result;
         if (bridge_dynamic_memory(number, a, false, &result)) {

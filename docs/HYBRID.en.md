@@ -2,7 +2,7 @@
 
 [中文](HYBRID.md) · [Build and test](BUILD.en.md) · [Targeted app observations](measurements/followup-2b57d4c.tsv)
 
-## Scope at 98cd331
+## Scope at 5c85c50
 
 ScarletNX translates ARM64 ELF text ahead of execution. A failed static build still fails the load. The default `hybrid` mode can recover missing entries in translated immutable text and translate private anonymous code created by the guest. The other three modes (`static`, `prepare`, `load-only`) do not install the dynamic dispatch and cache maintenance callbacks.
 
@@ -10,8 +10,9 @@ ScarletNX translates ARM64 ELF text ahead of execution. A failed static build st
 
 1. Android libc, `syscall` and SVC share `bridge_dynamic_memory`. ELF images and bridge stubs remain in the reserved window. Outside it, only tracked guest `MAP_PRIVATE | MAP_ANONYMOUS` ranges can acquire guest execute permission. The host mapping of ARM words never gets the execute bit.
 2. `dynamic_memory.c` splits intervals under a lock for partial permission changes, unmapping, remapping and replacement. It withdraws links before transitions, publishes new permissions and generations only after success and copies instructions without crossing a page boundary. Compilation runs outside the mapping lock.
-3. `dynamic_code.inc` uses a separate ScarletNX code arena with the same `GuestFn(CPU*, pc)` ABI. Read-only snapshots contain at most 64 instructions. Writable pages use one-instruction units, committing registers, flags and PC before fetching the next word. The cache matches PC, generation and bytes. A second check after compilation detects changes during translation.
-4. Each thread keeps up to 16 direct read-only targets. A matching PC and epoch allow a call to the translated function. Mapping changes or guest `IC IVAU` outside the ELF window revoke links. An arena holds up to 512 compiled units. Executing calls and threads retaining links pin old arenas. Dynamic objects never enter the persistent ELF cache.
+3. The dynamic arena uses the same `GuestFn(CPU*, pc)` ABI as ELF code. Read-only snapshots contain up to 64 instructions. On a writable page, one host entry represents one ARM64 instruction. The first discovery can submit up to 16 adjacent entries to ScarletNX together. Discovery stops after the first instruction outside the integer data-processing groups or before an existing entry. Every target remains routed through dispatch. A changed word is rebuilt alone.
+4. Each thread keeps up to 128 direct links. Hits require the PC and mapping epoch. A writable link also checks the current word under the mapping lock. A store can replace the very next instruction. Its predecessor commits registers, flags and PC before control transfers. Mappings losing execute access, replacements and guest `IC IVAU` outside the ELF window revoke links. An arena retains up to 1,024 units. Active calls and linked threads pin retired arenas. Dynamic objects never enter the persistent ELF cache.
+5. ART method-pointer queries recognize aligned addresses inside tracked executable mappings. The JNI trampoline dispatches through the current mapping on every call. The [Android probe](https://github.com/2026March7th/AOTC-NG/actions/runs/51991109212) checks a critical callback before and after permission changes, two different patches and unmapping.
 
 ### Evidence and limits
 
@@ -33,4 +34,4 @@ Each OS used one host and one emulator boot. The runner shuffled `2b57d4c` and `
 
 All four directions use `hybrid` with diagnostics off. JIT denotes an identical copy in guest-private read-only anonymous memory. The fixture does not measure whole-program JIT, startup or writable code. The 16 QPR2 AOT-to-AOT measurement increased slightly. A single paired run cannot isolate scheduling noise or establish zero overhead in static mode. The [first script](https://github.com/2026March7th/AOTC-NG/actions/runs/51982244416) exercised only one version per OS and was excluded. The [complete rerun](https://github.com/2026March7th/AOTC-NG/actions/runs/51982861754) retains [all 280 observations](measurements/calls-98cd331.tsv).
 
-Use a disposable x86-64 AVD container per OS with a non-root adb shell. Mount both source trees and their matching `out/` directories at the working directory and `reference/`. Run `bash tests/store/call_pair.sh` and retain the log. Replay with `python tests/store/call_bench.py docs/measurements/calls-98cd331.tsv`. For fresh data choose a new output path and supply `--logs 36.log 37.log --sha256 OLD_DIGEST NEW_DIGEST`.
+Run `bash tests/store/call_pair.sh` in a disposable x86-64 AVD container with a non-root adb shell. Use the current fixture with verified binaries in `out/` and `reference/out/`. Save a log per image. Use `python tests/store/call_bench.py --mutable NEW.tsv --logs 36.log 37.log --sha256 OLD_DIGEST NEW_DIGEST` to check all 336 samples. Omit `--mutable` only for the historical 280-row data. [Writable-page results and caveats](review/round-3.en.md).
