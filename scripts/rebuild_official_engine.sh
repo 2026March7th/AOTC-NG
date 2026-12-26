@@ -408,7 +408,7 @@ cat > "$NB/bridge.map" <<'MAP'
   local: *;
 };
 MAP
-"$CC26" -shared -Wl,-z,defs,--strip-debug,-Bsymbolic-functions,--gc-sections,--version-script="$NB/bridge.map" -o "$OUT/libaotc.so" \
+"$CC26" -shared -Wl,-soname,libaotc.so,-z,defs,--strip-debug,-Bsymbolic-functions,--gc-sections,--version-script="$NB/bridge.map" -o "$OUT/libaotc.so" \
   "$OUT/aotc.o" "$OUT/trampoline.o" "$OUT/aotc_stub.o" "$OUT/glibc_compat.o" "$FULL"/*.o \
   "$LDEF_OBJS"/*.o \
   "$CORE_A" -lm -ldl -llog -Wl,--exclude-libs,libz.a,-Bstatic -lz -Wl,-Bdynamic || die "链接失败"
@@ -424,6 +424,7 @@ PASS=0; FAILV=0
 ok(){ echo "  [OK] $1"; PASS=$((PASS+1)); }
 bad(){ echo "  [FAIL] $1"; FAILV=$((FAILV+1)); }
 readelf -h "$SO" | grep -q 'Advanced Micro Devices X86-64' && ok "x86-64 架构" || bad "架构不是 x86-64"
+readelf -d "$SO" | grep -F '(SONAME)' | grep -Fq '[libaotc.so]' && ok "SONAME" || bad "缺少 libaotc.so SONAME"
 NEEDED=$(readelf -d "$SO" | grep NEEDED | grep -oE '\[[^]]+\]' | tr -d '[]' | tr '\n' ' ')
 if grep -Fq 'libz.so' <<<"$NEEDED"; then
   bad "意外依赖系统 libz.so"
@@ -551,26 +552,14 @@ echo "========== 结果: PASS=$PASS FAIL=$FAILV =========="
 [ "$FAILV" -eq 0 ] || die "验证有 $FAILV 项失败"
 
 # ---------------------------------------------------------------------------
-log "8. 发布已验证的系统桥和 ROM 配置示例"
+log "8. 输出已验证的系统桥"
 PREBUILT_OUT="$SRC/prebuilt"
 mkdir -p "$PREBUILT_OUT"
 cp -f "$SO" "$PREBUILT_OUT/libaotc.so"
-cat > "$PREBUILT_OUT/aotc.mk" <<'EOF_AOTC_MK'
-# Include from an x86_64 product. The app supplies its own private code cache.
-_AOTC := $(call my-dir)
-PRODUCT_COPY_FILES += $(_AOTC)/libaotc.so:system/lib64/libaotc.so
-PRODUCT_ARTIFACT_PATH_REQUIREMENT_ALLOWED_LIST += system/lib64/libaotc.so
-PRODUCT_SYSTEM_PROPERTIES += \
-    ro.dalvik.vm.native.bridge=libaotc.so \
-    ro.dalvik.vm.isa.arm64=x86_64 \
-    ro.enable.native.bridge.exec=1 \
-    ro.system.product.cpu.abilist=x86_64,arm64-v8a \
-    ro.system.product.cpu.abilist64=x86_64,arm64-v8a
-EOF_AOTC_MK
 if [ -n "${AOTC_ORIG_BASE:-}" ]; then
   ORIG_PB="$AOTC_ORIG_BASE/ScarletNX/prebuilt"
   mkdir -p "$ORIG_PB"
-  cp -f "$PREBUILT_OUT/libaotc.so" "$PREBUILT_OUT/aotc.mk" "$ORIG_PB/"
+  cp -f "$PREBUILT_OUT/libaotc.so" "$ORIG_PB/"
 fi
 echo "prebuilt: $PREBUILT_OUT"
 sha256sum "$PREBUILT_OUT/libaotc.so"
