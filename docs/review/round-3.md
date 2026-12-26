@@ -83,3 +83,23 @@ python tests/store/suite.py --replay docs/measurements/workloads-5c85c50-matched
 `7d54892` 让 `read`、`newfstatat`、`fstat` 使用应用已有的描述符和系统权限。文件状态转换为 ARM64 的 128 字节布局。直接 SVC 保留负错误码，bionic `syscall()` 按约定返回 −1 并设置 errno。[双系统探针](https://github.com/2026March7th/AOTC-NG/actions/runs/52000107201)覆盖实际读取、结构字段、越界哨兵和错误路径。对应预构建为 `22fc6f4`，桥接库 SHA-256 为 `6dfaaee64460431394147db2dabf3a00b9188c729f17fbc3e3d2d22063d6db85`。
 
 [八款专项复测](../measurements/followup-7d54892.tsv) 52000820457 中，这 6 组均执行了 ARM64 代码，未再出现非法释放。书旗两端、菜鸟和阿里云盘在 17 完成恢复。16 QPR2 上菜鸟离开应用，阿里云盘发生 ANR，主线程栈停在静态对象写入。其余五款中，WPS 仅确认点击恢复，番茄畅听未通过播放断言，高德两端 ANR，QQ 音乐输入或焦点异常，哔哩哔哩在 16 QPR2 发生 ANR、17 缺少 ART 入口。上文数据仍对应各自标注的旧版本。
+
+## 文件修复后的全量回归
+
+运行时 `7d54892`，包 `22fc6f4`。[首测 240 组](../measurements/daily-7d54892.tsv)来自运行 [52002007009](https://github.com/2026March7th/AOTC-NG/actions/runs/52002007009)。[补测 7 组](../measurements/retry-7d54892.tsv)来自 [52004981660](https://github.com/2026March7th/AOTC-NG/actions/runs/52004981660)。同样使用上述分母和成功标准。三个包下载失败，两组未确认进程，均保留在 120 的分母内。
+
+| 系统和轮次 | 前台 | 恢复 | ARM 恢复 | 点击 | 界面变化 | 崩溃 | ANR | 缺测 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 16 QPR2 首测 | 95 | 58 | 56 | 71 | 6 | 22 | 17 | 4 |
+| 17 首测 | 97 | 66 | 64 | 73 | 7 | 22 | 10 | 3 |
+| 16 QPR2 含补测 | 96 | 59 | 57 | 72 | 7 | 22 | 17 | 3 |
+| 17 含补测 | 98 | 66 | 64 | 73 | 7 | 22 | 10 | 2 |
+
+- 与 `5c85c50` 均含补测时，每端共同可测 117 组。恢复数 59 → 59 和 62 → 65，两端崩溃数均为 25 → 22，ANR 14 → 17 和 9 → 10。两端都恢复的应用仍为 54 款。按日志汇总，静态分派占比 98.181% / 98.968%，匿名链接命中率 99.783% / 99.590%。原来的 47 组均有动态执行，未观察到[同型故障](../measurements/faults-7d54892.tsv)，其中 27 组恢复。
+- 书旗小说、菜鸟均在两端恢复，阿里云盘两端均发生 ANR。番茄畅听在 16 QPR2 观察到 6,237 毫秒进度并通过播放断言，17 丢失焦点。哔哩哔哩两端仍有 ANR，16 QPR2 同时记录到崩溃。QQ 音乐在 16 QPR2 丢失焦点，17 因空文件流关闭而崩溃。
+- [KOReader](../measurements/reader-7d54892.tsv) 52002371898 再次通过所有 18 个画面检查，静态分派 14,903,570 / 12,721,382 次，JIT 均为零。前述四方性能数据仍对应旧包。
+- [预编译扩展实验](../measurements/prepare-7d54892.tsv) 52002331519 独立于全量回归。阿里云盘、菜鸟、高德、QQ 音乐、哔哩哔哩共 10 组同机随机顺序配对，8 组预编译就绪，恢复从 1 到 2，ANR 从 6 到 5。唯一两种条件都恢复的组，启动时间从 1,967 增至 2,682 毫秒，另有 6,806 毫秒预编译时间。两端高德均在装载 `libamaphorus.so` 时用尽 1,310,720 KiB 代码区。实验清单见 [c795ccc](https://github.com/2026March7th/AOTC-NG/blob/c795ccc2228daba7af7a394e37d1a0fc760b3756/tests/store/startup.tsv)。
+
+```sh
+python tests/store/replay_daily.py docs/measurements/daily-5c85c50.tsv docs/measurements/daily-7d54892.tsv --retry docs/measurements/retry-5c85c50.tsv docs/measurements/retry-7d54892.tsv
+```

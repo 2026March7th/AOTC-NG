@@ -83,3 +83,23 @@ An [isolated diagnostic](../measurements/fd-diagnostic-51999058192.tsv) recorded
 `7d54892` handles `read`, `newfstatat` and `fstat` with the app's existing descriptors and permissions, converting stat results to the 128-byte ARM64 layout. Raw SVC preserves negative errors. Bionic `syscall()` returns −1 with errno. [Both device probes](https://github.com/2026March7th/AOTC-NG/actions/runs/52000107201) checked real reads, fields, buffer guards and errors. The matching prebuilt is `22fc6f4`, bridge SHA-256 `6dfaaee64460431394147db2dabf3a00b9188c729f17fbc3e3d2d22063d6db85`.
 
 The [eight-app follow-up](../measurements/followup-7d54892.tsv) 52000820457 observed ARM64 execution without invalid frees in those six cases. Shuqi recovered on both images. Cainiao and Aliyun Drive recovered on 17. On 16 QPR2 Cainiao left the app and Aliyun Drive hit an ANR with the main thread writing an AOT object. WPS passed taps and recovery only. Fanqie failed playback assertions, Amap hit ANRs, QQ Music lost input or focus, and Bilibili hit an ANR on 16 QPR2 and a missing ART entry on 17. The earlier measurements above retain their original build labels.
+
+## Full regression after the file fix
+
+Runtime `7d54892`, prebuilt `22fc6f4`. [All 240 assignments](../measurements/daily-7d54892.tsv) came from [52002007009](https://github.com/2026March7th/AOTC-NG/actions/runs/52002007009). [Seven retries](../measurements/retry-7d54892.tsv) came from [52004981660](https://github.com/2026March7th/AOTC-NG/actions/runs/52004981660). The same criteria and denominators apply. Three failed downloads and two missing process records remain in the denominators.
+
+| Image and sample | Foreground | Recovered | ARM recovery | Tapped | UI changed | Crash | ANR | Missing |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 16 QPR2 initial | 95 | 58 | 56 | 71 | 6 | 22 | 17 | 4 |
+| 17 initial | 97 | 66 | 64 | 73 | 7 | 22 | 10 | 3 |
+| 16 QPR2 with retries | 96 | 59 | 57 | 72 | 7 | 22 | 17 | 3 |
+| 17 with retries | 98 | 66 | 64 | 73 | 7 | 22 | 10 | 2 |
+
+- With retries on both builds, `5c85c50` and `7d54892` shared 117 usable assignments per image. Recovery changed from 59 to 59 and 62 to 65. Crashes fell from 25 to 22 on both. ANRs rose from 14 to 17 and 9 to 10. The same count of 54 apps recovered on both images. Recorded AOT shares were 98.181% / 98.968%, anonymous link hits 99.783% / 99.590%. The earlier 47 assignments showed dynamic execution and no [matching tombstone](../measurements/faults-7d54892.tsv). Only 27 recovered.
+- Shuqi and Cainiao recovered on both images. Aliyun Drive hit ANRs on both. Fanqie passed playback checks with 6,237 ms of progress on 16 QPR2 but lost focus on 17. Bilibili hit ANRs on both images and also crashed on 16 QPR2. QQ Music lost focus on 16 QPR2 and closed a null stream on 17.
+- [KOReader](../measurements/reader-7d54892.tsv) 52002371898 passed all 18 screen checks again with 14,903,570 / 12,721,382 static dispatches and no JIT dispatches. Four-way timings above refer to earlier builds.
+- [Expanded preparation trial](../measurements/prepare-7d54892.tsv) 52002331519 ran separately on Aliyun Drive, Cainiao, Amap, QQ Music and Bilibili. Eight of ten randomized same-host pairs prepared successfully. Recovery rose from one to two, ANRs fell from six to five. The only common recovery took 1,967 vs 2,682 ms at launch with a separate 6,806 ms preparation cost. On both images Amap exhausted the 1,310,720 KiB code region loading `libamaphorus.so`. The trial used [this manifest](https://github.com/2026March7th/AOTC-NG/blob/c795ccc2228daba7af7a394e37d1a0fc760b3756/tests/store/startup.tsv).
+
+```sh
+python tests/store/replay_daily.py docs/measurements/daily-5c85c50.tsv docs/measurements/daily-7d54892.tsv --retry docs/measurements/retry-5c85c50.tsv docs/measurements/retry-7d54892.tsv
+```
