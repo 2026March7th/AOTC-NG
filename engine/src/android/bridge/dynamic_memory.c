@@ -42,6 +42,11 @@ static bool owns(uint64_t lo, uint64_t hi) {
     return false;
 }
 
+static bool overlaps(uint64_t lo, uint64_t size) {
+    size_t i = find(lo);
+    return lo > UINT64_MAX - size || (i < memory.count && memory.spans[i].lo < lo + size);
+}
+
 /* A replacement needs at most two edge fragments and the new span.
    Reserve for both source and destination before changing any mappings. */
 static bool reserve(void) {
@@ -130,17 +135,19 @@ bool dynamic_memory(long nr, const uint64_t a[6], bool libc_call, long* result) 
         goto done;
     }
     uint64_t hi = lo + size;
-    size_t i = find(lo);
-    bool overlaps = i < memory.count && memory.spans[i].lo < hi;
     if (nr == DYN_MAP && !libc_call && !(a[3] & MAP_ANONYMOUS)) {
         /* File descriptors for a raw SVC belong to the guest kernel. */
-        if ((prot & PROT_EXEC) || ((a[3] & MAP_FIXED) && overlaps)) *result = -EACCES;
+        if ((prot & PROT_EXEC) || (a[3] & MAP_FIXED)) *result = -EACCES;
         else handled = false;
-    } else if (nr != DYN_MAP && !overlaps) {
+    } else if (nr != DYN_MAP && !overlaps(lo, size)) {
         if (nr == DYN_PROTECT && (prot & PROT_EXEC)) *result = -EACCES;
-        else if (nr == DYN_REMAP && (a[3] & MREMAP_FIXED) &&
-                 (a[4] > UINT64_MAX - a[2] || (find(a[4]) < memory.count && memory.spans[find(a[4])].lo < a[4] + a[2])))
+        else if (nr == DYN_REMAP && (a[3] & MREMAP_FIXED) && overlaps(a[4], a[2]))
             *result = -EACCES;
+        /* Keep unrelated libc operations serialized with address reuse. */
+        else if (libc_call && nr == DYN_UNMAP)
+            *result = munmap((void*)(uintptr_t)lo, size) ? -errno : 0;
+        else if (libc_call && nr == DYN_PROTECT)
+            *result = mprotect((void*)(uintptr_t)lo, size, prot) ? -errno : 0;
         else handled = false;
     } else if (!reserve()) {
         *result = -ENOMEM;
