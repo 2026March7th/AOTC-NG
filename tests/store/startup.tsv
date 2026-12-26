@@ -4,14 +4,15 @@ cn.ledongli.ldl	mmkv sgmainso-6.8.260602 tnet zstd pexcore pexwebp pexgif leveld
 cn.missevan	blkv msr msrkn blog shadowhook bytehook bili_core jl_bluetooth ignet bili bilicr.113.0.5672.177 sentry sentry-android avif glide-decoder bvclive-jni umeng-spy sqlcipher ffmpegJNI
 cn.wenyu.bodian	fakeapi mmkv pushbase tmeshield tmesec jnihelper xrouter bdXlog c++_shared marsxlog flutter
 cn.xiaochuankeji.tieba	wcdb c++_shared mmkv imagepipeline net_crypto msaoaidsec marsxlog lynxbase Bugly_Native xcrash quick lynx lynxtrace ipdetector pns-9.6.2.1-LogOnlineV9CuumRelease_alijtca_plus smsdk tnet-3.1.14 CNativeFunction panglearmor pangleflipped tobEmbedEncrypt alicomphonenumberauthsdk_core Pglbizssdk_ml
-com.alicloud.databox	sgmainso-6.6.240404 riverlogger ddmemchunk zcachecore crashsdk database_sqlcrypto sgsecuritybodyso-6.6.240404
-com.autonavi.minimap	c++_shared mmkv amapcrash serverkey amapaccount amapnsq amapmain amapstore amaplog ajxbiz2 amapr amapdsl map_kit assembly_kit amapsync loc_base amaploc location_kit OSL_MNN amapml
+com.alicloud.databox	sgmainso-6.6.240404 riverlogger ddmemchunk zcachecore crashsdk database_sqlcrypto sgsecuritybodyso-6.6.240404 tnet-4.0.0 zstd sgmiddletierso-6.6.240404 pexheif umeng-spy pexwebp pexgif
+com.autonavi.minimap	c++_shared mmkv amapcrash serverkey amapaccount amapnsq amapmain amapstore amaplog ajxbiz2 amapr amapdsl map_kit assembly_kit amapsync loc_base amaploc location_kit OSL_MNN amapml tnet sgmainso-6.8.260801 ajx amapbadge amaptbt amaphorus
 com.baidu.BaiduMap	wmAliAgainstId c++_shared baidumap_breakpad xcrash app_BaiduVIlib app_BaiduMapBaselib aime app_BaiduMapApplib mpcr fire yalog base64encoder_v2_0 Qt msaoaidsec
 com.baidu.input	mmkv c++_shared marsxlog fire xcrash chiperencoder_v1_2_1 iptcore yoga fastassets
 com.baidu.netdisk	mmkv c++_shared yalog imagepipeline coroner fsec_enc pangleflipped fire techain bdtls msaoaidsec bd_wsp_v1_1 dxm_wsp_v1_1 jni_minosagent swanKV base64encoder_v2_0 yaqcore_gdtadv yaqstub_gdtadv turingau passport_core octopus protobuf-lite ai-entry BDPrecreate_V1_1 antitamper_fxc antitamper_sign jni-bt vastplayer netdisk-signature-check DnsChecker
 com.baidu.newapp	c++_shared swanKV coroner protobuf-lite ai-entry yalog base64encoder_v2 fire zeuswebviewchromium
 com.baidu.tieba	swanKV protobuf-lite launch_native fire DnsChecker native-crash crashpad_client c++_shared bdptask nsgif_jni msaoaidsec base64encoder_v2_0 yalog ffavc gnustl_shared BaiduMapSDK_base_v7_5_3 passport_core pag bdtls bdpush_V3_9 baiduprotect_sdk-fffe2da1a3d8b0899b08972bd1bf2df937c547a1 nad-lib imagepipeline
 com.baidu.xin.aiqicha	abymg swanKV fire bdtls yalog msaoaidsec BaiduMapSDK_base_v8_1_0 passport_core tiny_magic native-crash crashpad_client base64encoder_v2_0 bdpush_V3_8 bd_wsp_v1_1 dxm_wsp_v1_1 DnsChecker baiduprotect_sdk-15740ea32593d70ade99228e59f86e4ae6014993
+com.cainiao.wireless	sgmainso-6.6.230703 sgsecuritybodyso-6.6.230703 xquic tnet-4.0.0 crashsdk sgmiddletierso-6.6.230703 pexapng pexwebp pexgif pexcore sls_producer msacustomizeoaidsec jsc zstd bifrost-jsc-context mpaascpu cycloneuc imagepipeline c++_shared AliHALogEngine un7zip zcachecore database_sqlcrypto sqlite3 gaea dps aim
 com.didapinche.booking	c++_shared marsxlog msaoaidsec mmkv DidaCore Bugly-rqd httpdns navicore flutter smsdk umeng-spy tnet-3.1.14 ucrash j2v8 n
 com.dragon.read	c++_shared mmkv flipped dragoncore zoin keva jato sysoptimizer videodec monitorcollector-lib metasec_ml imagepipeline vcbasekit ttcrypto shadowhook sscronet ttheif_dec bdheif ttboringssl avmdlbase bytehook lynxsecurity lynxservice alog Encryptor npth lynxbase
 com.gstarmc.android	gstarcadmc
@@ -25,8 +26,9 @@ com.shuqi.controller	athena crashsdk mmkv tnet-4.0.0 sgmainso-6.6.240604 marsulo
 com.sohu.sohuvideo	mmkv c++_shared marsxlog sofaplayer
 com.tencent.map	mmkv Bugly_Native c++_shared cpuutil plog mapbase nerdapi pag OlRouteJni txmapsdk
 com.tencent.qqlive	rdefense mmkv fg tquic_static c++_shared marsxlog un7zip qimei turingbase vlQuickjs Kcsdk-2.0.9 Bugly_Native TPCore-tvideo monet vlyoga imagepipeline avif-jni DownloadProxy tvkplayer dt_player_jni
+com.tencent.qqmusic	fg mmkv boot_boost_lib mer util qmashmem FireEye-rqd NLog audio_common c++_shared marsxlog TMEMars qmp tmachine ffavc pag WnsLiteNetwork SuperSound3 WeiyunSDK ostar turingbase hippy usbaudio QPlayAuto
 com.tencent.qqmusicpad	mmkv c++_shared marsxlog tquic Xquic matrix-traffic mer FireEye-rqd NLog ostar SuperSound3 tp2p netbase WnsLiteNetwork audio_common pag tmachine
 com.xs.fm	c++_shared dragoncore flipped mmkv jato keva v_repair metasec_ml shadowhook bytehook sscronet bdzstd imagepipeline ttheif_dec bdheif npth vcbasekit ttcrypto ttboringssl vcn avmdlbase avmdlv2 preload ByteVC1_dec byteVC2dec ttffmpeg ttmplayer ttmpaflns lynxbase lynx wasm quick
 com.xt.retouch	keva flipped npth metasec_ml sscronet quick lynx lynxtrace gecko_encrypt ttcrypto ttboringssl vcn vcnverify avmdlbase avmdl vcbasekit ttmplayer cccreator alog c++_shared
-tv.danmaku.bili	blkv shadowhook bytehook bili_core blog breflect ignet ijkffmpeg avif
+tv.danmaku.bili	blkv shadowhook bytehook bili_core blog breflect ignet ijkffmpeg avif tencentloc ijk bili Bugly du tf adjni sqliteJni lynxbase quick lynx lynxtrace wasm biliid
 tv.danmaku.bilibilihd	blkv blog shadowhook bytehook bili_core breflect ignet ijkffmpeg avif

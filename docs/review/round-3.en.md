@@ -75,3 +75,11 @@ python tests/store/suite.py --replay docs/measurements/workloads-5c85c50-matched
 ```
 
 Omit `--retry` and its two paths for initial runs. For long pairs, run `bash tests/store/call_pair.sh --long` in each disposable AVD. Follow the [log collection steps](../HYBRID.en.md) with `--long` and add `--objects objects.tsv` to extract digests. A [repeat device build](https://github.com/2026March7th/AOTC-NG/actions/runs/51996626941) passed both probes and packaging.
+
+## Follow-up · ARM64 file calls
+
+An [isolated diagnostic](../measurements/fd-diagnostic-51999058192.tsv) recorded the imports and syscall numbers preceding invalid frees in Aliyun Drive, Cainiao and Shuqi. On both images, all six cases obtained a bionic descriptor, then the last five raw `newfstatat` calls and one `read` returned `ENOSYS`. The diagnostic collected names, call numbers and errors only. It is excluded from the shipped bridge.
+
+`7d54892` handles `read`, `newfstatat` and `fstat` with the app's existing descriptors and permissions, converting stat results to the 128-byte ARM64 layout. Raw SVC preserves negative errors. Bionic `syscall()` returns −1 with errno. [Both device probes](https://github.com/2026March7th/AOTC-NG/actions/runs/52000107201) checked real reads, fields, buffer guards and errors. The matching prebuilt is `22fc6f4`, bridge SHA-256 `6dfaaee64460431394147db2dabf3a00b9188c729f17fbc3e3d2d22063d6db85`.
+
+The [eight-app follow-up](../measurements/followup-7d54892.tsv) 52000820457 observed ARM64 execution without invalid frees in those six cases. Shuqi recovered on both images. Cainiao and Aliyun Drive recovered on 17. On 16 QPR2 Cainiao left the app and Aliyun Drive hit an ANR with the main thread writing an AOT object. WPS passed taps and recovery only. Fanqie failed playback assertions, Amap hit ANRs, QQ Music lost input or focus, and Bilibili hit an ANR on 16 QPR2 and a missing ART entry on 17. The earlier measurements above retain their original build labels.

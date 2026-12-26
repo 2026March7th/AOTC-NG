@@ -55,8 +55,10 @@ docs/measurements/faults-6ab92a4.tsv	data	2bff8af105755381b6a7c80572f27f0201b671
 docs/measurements/faults-986dc07.tsv	data	c67d0d295c9a4c5f437920bd421c1479063b6856	49	0
 docs/measurements/faults-98cd331.tsv	data	594c9b684036d601f3f0d5ccafa9b87d5cd1282f	1	0
 docs/measurements/faults-be06192.tsv	data	ec998fb46372dd1b5724b3a5b299cdc88ee6fba1	54	0
+docs/measurements/fd-diagnostic-51999058192.tsv	data	d790248dd09c66126000cd868c2055c86f5010ea	7	0
 docs/measurements/focus.tsv	data	df98e909958415e84160f373817af256ad23c2c3	8	0
 docs/measurements/followup-2b57d4c.tsv	data	87edaa450432dc4b69276c13830ca31f81b204c7	25	0
+docs/measurements/followup-7d54892.tsv	data	848ba9b5b6bd86a4e5ddcacb4f1c0e98e10ce4b3	17	0
 docs/measurements/followup-986dc07.tsv	data	97c56d68e254cba76279e51f52393659d3411ffb	13	0
 docs/measurements/followup-b2bdce0.tsv	data	d3f6769b5779af75cb601bf698124dba57d1824b	25	0
 docs/measurements/followup-b2e0687.tsv	data	22e92a539cb229cff43be4d87d4116dcc42f736e	25	0
@@ -124,13 +126,13 @@ docs/measurements/workloads-be06192.tsv	data	5687303e5aef944f3c4b659e20fdd7e92fe
 docs/measurements/yingyongbao.tsv	data	39096f03a4bb18f41f4133af50e7a1d6bf1feeb1	274	0
 docs/review/README.en.md	documentation	6a3492da5a1a0c32fc9af82a61ebc005db92a8bd	28	0
 docs/review/README.md	documentation	9be9b60f62f34fc7cfa0ec88c277c97fc13666a0	37	0
-docs/review/ledger.tsv	data	159031528ed86ad0f1263a20118f309ebf5ac364	188	0
+docs/review/ledger.tsv	data	d6bdfa069786ea47d237bab524d6f52615131526	190	0
 docs/review/round-1.en.md	documentation	c84dee203ad8b6dccdcbada147e785ad8ae3e997	73	0
 docs/review/round-1.md	documentation	522cdba43cc9219cc244f5e3236e107565f005c3	73	0
 docs/review/round-2.en.md	documentation	606c87e8b354855f511f7ed939df2e824648d4a8	98	0
 docs/review/round-2.md	documentation	d34627bb226b99ff550d3e67ba88e1236cd00321	98	0
-docs/review/round-3.en.md	documentation	0f887e221183193397557060b6fb0fc6280ae04f	77	0
-docs/review/round-3.md	documentation	6c36201b93b9304388da41dd4aa1f91bae101104	77	0
+docs/review/round-3.en.md	documentation	c06ede625da0dfd258086f7aae0e272b5936004a	85	0
+docs/review/round-3.md	documentation	3de8caed4ea5a9bcc720807b0b9799e47ba8dac2	85	0
 engine/src/android/bridge/activity.c	source	057af9c020d3ab059628ef189f15e1d4fe6e28c9	189	0
 engine/src/android/bridge/activity.h	source	852dfca9a6d8c3eed9d115511f0bc2978cf538c8	9	0
 engine/src/android/bridge/args.c	source	7412378e8b1dbe26547b8699907069881943b1bc	235	235
@@ -179,7 +181,7 @@ engine/src/android/bridge/hle_media.c	source	26721e48bbef2bc2a90a23588d7b0cda427
 engine/src/android/bridge/hle_posix.c	source	4cd8e8541d520fed38168dd5e2b88105b2dabb56	2828	86
 engine/src/android/bridge/hle_proc.c	source	41d2658ab653c10ae6c70ada27b14c89a8f59c69	269	0
 engine/src/android/bridge/hle_proc.h	source	de3f790a626c4a5332128093b6ef45969d35f4b9	22	0
-engine/src/android/bridge/hle_signal.c	source	6ffeea4e32657b5376d8c8d24a49bf50932756a9	786	27
+engine/src/android/bridge/hle_signal.c	source	f1c5d7d1c34c9f854df71755d478743424257c12	814	76
 engine/src/android/bridge/hle_signal.h	source	ac22acbd4cf383b412157041c3bc77298102e42b	69	0
 engine/src/android/bridge/hle_sles.c	source	df0d118ec6f48e0cb1de4a3904b158c3c9ce219c	36	0
 engine/src/android/bridge/hle_sync.c	source	1618084a7b8986f935998c4d70b60d3ade889d50	450	0
@@ -217,7 +219,7 @@ engine/src/android/nativebridge/native_bridge.h	source	3f45bc637a64d86ee19fd9a93
 engine/src/android/nativebridge/trampoline.c	source	4648ad759d833758768e6cc419653790cd3246ea	258	258
 engine/src/android/nativebridge/trampoline.h	source	93c8c73b820c559f655d6238835afb2e5131caf8	18	18
 engine/src/android/tests/apk/Probe.java	source	e7f9a4ac8c53d95f23caae61dd7b22604e2f0da9	72	72
-engine/src/android/tests/apk/activity.c	source	d6818384a64f476f01f2ca9f5589463d3fe554be	693	32
+engine/src/android/tests/apk/activity.c	source	e09e108aea8c154ee45fd5455997fdc80329f0e1	716	149
 engine/src/android/tests/apk/call_bench.inc	source	feefb919b1b3567c497dbf1f83c24fe47b4cb95b	130	130
 engine/src/android/tests/apk/call_count.h	source	6e396753f6d6e9dbc8c1028531aa88666e35e468	5	5
 engine/src/android/tests/apk/dynamic.inc	source	edec896e45d556074b3af0a46cdbdcc5c4970379	51	51
@@ -226,7 +228,7 @@ engine/src/android/tests/apk/probe.c	source	e547720ff018d12a4633e955b8c56e57f394
 engine/src/android/tests/apk/run.sh	source	4e1d582226d457990843e82bd9ef582802879246	359	121
 engine/src/android/tests/apk/thread_exit.c	source	09147f13afce240dd24dc6a8ac81bb4f5bc4b4d0	83	83
 engine/src/android/tools/precompile.c	source	956fed4885f56cd3631e2c8c24ecac5d1bcc0140	55	55
-prebuilt/SHA256SUMS	packaging	2be9555319cedf9deacbe67985519333a4ee4982	102	0
+prebuilt/SHA256SUMS	packaging	e21981ed14386d7ca3149998c8ef17182d375571	102	0
 prebuilt/bin/aotc-prepare	binary	ef856a26bf2eb8ab9c633987dc39154167da00bd	0	0
 prebuilt/guest/bin/arm64/app_process64	binary	c748ccfa586081a2daac50d78bae5e3879575580	0	0
 prebuilt/guest/bin/arm64/linker64	binary	a1b5d621d2266ec07e8d07a9fbaf62035333479e	0	0
@@ -325,7 +327,7 @@ prebuilt/guest/lib64/arm64/libvulkan.so	binary	4f057c09c4c1b774fa9f3042f09aa96e9
 prebuilt/guest/lib64/arm64/libwebviewchromium_plat_support.so	binary	77b69a61bfc807fc07c750e881fad5082afd17ee	0	0
 prebuilt/guest/lib64/arm64/libz.so	binary	3542cc8e8510e6c0f5b329302153deef95f5552c	0	0
 prebuilt/guest/system_libraries.txt	packaging	3886d2a3345d032be87a249358080acd99e3d045	27	0
-prebuilt/libaotc.so	binary	7519dff097cbcc0c02143a5642eaabecfac2b8bc	0	0
+prebuilt/libaotc.so	binary	6957eda4d21e20bbccf74481b7b40eedd0ec58a3	0	0
 prebuilt/scripts/install.sh	source	018b0bb2f97d1c85af94d80561cd9a7fac65c789	111	111
 prebuilt/scripts/restore.sh	source	23273a67b84e0f4b0836678b38c909c87cfe89db	61	61
 prebuilt/scripts/verify.sh	source	3613a728c3183a80d1eb704d4829217438cc6c58	36	0

@@ -75,3 +75,11 @@ python tests/store/suite.py --replay docs/measurements/workloads-5c85c50-matched
 ```
 
 去掉 `--retry` 及其两个文件可复算首测。长测在临时 AVD 中运行 `bash tests/store/call_pair.sh --long`。按[运行时文档](../HYBRID.md)收集两个日志，将解析选项改为 `--long`，加入 `--objects objects.tsv` 可提取对象摘要。[设备回归](https://github.com/2026March7th/AOTC-NG/actions/runs/51996626941)再次通过双系统构建、测试和打包。
+
+## 后续修复 · ARM64 文件系统调用
+
+[隔离诊断](../measurements/fd-diagnostic-51999058192.tsv)记录了阿里云盘、菜鸟和书旗小说在两套系统上非法释放之前的调用。全部 6 组先通过 bionic 获得文件描述符，最近五次 `newfstatat` 和一次 `read` 的直接 SVC 都返回 `ENOSYS`。诊断只记录接口名、调用号和错误码，未将诊断改动合入发布包。
+
+`7d54892` 让 `read`、`newfstatat`、`fstat` 使用应用已有的描述符和系统权限。文件状态转换为 ARM64 的 128 字节布局。直接 SVC 保留负错误码，bionic `syscall()` 按约定返回 −1 并设置 errno。[双系统探针](https://github.com/2026March7th/AOTC-NG/actions/runs/52000107201)覆盖实际读取、结构字段、越界哨兵和错误路径。对应预构建为 `22fc6f4`，桥接库 SHA-256 为 `6dfaaee64460431394147db2dabf3a00b9188c729f17fbc3e3d2d22063d6db85`。
+
+[八款专项复测](../measurements/followup-7d54892.tsv) 52000820457 中，这 6 组均执行了 ARM64 代码，未再出现非法释放。书旗两端、菜鸟和阿里云盘在 17 完成恢复。16 QPR2 上菜鸟离开应用，阿里云盘发生 ANR，主线程栈停在静态对象写入。其余五款中，WPS 仅确认点击恢复，番茄畅听未通过播放断言，高德两端 ANR，QQ 音乐输入或焦点异常，哔哩哔哩在 16 QPR2 发生 ANR、17 缺少 ART 入口。上文数据仍对应各自标注的旧版本。
