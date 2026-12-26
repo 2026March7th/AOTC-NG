@@ -17,6 +17,8 @@ python3 tests/store/daily_matrix.py baseline 277bba41be4d217fb2579db95fdb9f4cd23
 - `fault_blocks` 记录最近的已登记入口。`fault_instructions` 仅记录宿主指令区间对应的 ARM64 来源。`jit_percent` 的分母仅含分派表计数，不含直连调用。`jit_fills` 为成功补编次数。编译、加载和锁等待时间按进程累计，不等同于冷启动延迟。
 - `prepare` 在新建的测试环境中按 [16 款应用的启动清单](startup.tsv)预编译指定的库。只发布准备成功且未执行来宾代码的私有目录，单列准备耗时和启动时缓存命中。其他应用保留 `no-recipe`。测试与性能对照要分别报告预编译、缓存和诊断开关。
 - `recovered` 要求进入前台、进入后台、原进程恢复且未观测到崩溃和 ANR。`feature_changed` 仅代表点击后的页面变化。协议、弹窗和页面切换不能代替播放、保存或重开文档等核心功能断言。
+- 番茄畅听的 `listening_pass` 要求同一轮内出现播放、有效音频、暂停、续播、后台播放、正的进度增量、ARM64 执行及原进程恢复。Google 翻译的 `translation_pass` 要求在英语到西班牙语的界面输入测试词 `sunflower`，看到 `girasol`，且无翻译错误并通过执行和恢复检查。网络错误仍算功能未通过。
+- `fetch.log` 保留传输退出码和 HTTP 状态，另列 `hash-mismatch`、`bad-zip` 和 `abi-mismatch`。只安装来源、摘要和架构均匹配的样本。
 
 - 单选 `koreader` 运行固定版本的官方 ARM64 安装包。该用例不占应用宝的 120 个名额。在两个离线镜像上打开 240 行文本，核对第 1、2、3、2、1 页正文像素与菜单，切回前台后再翻一页，检查内容、进程、AOT 记录和错误日志。更换镜像、语言、分辨率或字体后需人工复核模板。
 - `daily120` runs every pinned APK on both images. Networking is off by default. Only this corpus accepts `online` for public DNS and HTTP(S). `offline_dialogs` independently allows ordinary privacy prompts. `prepare` selects the 16 startup lists. Publish the precompile cost separately. `koreader` uses an independent, offline ARM64 fixture with known page and menu images, process identity and AOT checks.
@@ -52,7 +54,22 @@ Set `AOTC_QQ_RESTARTS` to 1 or 2 to restart each installed app after a force-sto
 - `drive.py` installs one APK at a time, verifies `primaryCpuAbi` and launches its main activity. It prefers a package-specific control, then a named action or a known canvas location. Other screens receive a scroll. It records screenshots, foreground state, process survival, native loads and crash logs. Each app is removed before the next install. No accounts or online playback are tested.
 - `benchmark.sh` compiles one scalar image smoothing kernel for both ABIs. It runs separately from the store sample. Compare checksums for all 12 calls and take the median of calls 3–12. `timing-*.txt` records elapsed time. `cpu-*.txt` measures CPU time on the calling thread only. Compare results on the same runner. Failed or incomplete trials have no timing ratio. Use `python tests/store/report.py evidence --timings-only` for an archive without app sessions.
 
+## 缓存复测 · Paired cache measurements
+
+在同一个离线测试 AVD 中为两个版本分配独立的空缓存。对猫耳 FM、番茄畅听和哔哩哔哩分别测一次冷编译，再测 12 次缓存复用。舍弃前两次热身后，两种执行顺序各出现五次。先比较每款应用的中位数，再计算三款应用耗时比的几何平均。冷编译只有单次读数。
+
+Run `cache_pair.py` in a fresh Docker AVD with verified APKs, `selection.tsv` and a pair of binaries in each of `baseline/` and `candidate/`. It measures preparation and object reuse. No app or guest constructor is executed. Ratios below one favor the candidate. A replay checks the recorded data only.
+
+```sh
+python3 tests/store/cache_replay.py evidence --save cache.tsv
+python3 tests/store/cache_replay.py docs/measurements/cache-6ab92a4.tsv
+```
+
 ## 四组性能对照 · Four-way measurements
+
+必须保留 `all-houdini.log` 中的成功初始化记录。若初始化失败、输出不一致或缺少任一组，汇总会以非零状态退出。保留部分数据供诊断，不据此排名。
+
+Keep the successful initialization message in `all-houdini.log`. Initialization failure, missing modes and output mismatches invalidate a four-way comparison, even if another workload completed.
 
 [运行配置](https://github.com/2026March7th/AOTC-NG/blob/51b8befac726177844de4cabc7e5a81c77d95cff/.github/workflows/probe.yml)使用同一台临时宿主上的四个干净模拟器，随机轮换模式。每项 12 个样本，前两个预热。各模式先取各项后十次的中位数，再对耗时比值求几何平均。调用线程 CPU 时间不包含新建线程的 CPU 时间。Houdini 只用于许可覆盖的临时对照，发布包不包含该翻译器。
 

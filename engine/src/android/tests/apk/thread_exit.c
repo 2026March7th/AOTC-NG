@@ -2,6 +2,7 @@
 /* Check two independent exit paths in translated ARM64 code. */
 #include <dlfcn.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <unistd.h>
 
 typedef struct {
@@ -32,7 +33,38 @@ static void* worker(void* arg) {
     return state;
 }
 
+static pthread_once_t outer = PTHREAD_ONCE_INIT, inner = PTHREAD_ONCE_INIT;
+static atomic_int calls;
+static int initialized;
+
+static void init_inner(void) {
+    atomic_fetch_add(&calls, 1);
+    initialized = 41;
+}
+static void init_outer(void) {
+    atomic_fetch_add(&calls, 1);
+    usleep(10000);
+    if (!pthread_once(&inner, init_inner)) ++initialized;
+}
+static void* once_worker(void* arg) {
+    for (int i = 0; i < 64; ++i)
+        if (pthread_once(&outer, init_outer) || initialized != 42) return NULL;
+    return arg;
+}
+static int check_once(void) {
+    pthread_t threads[4];
+    size_t made = 0;
+    while (made < 4 && !pthread_create(&threads[made], NULL, once_worker, &initialized)) ++made;
+    int ok = made == 4;
+    for (size_t i = 0; i < made; ++i) {
+        void* result = NULL;
+        if (pthread_join(threads[i], &result) || result != &initialized) ok = 0;
+    }
+    return ok && atomic_load(&calls) == 2;
+}
+
 int check_thread_exit(void) {
+    if (!check_once()) return 0;
     ExitCheck state = {.add = dlsym(RTLD_DEFAULT, "__cxa_thread_atexit_impl")};
     if (!state.add || pthread_key_create(&state.key, key_end)) return 0;
     int ok = 1;
