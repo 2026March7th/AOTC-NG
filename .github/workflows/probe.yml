@@ -82,25 +82,28 @@ jobs:
                   sh("input tap 640 232")
                   time.sleep(1)
                   capture("menu")
-                  for label in ["原文阅读","原版阅读","本地阅读","原文打开","原版打开","普通阅读","原文模式","普通模式","原版模式","原文"]:
-                      if tap("menu",label):
-                          time.sleep(5)
-                          if capture("reading") and stable():
-                              sh("input swipe 355 1030 355 200 850")
+                  def popup():
+                      return pid.isdigit() and sh('pidof '+PKG)==pid and foreground(PKG) and ' u0 PopupWindow:' in sh('dumpsys window | grep -m1 mCurrentFocus=')
+                  if popup() and any(n.get('text')=='切边设置' and n.get('package')==PKG and n.get('bounds')=='[405,571][692,613]' for n in ET.parse(folder/'menu.xml').iter('node')):
+                      sh('input tap 520 592')
+                      time.sleep(4)
+                      capture('crop')
+                      for label in ['下一页','下页','>','下一张']:
+                          if tap('crop',label):
                               time.sleep(2)
-                              capture("swiped")
-                          return
-                  if stable() and not any(n.get('text')=='aotc-pages' for n in ET.parse(folder/'menu.xml').iter('node')):
-                      sh("input keyevent KEYCODE_BACK")
-                      time.sleep(1)
-              capture("again")
-              if tap("again","更多"):
-                  time.sleep(1)
-                  capture("options")
-                  for label in ["阅读设置","设置","通用设置","更多设置","系统设置","偏好设置"]:
-                      if tap("options",label):
+                              capture('next')
+                              break
+                      if stable():
+                          sh('input keyevent KEYCODE_BACK')
                           time.sleep(1)
-                          capture("settings")
+              capture('final')
+              if tap('final','更多'):
+                  time.sleep(1)
+                  capture('options')
+                  for label in ['阅读设置','设置','通用设置','更多设置','系统设置','偏好设置']:
+                      if tap('options',label):
+                          time.sleep(1)
+                          capture('settings')
                           return
           
           EXPERIMENT
