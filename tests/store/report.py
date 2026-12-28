@@ -12,7 +12,7 @@ FIELDS = ("mode", "package", "version", "status", "abi", "loaded", "mapped", "co
           "action", "new_labels", "removed_labels", "back_sent", "back_delta", "restored", "assertion", "move",
           "api", "shard", "aot_ready", "privacy", "guest", "feature", "feature_changed", "background",
           "resumed", "playback", "controls", "crash", "anr", "backend_calls", "object_hits",
-          "dispatch_entries", "translation_ms", "missing_imports", "bridge_errors", "reported_jit_fills",
+          "dispatch_entries", "translation_ms", "missing_imports", "bridge_errors", "platform_misses", "reported_jit_fills",
           "host_helper", "aot_dispatches", "jit_dispatches", "jit_fills", "static_build_ms",
           "static_load_ms", "jit_ms", "compile_wait_ms", "fault_blocks", "fault_instructions",
           "dynamic_calls", "dynamic_builds", "dynamic_links", "dynamic_changes", "dynamic_ms",
@@ -135,6 +135,14 @@ def read_results(folder, restart=0, *, include_timings=True, unprepared=False):
                 errors = re.findall(r"aotc-fatal: ([A-Z_]+(?: [\w.+-]+\.so\+0x[\da-fA-F]+)?)", failures)
                 if errors:
                     row["bridge_errors"] = ",".join(dict.fromkeys(errors))
+                # Keep bridge_errors byte-compatible with the pinned daily matrix.
+                # Outside-window failures include a host ELF offset after the
+                # category. Do not publish symbol text, paths or return addresses.
+                misses = re.findall(r"aotc-fatal: NO_CODE outside guest text: "
+                                    r"([A-Za-z0-9_][A-Za-z0-9_.+-]*\.so\+0x[0-9a-fA-F]+)(?= |$)",
+                                    failures, re.MULTILINE)
+                if misses:
+                    row["platform_misses"] = ",".join(dict.fromkeys(misses))
                 actions = row.get("actions", [])
                 if actions:
                     row["controls"] = " > ".join(a["label"] for a in actions)

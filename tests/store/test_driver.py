@@ -808,7 +808,10 @@ class DriverTest(unittest.TestCase):
             path.parent.mkdir(parents=True)
             rows = [dict(mode="aotc", package="a", status="unavailable"),
                     dict(mode="aotc", package="b", status="left-app", tapped=True,
-                         tap=["scroll", 1, 2, 3, 4]),
+                         tap=["scroll", 1, 2, 3, 4],
+                         failures=["E aotc-fatal: NO_CODE outside guest text: " + value for value in (
+                             "libart.so+0x923290 (symbol) LR=0x20", "libart.so+0x923290",
+                             "/data/private.so+0x1", "bad.so+0x123xyz", "libart.so+0x94afd0 (other)")]),
                     dict(mode="aotc", package="c", status="observed", tapped=True,
                          tap=["Settings", 10, 20], missing=["regcomp"],
                          failures=["E aotc-fatal: NO_CODE libtest.so+0x42 LR=0x10"],
@@ -821,6 +824,10 @@ class DriverTest(unittest.TestCase):
             self.assertNotIn("backend_calls", records["aotc", "a", "-"])
             app = records["aotc", "c", "-"]
             self.assertEqual(app["bridge_errors"], "NO_CODE libtest.so+0x42")
+            self.assertNotIn("platform_misses", app)
+            host = records["aotc", "b", "-"]
+            self.assertEqual(host["bridge_errors"], "NO_CODE")
+            self.assertEqual(host["platform_misses"], "libart.so+0x923290,libart.so+0x94afd0")
             self.assertEqual((app["backend_calls"], app["object_hits"], app["dispatch_entries"],
                               app["translation_ms"], app["missing_imports"]), (2, 1, 49, 1.7, "regcomp"))
             with path.open("a") as out:
