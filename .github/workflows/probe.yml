@@ -1,188 +1,27 @@
-name: ARM64 AOT and fallback store regression
+name: Offline stack and driver regression
 on:
   push:
     branches: [verify/arm64-apk]
 permissions:
   contents: read
-  actions: read
 jobs:
-  apps:
+  verify:
     if: github.repository == '2026March7th/AOTC-NG'
     runs-on: ubuntu-24.04
-    timeout-minutes: 22
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0, 1]
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Prepare system bridge probe
+      - name: Exercise the public JVM interface and review the scripts
         run: |
-          mkdir -p smoke/evidence
-          cp tests/store/{*.py,*.sh,*.tsv} smoke/
-          cd smoke
-          (cd ../prebuilt && sha256sum -c SHA256SUMS)
-          cp ../prebuilt/libaotc.so ../prebuilt/bin/aotc-prepare .
-          echo "1dea710dd456d740d665a931e380eaf8feb6a5ffa8930f3339ecec923bdd0f42  libaotc.so" | sha256sum -c -
-          export AOTC_DAILY=1
-          n=${{ matrix.shard }}
-          cp -r ../tests/store/document .
-          if [ ! -e "$ANDROID_HOME/build-tools/34.0.0/aapt" ] || [ ! -e "$ANDROID_HOME/platforms/android-34/android.jar" ]; then
-            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'build-tools;34.0.0' 'platforms;android-34' > tools.log
-          fi
-          bash document/build.sh
-          cat > inspect_document.py <<'EXPERIMENT'
-          import time
-          from PIL import Image
-          from drive import sh,adb,shot,foreground
-          from yingyongbao import dump_ui
-          PKG="com.jujie.xbreader"
-          
-          def inspect_pdf(row,folder):
-              if row['package']!=PKG or not row.get("resumed"):return
-              pid=sh('pidof '+PKG)
-              out=[pid]
-              def capture(name):
-                  out.append(sh('dumpsys window | grep -m1 mCurrentFocus='))
-                  out.append(sh('pidof '+PKG))
-                  (folder/(name+'.xml')).write_text(dump_ui(sh))
-                  f=folder/(name+'.png')
-                  shot(f)
-                  (folder/'session.txt').write_text('\n'.join(out))
-                  with Image.open(f)as im:
-                      pixels=im.convert('RGB').crop((70,220,650,1010))
-                      return max(pixels.getcolors(500000))[0]>200000 and max(pixels.getcolors(500000))[1][0]>160 and max(pixels.getcolors(500000))[1][1]<100
-              capture("initial")
-              out.append(sh("am start -W -n 'org.aotc.document/.Source$Open'",seconds=24))
-              import xml.etree.ElementTree as ET
-              def stable():
-                  return pid.isdigit() and sh('pidof '+PKG)==pid and foreground(PKG) and ' '+PKG+'/' in sh('dumpsys window | grep -m1 mCurrentFocus=')
-              def tap(name,label,bounds=None):
-                  root=ET.parse(folder/(name+'.xml'))
-                  targets=[n for n in root.iter('node')if n.get('text')==label and n.get('package')==PKG and n.get('enabled')=='true']
-                  if len(targets)!=1:return False
-                  n=targets[0]
-                  if bounds and n.get('bounds')!=bounds:return False
-                  if label=='取消' and (n.get('resource-id')!='android:id/button2' or not any('云端重排会将您的文件上传' in a.get('text','') for a in root.iter('node'))):return False
-                  import re
-                  x,y,u,v=map(int,re.findall('[0-9]+',n.get('bounds')))
-                  if not stable():return False
-                  sh(f'input tap {(x+u)//2} {(y+v)//2}')
-                  return True
-              time.sleep(5)
-              capture("intent")
-              if not tap("intent","取消"):return
-              time.sleep(5)
-              capture("settled")
-              root=ET.parse(folder/'settled.xml')
-              if not stable() or not any(n.get('text')=='aotc-pages' for n in root.iter('node')):return
-              if tap("settled","更多"):
-                  time.sleep(1)
-                  capture("options")
-                  if tap("options","软件设置"):
-                      time.sleep(1)
-                      capture("settings")
-                      if not tap('settings','PDF阅读设置'):return
-                      time.sleep(1)
-                      capture('preferences')
-                      for label in ['PDF原版','原版','原版阅读','原版模式','原版显示','原版阅读模式','原文','原文阅读','PDF原版阅读','原版PDF']:
-                          if tap('preferences',label):
-                              time.sleep(1)
-                              capture('selected')
-                              for i in range(4):
-                                  if not stable():return
-                                  sh("input keyevent KEYCODE_BACK")
-                                  time.sleep(1)
-                                  name='back'+str(i)
-                                  capture(name)
-                                  if tap(name,'书架'):
-                                      time.sleep(2)
-                                      capture('shelf')
-                                      if tap('shelf','aotc-pages'):
-                                          time.sleep(5)
-                                          if capture('page') and stable():
-                                              sh("input swipe 355 1030 355 200 850")
-                                              time.sleep(2)
-                                              capture('scroll')
-                                      return
-                              return
-                      if stable():
-                          sh("input swipe 356 1020 356 360 660")
-                          time.sleep(1)
-                          capture("lower")
-          
-          EXPERIMENT
-          sed -i '/row\["status"\] = exercise(row, folder, restart=bool(attempt))/a\        import inspect_document; inspect_document.inspect_pdf(row, folder)' drive.py
-          grep -F "import inspect_document" drive.py
-          case "$n" in
-            0|1) export AOTC_PACKAGES="com.jujie.xbreader" ;;
-            *) exit 1 ;;
-          esac
-          SHARD=0 TOTAL=1 python3 -u fetch_qq.py | tee evidence/fetch.log
-          cp selection.tsv evidence/
-          du -sh arm64-v8a
-      - name: Create a clean x86-64 AVD
-        run: |
-          set -eu
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-          sdkmanager --list --channel=3 > packages.txt 2>sdkerr.log
-          awk '$1 ~ /system-images;android-(3[67]|Cinn).*;x86_64$/ {print $1}' packages.txt | tee smoke/evidence/available.txt
-          api=${{ matrix.shard }}
-          if [ "$((api%2))" = 0 ]; then image='system-images;android-36.1;google_apis;x86_64'; else image='system-images;android-37.0;google_apis;x86_64'; fi
-          echo "Image: $image"
-          test -n "$image"
-          target=$(echo "$image" | cut -d';' -f2)
-          sdkmanager --install "emulator" "$image" >sdk.log 2>&1 || { tail -c 1200 sdk.log; exit 1; }
-          tail -c 900 sdk.log; echo
-          find "$ANDROID_HOME/system-images" -name system.img || true
-          sdkmanager --list_installed | grep -E 'emulator|system-images'
-          export ANDROID_AVD_HOME="$PWD/smoke/avd"
-          mkdir -p "$ANDROID_AVD_HOME"
-          echo no | avdmanager create avd -f -n aotc -k "$image" -d pixel_2 -p "$ANDROID_AVD_HOME/aotc.avd" || {
-            imagefile=$(find "$ANDROID_HOME/system-images" -path "*/$target/google_apis/x86_64/system.img" -print -quit)
-            test -s "$imagefile"
-            mkdir -p "$ANDROID_AVD_HOME/aotc.avd"
-            printf 'AvdId=aotc\nabi.type=x86_64\nhw.cpu.arch=x86_64\nhw.lcd.width=1080\nhw.lcd.height=1920\nhw.lcd.density=420\nhw.gpu.enabled=yes\nimage.sysdir.1=system-images/%s/google_apis/x86_64/\ntag.id=google_apis\ndisk.dataPartition.size=6G\n' "$target" > "$ANDROID_AVD_HOME/aotc.avd/config.ini"
-          }
-          printf 'avd.ini.encoding=UTF-8\npath=%s/aotc.avd\ntarget=%s\n' "$ANDROID_AVD_HOME" "$target" > "$ANDROID_AVD_HOME/aotc.ini"
-          sed -i '/^disk.dataPartition.size/d' "$ANDROID_AVD_HOME/aotc.avd/config.ini"
-          echo 'disk.dataPartition.size=6144M' >> "$ANDROID_AVD_HOME/aotc.avd/config.ini"
-          df -h .
-          cat >Dockerfile <<'DOCKER'
-          ARG BASE
-          FROM ${BASE}
-          RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends iptables util-linux python3 python3-pil libpulse0 libnss3 libgl1 libx11-6 libxcb1 libxcomposite1 libxkbcommon0 libxdamage1 libxfixes3 libxrandr2 libasound2t64 libdbus-1-3 libfontconfig1 libxext6 libxrender1 libxshmfence1 libxkbcommon-x11-0 libx11-xcb1 libxtst6 libxi6 libsm6 libusb-1.0-0 libvulkan1
-          DOCKER
-          mkdir -p empty-context
-          for base in ubuntu:24.04 mirror.gcr.io/library/ubuntu:24.04 public.ecr.aws/ubuntu/ubuntu:24.04; do
-            timeout 190 docker build --build-arg "BASE=$base" -t bridge-ci empty-context -f Dockerfile && break
-          done
-          docker image inspect bridge-ci >/dev/null
-      - name: Exercise in an isolated AVD with public web access
-        run: |
-          docker network create avd-web
-          cat > smoke/web.sh <<'WEB'
-          # Apply rules inside the ephemeral container before starting the emulator.
-          set -eu
-          iptables -P OUTPUT DROP
-          iptables -A OUTPUT -o lo -j ACCEPT
-          for net in 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16 224.0.0.0/4; do
-            iptables -A OUTPUT -d "$net" -j REJECT
-          done
-          iptables -A OUTPUT -p udp --dport 53 -j ACCEPT
-          iptables -A OUTPUT -p tcp -m multiport --dports 53,80,443 -j ACCEPT
-          exec setpriv --no-new-privs --bounding-set=-net_admin,-net_raw bash -c 'python3 test_driver.py && bash run.sh'
-          WEB
-          docker run --rm --network avd-web --cap-add NET_ADMIN -e AOTC_QQ=1 -e AOTC_QQ_DIALOGS=1 -e AOTC_ONLY=1 -e AOTC_PROFILE=1 -e AOTC_PREPARE=1 -e AOTC_DOCUMENT=1 --device=/dev/kvm --shm-size=1g \
-            -v "$ANDROID_HOME:$ANDROID_HOME:ro" -e ANDROID_HOME \
-            -v "$PWD/smoke:$PWD/smoke" -w "$PWD/smoke" -e ANDROID_AVD_HOME="$PWD/smoke/avd" \
-            bridge-ci bash web.sh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: store-${{ matrix.shard }}
-          path: smoke/evidence/
-          if-no-files-found: warn
-          retention-days: 1
+          set -euo pipefail
+          bash tests/java_stack.sh
+          bash -n tests/store/document/build.sh
+          git diff --check HEAD
+          shellcheck tests/java_stack.sh tests/store/document/build.sh
+          python3 scripts/verify_logic.py
+          python3 tests/system_image.py
+          python3 tests/store/test_suite.py
+          python3 tests/store/test_call_bench.py
+          python3 scripts/test_review.py
