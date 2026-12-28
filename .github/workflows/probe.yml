@@ -9,7 +9,7 @@ jobs:
   apps:
     if: github.repository == '2026March7th/AOTC-NG'
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 22
     strategy:
       fail-fast: false
       matrix:
@@ -33,7 +33,7 @@ jobs:
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'build-tools;34.0.0' 'platforms;android-34' > tools.log
           fi
           bash document/build.sh
-          sed -i '/^adb shell wm density 280/a adb install --no-incremental document.apk | grep -Fx Success' run.sh
+          sed -i '/^adb shell wm size$/a adb install --no-incremental document.apk | grep -Fx Success' run.sh
           cat > inspect_document.py <<'EXPERIMENT'
           import time
           from PIL import Image
@@ -57,13 +57,41 @@ jobs:
                       return max(pixels.getcolors(500000))[0]>200000 and max(pixels.getcolors(500000))[1][0]>160 and max(pixels.getcolors(500000))[1][1]<100
               capture("initial")
               out.append(sh("am start -W -n 'org.aotc.document/.Source$Open'",seconds=24))
-              time.sleep(3)
-              capture("intent")
+              import xml.etree.ElementTree as ET
+              def stable():
+                  return pid.isdigit() and sh('pidof '+PKG)==pid and foreground(PKG) and ' '+PKG+'/' in sh('dumpsys window | grep -m1 mCurrentFocus=')
+              def tap(name,label,bounds=None):
+                  root=ET.parse(folder/(name+'.xml'))
+                  targets=[n for n in root.iter('node')if n.get('text')==label and n.get('package')==PKG and n.get('enabled')=='true']
+                  if len(targets)!=1:return False
+                  n=targets[0]
+                  if bounds and n.get('bounds')!=bounds:return False
+                  if label=='取消' and (n.get('resource-id')!='android:id/button2' or not any('云端重排会将您的文件上传' in a.get('text','') for a in root.iter('node'))):return False
+                  import re
+                  x,y,u,v=map(int,re.findall('[0-9]+',n.get('bounds')))
+                  if not stable():return False
+                  sh(f'input tap {(x+u)//2} {(y+v)//2}')
+                  return True
               time.sleep(5)
-              if capture("settled") and pid.isdigit() and sh("pidof "+PKG)==pid and foreground(PKG) and " "+PKG+"/" in sh('dumpsys window | grep -m1 mCurrentFocus='):
-                  out.append(sh("input swipe 355 1050 355 180 680"))
+              capture("intent")
+              if not tap("intent","取消"):return
+              time.sleep(5)
+              opened=capture("settled")
+              if not opened and tap("settled","aotc-pages"):
+                  time.sleep(4)
+                  opened=capture("shelf")
+                  if not opened and tap("shelf","取消"):
+                      time.sleep(3)
+                      opened=capture("cancel")
+              if opened and stable():
+                  sh("input swipe 355 1030 355 200 850")
                   time.sleep(2)
                   capture("swiped")
+                  if stable():
+                      sh("input swipe 600 645 110 645 600")
+                      time.sleep(2)
+                      capture("horizontal")
+          
           EXPERIMENT
           sed -i '/row\["status"\] = exercise(row, folder, restart=bool(attempt))/a\        import inspect_document; inspect_document.inspect_pdf(row, folder)' drive.py
           grep -F "import inspect_document" drive.py
