@@ -17,6 +17,7 @@ com.didapinche.booking	c++_shared marsxlog msaoaidsec mmkv DidaCore Bugly-rqd ht
 com.dragon.read	c++_shared mmkv flipped dragoncore zoin keva jato sysoptimizer videodec monitorcollector-lib metasec_ml imagepipeline vcbasekit ttcrypto shadowhook sscronet ttheif_dec bdheif ttboringssl avmdlbase bytehook lynxsecurity lynxservice alog Encryptor npth lynxbase
 com.gstarmc.android	gstarcadmc
 com.jdd.motorfans	msaoaidsec secret tiger_tally ucrash alivcffmpeg all_in_one umeng-spy
+com.jujie.xbreader	xbreader umeng-spy
 com.lemon.lv	flipped keva jato metasec_ml sscronet gecko_encrypt res_pool
 com.meitu.wink	mmkv stephen_strange mttmo labdeviceinfo c++_shared Manis mtcrypt mtlabrecord vldp PVGLive vllog vlgru nativeff vlai MTLReportTool AIModelKit xcrash ffmpeg PVGVideoCodec mtmvcore mtmcollector ali-id-lib turingad pag httpelf aidetectionplugin glide-webp n Qt
 com.microsoft.emmx	oneds telclient mip_core_gn
