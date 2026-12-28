@@ -6,6 +6,8 @@ import re
 import time
 import xml.etree.ElementTree as ET
 
+import navigation
+
 FEATURES = (
     "本地播放", "播放", "试听", "立即播放", "播放全部", "开始播放", "继续播放", "Play", "Play all",
     "本地音乐", "本地视频", "开始游戏", "练习", "单机模式", "离线模式",
@@ -85,6 +87,13 @@ def choose(xml, pkg, accepted, used):
 PERMISSION_FOCUS = re.compile(r" (com\.(?:google\.)?android\.permissioncontroller)/")
 
 
+def dump_ui(sh):
+    # Android can report a null root, exit zero and leave the previous XML
+    # in place. Clear only the driver's scratch file before each observation.
+    path = "/data/local/tmp/aotc-ui.xml"
+    return sh(f": > {path} && uiautomator dump {path} >/dev/null && cat {path}", seconds=8)
+
+
 def deny_optional_prompt(sh):
     """Dismiss only Android's own deny button in a disposable AVD."""
     focus = sh("dumpsys window | grep -m1 'mCurrentFocus='")
@@ -92,7 +101,7 @@ def deny_optional_prompt(sh):
     if not owner:
         return False
     package = owner[1]
-    xml = sh("uiautomator dump /data/local/tmp/deny.xml >/dev/null && cat /data/local/tmp/deny.xml", seconds=8)
+    xml = dump_ui(sh)
     try:
         tree = ET.fromstring(xml)
     except ET.ParseError:
@@ -312,6 +321,26 @@ def resume_state(row, sh, foreground, pid, output):
         time.sleep(1)
 
 
+def return_after_tap(sh, foreground, pkg, pid, dismiss, privacy):
+    """Wait through a bounded permission handoff, never a switch to another app."""
+    attempts = 4 if privacy else 1
+    for attempt in range(attempts + 1):
+        if not pid or sh("pidof " + pkg).split() != pid:
+            return False
+        focus = sh("dumpsys window | grep -m1 'mCurrentFocus='")
+        if " " + pkg + "/" in focus:
+            if foreground(pkg):
+                return sh("pidof " + pkg).split() == pid
+        elif PERMISSION_FOCUS.search(focus):
+            if attempt < attempts and dismiss():
+                continue
+        elif "mCurrentFocus=null" not in focus:
+            return False
+        if attempt < attempts:
+            time.sleep(1)
+    return False
+
+
 def exercise(row, folder, component, pid):
     from drive import changed_pixels, foreground, sh, shot
 
@@ -331,14 +360,25 @@ def exercise(row, folder, component, pid):
 
     reader = pkg == "com.xs.fm" and row.get("version") == "6.8.6.32"
     translate = (pkg, row.get("version")) == TRANSLATE
+    route = navigation.ROUTES.get((pkg, row.get("version")))
+
+    def selection(xml):
+        choice, labels = choose(xml, pkg, not dialogs or row.get("privacy"), {a["label"] for a in actions})
+        if not route or (choice and choice[0] != "feature"):
+            return choice, labels
+        text = "\n".join(labels)
+        if RESTRICTED.search(text) or (POLICY.search(text) and set(AGREE).intersection(labels)):
+            return None, labels
+        return navigation.choose(xml, pkg, route, actions), labels
+
     if translate:
         row["translation_verified"] = False
     deferred = 0
-    for step in range(15 if reader else 8):
+    for step in range(15 if reader else 11 if route else 8):
         if dismiss_permission():
             continue
-        xml = sh("uiautomator dump /data/local/tmp/ui.xml >/dev/null && cat /data/local/tmp/ui.xml", seconds=8)
-        choice, labels = choose(xml, pkg, not dialogs or row.get("privacy"), {a["label"] for a in actions})
+        xml = dump_ui(sh)
+        choice, labels = selection(xml)
         if not has_focus():
             # A permission request may arrive while uiautomator is waiting
             # for idle. Never tap coordinates from the now stale XML.
@@ -387,12 +427,19 @@ def exercise(row, folder, component, pid):
                     continue
                 choice = dismiss
         if not choice:
-            if (reader and step < 8) or (not labels and step < 5) or (step < 3 and
+            # The first usable hierarchy can arrive well after a splash page.
+            loading = route and (not labels or navigation.loading(pkg, labels))
+            if ((reader or loading) and step < 8) or (not labels and step < 5) or (step < 3 and
                     (step == 0 or (actions and actions[-1]["role"] == "privacy"))):
                 time.sleep(3)
                 continue
             break
         role, label, x, y = choice
+        if route and role in {"dismiss", "feature"}:
+            # A guide can cover the tab, or move its label, during startup.
+            confirm = dump_ui(sh)
+            if selection(confirm)[0] != choice:
+                continue
         focus = sh("dumpsys window | grep -m1 'mCurrentFocus='")
         if " " + pkg + "/" not in focus or not foreground(pkg) or sh("pidof " + pkg).split() != pid:
             if dismiss_permission():
@@ -401,25 +448,38 @@ def exercise(row, folder, component, pid):
         if sh(f"input tap {x} {y}"):
             return "input-failed"
         action = dict(role=role, label=label, x=x, y=y)
+        if route and role == "feature":
+            action["verified"] = False
         actions.append(action)
         row[role] = True
         time.sleep(3)
-        if not has_focus():
-            # The first-run transition can outlive Android's permission window.
-            # Never reuse a PID or inject a tap while another app has focus.
-            for _ in range(4 if reader and role == "privacy" else 1):
-                if sh("pidof " + pkg).split() != pid:
-                    return "left-app"
-                dismiss_permission()
-                if has_focus():
-                    break
-                time.sleep(1)
-            else:
-                return "left-app"
+        if not return_after_tap(sh, foreground, pkg, pid, dismiss_permission, role == "privacy"):
+            return "left-app"
         after = shot(folder / f"after-{step}.png")
         action["change"] = changed_pixels(before, after)
         if role == "feature":
             row["feature_changed"] = row.get("feature_changed", False) or action["change"] >= 0.02
+            if route:
+                index = sum(a["role"] == "feature" for a in actions)
+                for attempt in range(2):
+                    result = dump_ui(sh)
+                    if not has_focus() or " " + pkg + "/" not in sh("dumpsys window | grep -m1 'mCurrentFocus='"):
+                        break
+                    nodes, _ = navigation.screen(result, pkg)
+                    if not navigation.arrived(nodes, pkg, route[index]):
+                        continue
+                    if route[index] == navigation.KAISHU:
+                        previous = navigation.styles(navigation.screen(confirm, pkg)[0])
+                        current = navigation.styles(nodes)
+                        counts = [len(previous), len(set(previous) - {""}), len(current), current.count("楷书")]
+                        action["styles"] = counts
+                        if not navigation.filter_pass(counts):
+                            continue
+                    action["verified"] = True
+                    break
+                if not action["verified"] or index == len(route) - 1:
+                    break
+                continue
             if translate:
                 continue
             if label in {"播放", "本地播放", "试听", "立即播放", "播放全部", "开始播放", "继续播放", "Play", "Play all"}:

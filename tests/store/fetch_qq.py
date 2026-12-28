@@ -25,7 +25,7 @@ def download(url, path):
         # follow it or append APK bytes to its response body.
         time.sleep(2)
         result = request()
-    elif result.returncode in (6, 7, 18, 28, 52, 55, 56, 92):
+    elif result.returncode in (6, 7, 18, 28, 35, 52, 55, 56, 92):
         resume = path.is_file() and path.stat().st_size
         result = request("--continue-at", "-") if resume else request()
     if result.returncode or result.stdout not in ("200", "206"):
