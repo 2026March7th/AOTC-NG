@@ -13,6 +13,8 @@
 #include "common/utilities/common.h"
 #include <dlfcn.h>
 #include <pthread.h>
+#include <stdio.h>
+#include <unistd.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdatomic.h>
@@ -376,18 +378,97 @@ uint64_t bridge_jni_created_vms(void) {
 
 /* ART runtime/thread.h declares static Thread* CurrentFromGdb(). Preserve
    the opaque identity (including null on detached threads) without guessing
-   a TLS offset. platform_entry already checked the exact symbol and address.
+   a TLS offset. dispatch_platform already checked the exact symbol and address.
    Require the same loaded image that services this VM's GetEnv. */
+typedef void* (*CurrentThread)(void);
+static _Thread_local CurrentThread current_thread;
+
 static void art_current_thread(CPU* c, void* data) {
-    typedef void* (*CurrentThread)(void);
-    X(0) = (uintptr_t)((CurrentThread)data)();
+    current_thread = (CurrentThread)data;
+    X(0) = (uintptr_t)current_thread();
+}
+
+static bool vm_owns(const void* image) {
+    Dl_info owner;
+    return j.started && image && dladdr((const void*)(*j.vm)->GetEnv, &owner) && owner.dli_fbase == image;
 }
 
 uint64_t bridge_jni_current_thread(const void* image, void* address) {
-    Dl_info owner;
-    if (!j.started || !image || !address ||
-        !dladdr((const void*)(*j.vm)->GetEnv, &owner) || owner.dli_fbase != image) return 0;
+    if (!address || !vm_owns(image)) return 0;
     return bridge_export("ART::Thread::CurrentFromGdb", art_current_thread, address);
+}
+
+/* ART's private stack walker needs the mutator lock and a platform ostream.
+   Use a fresh Throwable for the current managed stack instead. No guest
+   pointers or C++ objects cross into JNI. The caller owns a local frame. */
+static bool print_java_stack(JNIEnv* env) {
+    jclass throwable = (*env)->FindClass(env, "java/lang/Throwable");
+    if (!throwable) return false;
+    jmethodID init = (*env)->GetMethodID(env, throwable, "<init>", "()V");
+    if (!init) return false;
+    jmethodID trace = (*env)->GetMethodID(env, throwable, "getStackTrace", "()[Ljava/lang/StackTraceElement;");
+    if (!trace) return false;
+    jclass frame = (*env)->FindClass(env, "java/lang/StackTraceElement");
+    if (!frame) return false;
+    jmethodID format = (*env)->GetMethodID(env, frame, "toString", "()Ljava/lang/String;");
+    if (!format) return false;
+    jobject snapshot = (*env)->NewObject(env, throwable, init);
+    if ((*env)->ExceptionCheck(env) || !snapshot) return false;
+    jobjectArray stack = (*env)->CallObjectMethod(env, snapshot, trace);
+    if ((*env)->ExceptionCheck(env) || !stack) return false;
+    jsize count = (*env)->GetArrayLength(env, stack);
+    if (!count) return fputs(" (no managed stack frames)\n", stderr) >= 0;
+    for (jsize i = 0; i < count; ++i) {
+        jobject item = (*env)->GetObjectArrayElement(env, stack, i);
+        if (!item) return false;
+        jstring text = (*env)->CallObjectMethod(env, item, format);
+        if ((*env)->ExceptionCheck(env) || !text) return false;
+        const char* utf = (*env)->GetStringUTFChars(env, text, NULL);
+        if (!utf) return false;
+        int result = fprintf(stderr, "  at %s\n", utf);
+        (*env)->ReleaseStringUTFChars(env, text, utf);
+        (*env)->DeleteLocalRef(env, text);
+        (*env)->DeleteLocalRef(env, item);
+        if (result < 0) return false;
+    }
+    return true;
+}
+
+/* Only the standard diagnostic stream, self and no suspension/lock
+   inspection. Validate the exact data symbol without reading the object. */
+bool bridge_jni_dump_stack(const void* image, uint64_t* args) {
+    if (!current_thread || !args[0] || !args[1] || (uint8_t)args[2] || (uint8_t)args[3] ||
+        !vm_owns(image) || (uintptr_t)current_thread() != args[0]) return false;
+    Dl_info stream;
+    void* address = (void*)(uintptr_t)args[1];
+    if (!dladdr(address, &stream) || stream.dli_saddr != address || !stream.dli_fname ||
+        !stream.dli_sname || strcmp(stream.dli_sname, "_ZNSt3__14cerrE")) return false;
+    const char* file = strrchr(stream.dli_fname, '/');
+    if (!file || strcmp(file, "/libc++.so")) return false;
+
+    JNIEnv* env = NULL;
+    if ((*j.vm)->GetEnv(j.vm, (void**)&env, JNI_VERSION_1_6) != JNI_OK || !env) return false;
+    jthrowable pending = (*env)->ExceptionOccurred(env);
+    if (pending) (*env)->ExceptionClear(env);
+    bool ok = false;
+    if ((*env)->PushLocalFrame(env, 8) == JNI_OK) {
+        ok = print_java_stack(env);
+        (*env)->PopLocalFrame(env, NULL);
+    }
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+        ok = false;
+    }
+    if (pending) {
+        if ((*env)->Throw(env, pending) != JNI_OK) ok = false;
+        (*env)->DeleteLocalRef(env, pending);
+    }
+    if (!ok) return false;
+    /* No monitor walk. Approximate ART's main-thread priority by the
+       Android process leader. Other threads have default priority. */
+    enum { DUMP_MAIN = 0, DUMP_DEFAULT = 3 };
+    args[0] = gettid() == getpid() ? DUMP_MAIN : DUMP_DEFAULT;
+    return true;
 }
 
 uint64_t bridge_jni_symbol_by_jni_name(const char* jni_name) {

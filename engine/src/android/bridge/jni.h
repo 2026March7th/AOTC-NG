@@ -14,6 +14,7 @@ bool bridge_jni_bootstrap(JavaVM* vm);
 uint64_t bridge_jni_guest_vm(void);
 uint64_t bridge_jni_created_vms(void);
 uint64_t bridge_jni_current_thread(const void* image, void* address);
+bool bridge_jni_dump_stack(const void* image, uint64_t* args);
 uint64_t bridge_jni_symbol_by_jni_name(const char* jni_name);
 JNIEnv* bridge_jni_host(uint64_t guest_env);
 uint64_t bridge_jni_env(JNIEnv* host);
