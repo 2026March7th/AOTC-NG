@@ -33,6 +33,8 @@ python3 tests/store/daily_matrix.py baseline 277bba41be4d217fb2579db95fdb9f4cd23
 - `fault_blocks` 记录最近的已登记入口。`fault_instructions` 仅记录宿主指令区间对应的 ARM64 来源。`jit_percent` 的分母仅含分派表计数，不含直连调用。`jit_fills` 为成功补编次数。编译、加载和锁等待时间按进程累计，不等同于冷启动延迟。
 - `prepare` 在新建的测试环境中按 [33 款应用的启动清单](startup.tsv)预编译指定的库。只发布准备成功且未执行来宾代码的私有目录，单列准备耗时和启动时缓存命中。其他应用保留 `no-recipe`。测试与性能对照要分别报告预编译、缓存和诊断开关。
 - 对照启动时，在临时模拟器容器内设 `AOTC_ONLY=1 AOTC_PREPARE=1 AOTC_PREPARE_PAIR=1`，保持重复启动关闭。每个分片随机排列两次全新安装。未准备的记录在 `unprepared/aotc`，准备组在 `aotc`。用 `python tests/store/prepare_pair.py RESULTS SHA256 OUT.tsv --packages "包名列表"` 核对两端的 APK、桥文件、执行顺序与分片。准备失败仍归入准备组。
+- `tapped` 包含协议、引导、关闭与重试。用 [interactions.py](interactions.py) 按操作角色复算，详见[第五轮记录](../../docs/review/round-5.md)。`daily_matrix.py` 和 `interactions.py` 都接受 `--packages 包名1 包名2`，省略时检查全部 120 款。显式指定子集可以保留没有下载成功的样本。
+- [navigation.py](navigation.py) 为固定包名和版本定义目标页。脚本在点击前复核同一控件和窗口，随后核对选中状态或目标页特征。书法字典大全的楷书筛选还要求原列表包含至少两种书体，筛选后至少两条可见作品且全部为楷书。
 - `recovered` 要求进入前台、进入后台、原进程恢复且未观测到崩溃和 ANR。`feature_changed` 仅代表点击后的页面变化。协议、弹窗和页面切换不能代替播放、保存或重开文档等核心功能断言。
 - 番茄畅听的 `listening_pass` 要求同一轮内出现播放、有效音频、暂停、续播、后台播放、正的进度增量、ARM64 执行及原进程恢复。Google 翻译的 `translation_pass` 要求在英语到西班牙语的界面输入测试词 `sunflower`，看到 `girasol`，且无翻译错误并通过执行和恢复检查。网络错误仍算功能未通过。
 - `fetch.log` 保留传输退出码和 HTTP 状态，另列 `hash-mismatch`、`bad-zip` 和 `abi-mismatch`。只安装来源、摘要和架构均匹配的样本。

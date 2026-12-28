@@ -1,0 +1,17 @@
+api	package	version	shard	actions
+36	cn.etouch.ecalendar	10.1.10	store-0	"[[""privacy"",""同意"",0.53495]]"
+36	cn.missevan	6.8.4	store-0	"[[""privacy"",""同意"",0.63109],[""feature"",""发现"",0.00399,true],[""feature"",""广播剧"",0.0,false]]"
+36	com.baidu.searchcraft	6.0.0.10	store-0	"[[""privacy"",""同意并继续"",0.69978],[""feature"",""全网搜索"",0.02848,true],[""feature"",""Ai搜索"",0.06913,true]]"
+36	com.dragon.read	7.4.9.32	store-2	[]
+36	com.jujie.xbreader	5.13.0	store-2	[]
+36	com.shuqi.controller	12.7.3.271	store-0	"[[""privacy"",""同意并继续"",0.74628],[""dismiss"",""知道了"",0.97893],[""feature"",""分类"",0.39193,true],[""feature"",""书架"",0.98043,false]]"
+36	com.tencent.news	8.1.00	store-2	"[[""privacy"",""同意"",0.70546],[""feature"",""视频"",0.8303,true],[""feature"",""要闻"",0.79717,true]]"
+36	com.zivn.cloudbrush3	2.5.8	store-2	"[[""privacy"",""同意"",0.99658],[""feature"",""发现"",0.7104,true],[""feature"",""精选"",0.70566,true],[""feature"",""楷"",0.14924,true,[5,3,5,5]]]"
+37	cn.etouch.ecalendar	10.1.10	store-1	[]
+37	cn.missevan	6.8.4	store-1	[]
+37	com.baidu.searchcraft	6.0.0.10	store-1	"[[""privacy"",""同意并继续"",0.69978],[""feature"",""全网搜索"",0.02848,true],[""feature"",""Ai搜索"",0.0658,true]]"
+37	com.dragon.read	7.4.9.32	store-3	[]
+37	com.jujie.xbreader	5.13.0	store-3	[]
+37	com.shuqi.controller	12.7.3.271	store-1	[]
+37	com.tencent.news	8.1.00	store-3	"[[""privacy"",""同意"",0.70547],[""feature"",""视频"",0.83071,true],[""feature"",""要闻"",0.79759,true]]"
+37	com.zivn.cloudbrush3	2.5.8	store-3	"[[""privacy"",""同意"",0.66903],[""feature"",""发现"",0.14287,true],[""feature"",""精选"",0.67549,true],[""feature"",""楷"",0.15088,true,[5,3,5,5]]]"
