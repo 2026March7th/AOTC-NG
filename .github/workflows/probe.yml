@@ -9,7 +9,7 @@ jobs:
   apps:
     if: github.repository == '2026March7th/AOTC-NG'
     runs-on: ubuntu-24.04
-    timeout-minutes: 27
+    timeout-minutes: 32
     strategy:
       fail-fast: false
       matrix:
@@ -18,99 +18,36 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: aotc-x86_64
+          run-id: 52410742295
+          github-token: ${{ github.token }}
+          path: smoke
       - name: Prepare system bridge probe
         run: |
           mkdir -p smoke/evidence
           cp tests/store/{*.py,*.sh,*.tsv} smoke/
           cd smoke
-          (cd ../prebuilt && sha256sum -c SHA256SUMS)
-          cp ../prebuilt/libaotc.so ../prebuilt/bin/aotc-prepare .
-          echo "1dea710dd456d740d665a931e380eaf8feb6a5ffa8930f3339ecec923bdd0f42  libaotc.so" | sha256sum -c -
+          sha256sum -c SHA256SUMS
           export AOTC_DAILY=1
           n=${{ matrix.shard }}
-          cp -r ../tests/store/document .
-          if [ ! -e "$ANDROID_HOME/build-tools/34.0.0/aapt" ] || [ ! -e "$ANDROID_HOME/platforms/android-34/android.jar" ]; then
-            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'build-tools;34.0.0' 'platforms;android-34' > tools.log
-          fi
-          bash document/build.sh
-          sed -i '/^benchmark native x86_64/i adb install --no-incremental document.apk | grep -Fx Success' run.sh
-          cat > inspect_document.py <<'EXPERIMENT'
-          import time
-          from PIL import Image
-          from drive import sh,adb,shot,foreground
-          from yingyongbao import dump_ui
-          PKG="com.jujie.xbreader"
-          
-          def inspect_pdf(row,folder):
-              if row['package']!=PKG or not row.get("resumed"):return
-              pid=sh('pidof '+PKG)
-              out=[pid]
-              def capture(name):
-                  out.append(sh('dumpsys window | grep -m1 mCurrentFocus='))
-                  out.append(sh('pidof '+PKG))
-                  (folder/(name+'.xml')).write_text(dump_ui(sh))
-                  f=folder/(name+'.png')
-                  shot(f)
-                  (folder/'session.txt').write_text('\n'.join(out))
-                  with Image.open(f)as im:
-                      pixels=im.convert('RGB').crop((70,220,650,1010))
-                      return max(pixels.getcolors(500000))[0]>200000 and max(pixels.getcolors(500000))[1][0]>160 and max(pixels.getcolors(500000))[1][1]<100
-              capture("initial")
-              out.append(sh("am start -W -n 'org.aotc.document/.Source$Open'",seconds=24))
-              import xml.etree.ElementTree as ET
-              def stable():
-                  return pid.isdigit() and sh('pidof '+PKG)==pid and foreground(PKG) and ' '+PKG+'/' in sh('dumpsys window | grep -m1 mCurrentFocus=')
-              def tap(name,label,bounds=None):
-                  root=ET.parse(folder/(name+'.xml'))
-                  targets=[n for n in root.iter('node')if n.get('text')==label and n.get('package')==PKG and n.get('enabled')=='true']
-                  if len(targets)!=1:return False
-                  n=targets[0]
-                  if bounds and n.get('bounds')!=bounds:return False
-                  if label=='取消' and (n.get('resource-id')!='android:id/button2' or not any('云端重排会将您的文件上传' in a.get('text','') for a in root.iter('node'))):return False
-                  import re
-                  x,y,u,v=map(int,re.findall('[0-9]+',n.get('bounds')))
-                  if not stable():return False
-                  sh(f'input tap {(x+u)//2} {(y+v)//2}')
-                  return True
-              time.sleep(5)
-              capture("intent")
-              if not tap("intent","取消"):return
-              time.sleep(5)
-              capture("settled")
-              root=ET.parse(folder/'settled.xml')
-              if not stable() or not any(n.get('text')=='aotc-pages' for n in root.iter('node')):return
-              if any(n.get('resource-id')==PKG+':id/izeni7' and n.get('bounds')=='[596,166][684,298]' for n in root.iter('node')):
-                  sh("input tap 640 232")
-                  time.sleep(1)
-                  capture("menu")
-                  def popup():
-                      return pid.isdigit() and sh('pidof '+PKG)==pid and foreground(PKG) and ' u0 PopupWindow:' in sh('dumpsys window | grep -m1 mCurrentFocus=')
-                  if popup() and any(n.get('text')=='切边设置' and n.get('package')==PKG and n.get('bounds')=='[405,571][692,613]' for n in ET.parse(folder/'menu.xml').iter('node')):
-                      sh('input tap 520 592')
-                      time.sleep(4)
-                      capture('crop')
-                      for i,label in enumerate(['itofp6','itofp6','igpc5']):
-                          name=['crop','second','third'][i]
-                          n=[n for n in ET.parse(folder/(name+'.xml')).iter('node') if n.get('resource-id')==PKG+':id/'+label and n.get("enabled")=="true" and n.get("clickable")=='true' and n.get('package')==PKG]
-                          if len(n)!=1 or not stable():return
-                          import re
-                          x,y,u,v=map(int,re.findall('[0-9]+',n[0].get('bounds')))
-                          sh(f'input tap {(x+u)//2} {(y+v)//2}')
-                          time.sleep(2)
-                          capture(['second','third','back'][i])
-                      if not stable():return
-                      sh("input keyevent KEYCODE_HOME")
-                      time.sleep(2)
-                      capture("home")
-                      out.append(sh("am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 -n com.jujie.xbreader/c0.e8.z3",seconds=24))
-                      time.sleep(2)
-                      capture('resumed')
-          
-          EXPERIMENT
-          sed -i '/row\["status"\] = exercise(row, folder, restart=bool(attempt))/a\        import inspect_document; inspect_document.inspect_pdf(row, folder)' drive.py
-          grep -F "import inspect_document" drive.py
+          nproc > evidence/host-cpus.txt
+          sed -i 's/-cores 2 /-cores 4 /' start-avd.sh
+          sed -i '/^adb shell wm density 280/a adb shell nproc >evidence/guest-cpus.txt' run.sh
+          sed -i '/^        if sh(f"input tap {x} {y}"):/i\        (folder / ("time-" + role + ".txt")).write_text(sh("date +%H:%M:%S.%3N"))' yingyongbao.py
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('run.sh')
+          s=p.read_text()
+          assert s.endswith("python3 -u drive.py aotc\n")
+          p.write_text(s+'''mkdir -p evidence/extra
+          mv evidence/aotc evidence/extra/
+          python3 -u drive.py aotc
+          ''')
+          PY
           case "$n" in
-            0|1) export AOTC_PACKAGES="com.jujie.xbreader" ;;
+            0|1) export AOTC_PACKAGES="tv.danmaku.bili" ;;
             *) exit 1 ;;
           esac
           SHARD=0 TOTAL=1 python3 -u fetch_qq.py | tee evidence/fetch.log
