@@ -1,116 +1,15 @@
-name: Rebuild and test Android ARM64 bridge
+name: ARM64 AOT and fallback store regression
 on:
   push:
     branches: [verify/arm64-apk]
 permissions:
   contents: read
+  actions: read
 jobs:
-  android:
-    if: github.repository == '2026March7th/AOTC-NG'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 36
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - name: Prepare pinned sources and check scripts
-        run: |
-          set -euxo pipefail
-          python3 scripts/verify_logic.py
-          python3 tests/system_image.py
-          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined,address tests/static_entries.c -o "$RUNNER_TEMP/static-entries"
-          "$RUNNER_TEMP/static-entries"
-          clang -std=c11 -Wall -Wextra -Werror tests/source_map.c -o "$RUNNER_TEMP/source-map"
-          "$RUNNER_TEMP/source-map"
-          clang -std=c11 -Wall -Wextra -Werror tests/placement.c -o "$RUNNER_TEMP/placement"
-          "$RUNNER_TEMP/placement"
-          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined tests/packed_reloc.c -o "$RUNNER_TEMP/packed"
-          "$RUNNER_TEMP/packed"
-          python3 scripts/test_review.py
-          python3 tests/store/test_suite.py
-          python3 tests/store/test_call_bench.py
-          bash tests/dynamic_memory.sh
-          clang -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -Iengine/src tests/object_arenas.c -o "$RUNNER_TEMP/object-arenas"
-          "$RUNNER_TEMP/object-arenas"
-          bash tests/device-fixture.sh
-          git init -q ScarletNX
-          git -C ScarletNX fetch -q --depth=1 https://github.com/scarletnx/ScarletNX.git 0f247545850ba123ba0e30045d08fa2c74bbc99e
-          git -C ScarletNX checkout -q FETCH_HEAD
-          clang -std=gnu2x -Wall -Wextra -Werror -fsanitize=undefined,address -Iengine/src -IScarletNX/src \
-            tests/format_args.c engine/src/android/bridge/args.c -o "$RUNNER_TEMP/format-args"
-          "$RUNNER_TEMP/format-args"
-          for f in scripts/*.sh engine/src/android/tests/apk/*.sh; do bash -n "$f"; done
-          echo "AOTC_WORK=$PWD" >> "$GITHUB_ENV"
-          echo "NDK=$ANDROID_HOME/ndk/26.3.11579264" >> "$GITHUB_ENV"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;26.3.11579264' >sdk.log 2>&1 || { tail -c 900 sdk.log; exit 1; }
-      - name: Record ABI metadata on missing calls
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          p=Path('engine/src/android/bridge/jni.c')
-          s=p.read_text().replace('static void art_current_thread(CPU* c, void* data) {','_Thread_local uint64_t diagnostic_identity;\nstatic void art_current_thread(CPU* c, void* data) {')
-          s=s.replace('X(0) = (uintptr_t)((CurrentThread)data)();','X(0) = diagnostic_identity = (uintptr_t)((CurrentThread)data)();')
-          p.write_text(s)
-          p=Path('engine/src/android/bridge/bridge.c')
-          s=p.read_text()
-          marker='            bdiag("NO_CODE outside guest text:'
-          assert s.count(marker)==1
-          s=s.replace(marker,'''            if (info.dli_sname && !strcmp(info.dli_sname, "_ZNK3art6Thread13DumpJavaStackERNSt3__113basic_ostreamIcNS1_11char_traitsIcEEEEbb")) {
-                          extern _Thread_local uint64_t diagnostic_identity;
-                          const char *caller = NULL, *stream = NULL, *sym;
-                          uint64_t base, at, vtable=0;
-                          if (c->x[1]) memcpy(&vtable, (const void*)(uintptr_t)c->x[1], sizeof(vtable));
-                          bool from_guest = linker_address(c->x[30], &caller, &base, &sym, &at);
-                          bool guest_vt = linker_address(vtable, &stream, &base, &sym, &at);
-                          const char* writer="_ZNSt6__ndk113basic_ostreamIcNS_11char_traitsIcEEE5writeEPKcl";
-                          aotc_logf(4, "aotc-diag","ARTCHECK","thread=%d same=%d receiver=%d flags=%d/%d caller=%s stream=%s write=%d scoped=%d host=%d",
-                              !!diagnostic_identity, diagnostic_identity==c->x[0], !!c->x[0], (int)(c->x[2]&1), (int)(c->x[3]&1),
-                              from_guest ? caller : "other", guest_vt ? stream : "other", !!linker_symbol(NULL,writer),
-                              !!linker_caller_symbol(c->x[30],writer,false), !!dladdr((void*)(uintptr_t)vtable,&(Dl_info){0}));
-                      }
-          '''+marker)
-          p.write_text(s)
-          PY
-      - name: Build graphics inputs and all engine objects
-        run: |
-          set -eu
-          tc="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
-          python3 scripts/jni_calls.py "$tc/bin/x86_64-linux-android26-clang" "$tc/sysroot/usr/include/jni.h" "$RUNNER_TEMP/jni_calls.inc"
-          python3 tests/jni_table.py "$tc/sysroot/usr/include/jni.h" "$RUNNER_TEMP/jni_calls.inc"
-          clang --version
-          cmake --version
-          bash scripts/prepare_gfx.sh
-          if ! bash scripts/build.sh; then
-            tail -90 scripts/build.log
-            for err in official/nb/full_objs/*.o.err official/nb/out/*.o.err; do
-              if [ -s "$err" ]; then echo "$err"; head -10 "$err"; fi
-            done
-            exit 1
-          fi
-          # Keep every diagnostic in the artifact, print each warning once.
-          grep 'warning:' scripts/build.log | LC_ALL=C sort -u || true
-          tail -36 scripts/build.log
-          bash scripts/package.sh
-          cd out
-          sha256sum libaotc.so aotc-prepare | tee SHA256SUMS
-          readelf -d libaotc.so | grep NEEDED
-          nm -D --defined-only libaotc.so > exports.txt
-          grep -E ' NativeBridgeItf$' exports.txt
-          grep -E ' aotc_translation_stats$' exports.txt
-          grep -E ' aotc_fallback_count$' exports.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: aotc-x86_64
-          path: |
-            out/libaotc.so
-            out/aotc-prepare
-            out/SHA256SUMS
-          if-no-files-found: error
   apps:
-    needs: android
     if: github.repository == '2026March7th/AOTC-NG'
     runs-on: ubuntu-24.04
-    timeout-minutes: 29
+    timeout-minutes: 18
     strategy:
       fail-fast: false
       matrix:
@@ -119,30 +18,57 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v5
-        with:
-          name: aotc-x86_64
-          path: smoke
       - name: Prepare system bridge probe
         run: |
           mkdir -p smoke/evidence
           cp tests/store/{*.py,*.sh,*.tsv} smoke/
           cd smoke
-          sha256sum -c SHA256SUMS
+          (cd ../prebuilt && sha256sum -c SHA256SUMS)
+          cp ../prebuilt/libaotc.so ../prebuilt/bin/aotc-prepare .
+          echo "1dea710dd456d740d665a931e380eaf8feb6a5ffa8930f3339ecec923bdd0f42  libaotc.so" | sha256sum -c -
           export AOTC_DAILY=1
           n=${{ matrix.shard }}
-          python3 - <<'PY'
-          from pathlib import Path
-          p=Path('run.sh')
-          s=p.read_text()
-          assert s.endswith("python3 -u drive.py aotc\n")
-          p.write_text(s+'''mkdir -p evidence/extra
-          mv evidence/aotc evidence/extra/
-          python3 -u drive.py aotc
-          ''')
-          PY
+          cp -r ../tests/store/document .
+          if [ ! -e "$ANDROID_HOME/build-tools/34.0.0/aapt" ] || [ ! -e "$ANDROID_HOME/platforms/android-34/android.jar" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'build-tools;34.0.0' 'platforms;android-34' > tools.log
+          fi
+          bash document/build.sh
+          sed -i '/^adb shell wm density 280/a adb install --no-incremental document.apk | grep -Fx Success' run.sh
+          cat > inspect_document.py <<'EXPERIMENT'
+          import time
+          from PIL import Image
+          from drive import sh,adb,shot,foreground
+          from yingyongbao import dump_ui
+          PKG="com.jujie.xbreader"
+          
+          def inspect_pdf(row,folder):
+              if row['package']!=PKG or not row.get("resumed"):return
+              pid=sh('pidof '+PKG)
+              out=[pid]
+              def capture(name):
+                  out.append(sh('dumpsys window | grep -m1 mCurrentFocus='))
+                  out.append(sh('pidof '+PKG))
+                  (folder/(name+'.xml')).write_text(dump_ui(sh))
+                  f=folder/(name+'.png')
+                  shot(f)
+                  (folder/'session.txt').write_text('\n'.join(out))
+                  with Image.open(f)as im:
+                      pixels=im.convert('RGB').crop((70,220,650,1010))
+                      return max(pixels.getcolors(500000))[0]>200000 and max(pixels.getcolors(500000))[1][0]>160 and max(pixels.getcolors(500000))[1][1]<100
+              capture("initial")
+              out.append(sh("am start -W -n 'org.aotc.document/.Source$Open'",seconds=24))
+              time.sleep(3)
+              capture("intent")
+              time.sleep(5)
+              if capture("settled") and pid.isdigit() and sh("pidof "+PKG)==pid and foreground(PKG) and " "+PKG+"/" in sh('dumpsys window | grep -m1 mCurrentFocus='):
+                  out.append(sh("input swipe 355 1050 355 180 680"))
+                  time.sleep(2)
+                  capture("swiped")
+          EXPERIMENT
+          sed -i '/row\["status"\] = exercise(row, folder, restart=bool(attempt))/a\        import inspect_document; inspect_document.inspect_pdf(row, folder)' drive.py
+          grep -F "import inspect_document" drive.py
           case "$n" in
-            0|1) export AOTC_PACKAGES="tv.danmaku.bili" ;;
+            0|1) export AOTC_PACKAGES="com.jujie.xbreader" ;;
             *) exit 1 ;;
           esac
           SHARD=0 TOTAL=1 python3 -u fetch_qq.py | tee evidence/fetch.log
