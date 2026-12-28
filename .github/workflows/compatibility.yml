@@ -5,7 +5,7 @@ on:
       corpus:
         description: Test set and emulator images
         type: choice
-        options: [android11, yingyongbao, daily120, koreader]
+        options: [android11, yingyongbao, daily120, koreader, document]
         default: android11
       prepare:
         description: Precompile observed startup libraries before cold launch (daily120 only)
@@ -30,19 +30,20 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       CORPUS: ${{ inputs.corpus }}
-      AOTC_PREPARE: ${{ inputs.prepare && inputs.corpus == 'daily120' && '1' || '0' }}
-      AOTC_PROFILE: ${{ inputs.profile && '1' || '0' }}
-      AOTC_DAILY: ${{ inputs.corpus == 'daily120' && '1' || '0' }}
-      AOTC_QQ: ${{ inputs.corpus == 'daily120' && inputs.online && '1' || '0' }}
-      AOTC_QQ_OFFLINE: ${{ (inputs.corpus == 'yingyongbao' || (inputs.corpus == 'daily120' && !inputs.online)) && '1' || '0' }}
+      AOTC_PREPARE: ${{ (inputs.prepare && inputs.corpus == 'daily120' || inputs.corpus == 'document') && '1' || '0' }}
+      AOTC_DOCUMENT: ${{ inputs.corpus == 'document' && '1' || '0' }}
+      AOTC_PROFILE: ${{ (inputs.profile || inputs.corpus == 'document') && '1' || '0' }}
+      AOTC_DAILY: ${{ (inputs.corpus == 'daily120' || inputs.corpus == 'document') && '1' || '0' }}
+      AOTC_QQ: ${{ (inputs.corpus == 'daily120' || inputs.corpus == 'document') && inputs.online && '1' || '0' }}
+      AOTC_QQ_OFFLINE: ${{ (inputs.corpus == 'yingyongbao' || ((inputs.corpus == 'daily120' || inputs.corpus == 'document') && !inputs.online)) && '1' || '0' }}
       AOTC_READER: ${{ inputs.corpus == 'koreader' && '1' || '0' }}
       AOTC_QQ_DIALOGS: ${{ inputs.offline_dialogs && '1' || '0' }}
     timeout-minutes: 65
     strategy:
       fail-fast: false
       matrix:
-        system: ${{ fromJSON((inputs.corpus == 'daily120' || inputs.corpus == 'koreader') && '["36.1","37.0"]' || '["auto"]') }}
-        shard: ${{ fromJSON(inputs.corpus == 'koreader' && '[0]' || inputs.corpus != 'android11' && '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]' || '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]') }}
+        system: ${{ fromJSON((inputs.corpus == 'daily120' || inputs.corpus == 'koreader' || inputs.corpus == 'document') && '["36.1","37.0"]' || '["auto"]') }}
+        shard: ${{ fromJSON((inputs.corpus == 'koreader' || inputs.corpus == 'document') && '[0]' || inputs.corpus != 'android11' && '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]' || '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]') }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -67,14 +68,19 @@ jobs:
             echo "89cecbe06eacd2ff7d91e37152d6beeb52809f2ca38060b6515ed8b00d152412  reader.apk" | sha256sum -c -
             exit 0
           fi
-          if [[ "$CORPUS" != android11 ]]; then
+          if [[ "$AOTC_DOCUMENT" == 1 ]]; then
+            cp -r ../tests/store/document .
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-34" "build-tools;34.0.0"
+            bash document/build.sh
+            TOTAL=1 AOTC_PACKAGES=com.jujie.xbreader python3 -u fetch_qq.py | tee evidence/fetch.log
+          elif [[ "$CORPUS" != android11 ]]; then
             ISOLATE=com.microsoft.emmx python3 -u fetch_qq.py | tee evidence/fetch.log
           else
             python3 fetch.py
           fi
           cp selection.tsv evidence/
       - name: Build timing probes on a matched sample
-        if: inputs.corpus != 'koreader' && (matrix.shard == 0 || matrix.shard == 1)
+        if: inputs.corpus != 'koreader' && inputs.corpus != 'document' && (matrix.shard == 0 || matrix.shard == 1)
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-34" "build-tools;34.0.0" >bt.log 2>&1 || { tail -c 600 bt.log; exit 1; }
           cd smoke && bash benchmark.sh
@@ -83,7 +89,7 @@ jobs:
           set -eu
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           target=android-30
-          if [[ "$CORPUS" == daily120 || "$CORPUS" == koreader ]]; then
+          if [[ "$AOTC_DAILY" == 1 || "$CORPUS" == koreader ]]; then
             target=android-${{ matrix.system }}
           elif [[ "$CORPUS" == yingyongbao ]]; then
             if (( ${{ matrix.shard }} % 2 )); then target=android-37.0; else target=android-36.1; fi
@@ -118,8 +124,8 @@ jobs:
             command=(bash network.sh)
           fi
           docker run --rm "${network[@]}" -e AOTC_PREPARE -e AOTC_PROFILE -e AOTC_QQ_OFFLINE -e AOTC_QQ_DIALOGS \
-            -e AOTC_READER -e AOTC_DAILY -e AOTC_QQ \
-            -e AOTC_ONLY=${{ matrix.shard == 16 && '1' || '0' }} --device=/dev/kvm --shm-size=1g \
+            -e AOTC_READER -e AOTC_DOCUMENT -e AOTC_DAILY -e AOTC_QQ \
+            -e AOTC_ONLY=${{ (matrix.shard == 16 || inputs.corpus == 'document') && '1' || '0' }} --device=/dev/kvm --shm-size=1g \
             -v "$ANDROID_HOME:$ANDROID_HOME:ro" -e ANDROID_HOME \
             -v "$PWD/smoke:$PWD/smoke" -w "$PWD/smoke" -e ANDROID_AVD_HOME="$PWD/smoke/avd" \
             bridge-ci "${command[@]}"

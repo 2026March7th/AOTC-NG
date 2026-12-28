@@ -1,6 +1,16 @@
-"""Three-page deterministic fixture for the pinned PDF reader."""
+"""Render a known PDF in the pinned reader on a disposable 720 x 1280 AVD."""
+import hashlib
+import json
 from pathlib import Path
+import re
 import sys
+import time
+import xml.etree.ElementTree as ET
+
+PACKAGE = "com.jujie.xbreader"
+VERSION = "5.13.0"
+SENDER = "am start -W -n 'org.aotc.document/.Source$Open'"
+CLOUD = "云端重排会将您的文件上传至服务器处理，重排完成后自动删除"
 
 
 def fixture():
@@ -32,5 +42,164 @@ def fixture():
     return bytes(pdf)
 
 
+def control(xml, label, resource):
+    """Match exactly one enabled action owned by this APK, never a suggested coordinate."""
+    try:
+        nodes = list(ET.fromstring(xml).iter("node"))
+    except ET.ParseError:
+        return None
+    if label == "取消" and not any(n.get("package") == PACKAGE and n.get("text") == CLOUD for n in nodes):
+        return None
+    matches = [n for n in nodes if n.get("package") == PACKAGE and n.get("text") == label
+               and n.get("resource-id") == resource and n.get("enabled") == "true"]
+    if resource == PACKAGE + ":id/izeni7":
+        titles = [n.get("text") for n in nodes if n.get("package") == PACKAGE
+                  and n.get("resource-id") == PACKAGE + ":id/imd7"]
+        if titles != ["aotc-pages"]:
+            return None
+    if len(matches) != 1 or (not label and matches[0].get("clickable") != "true"):
+        return None
+    bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", matches[0].get("bounds", ""))
+    if bounds:
+        x, y, right, bottom = map(int, bounds.groups())
+        if 0 <= x < right <= 720 and 0 <= y < bottom <= 1280:
+            return (x + right) // 2, (y + bottom) // 2
+    return None
+
+
+PAGES = {
+    1: "22587324eb4c3b579ee3d99d4e737451db36ed63bb1f3650f2b0b42058551af1",
+    2: "09cd5126f1553ed95d900809221f9d05b8ffcf1f2556b02d7a60fe2466559855",
+    3: "a49d96b420931404cd0aeaade6888c1b83ffe741c9c1972eee5c3ddf2375d48a",
+}
+
+
+# Pinned original-page previews. Exclude system UI and the controls below the PDF.
+def page_hash(path):
+    from PIL import Image
+
+    with Image.open(path) as frame:
+        if frame.size != (720, 1280):
+            return None
+        page = frame.convert("RGB").crop((158, 130, 562, 748))
+        return hashlib.sha256(page.tobytes()).hexdigest()
+
+
+STEPS = (("first", 1), ("second", 2), ("third", 3), ("previous", 2), ("resume", 2), ("next", 3))
+
+
+def exercise(row, folder):
+    from drive import app_pids, foreground, profiles, sh, shot
+    from yingyongbao import dump_ui
+
+    if row["package"] != PACKAGE or row["version"] != VERSION or row["mode"] != "aotc":
+        return
+    record = row["document"] = {"pages": [], "fixture": hashlib.sha256(fixture()).hexdigest()}
+    pids = row.get("pids", [])
+
+    def window():
+        return sh("dumpsys window | grep -m1 mCurrentFocus=")
+
+    def focused(popup=False):
+        owner = " u0 PopupWindow:" if popup else " " + PACKAGE + "/"
+        return len(pids) == 1 and foreground(PACKAGE) and owner in window() and app_pids(PACKAGE) == pids
+
+    def tap(name, label, resource):
+        xml = dump_ui(sh)
+        (folder / (name + ".xml")).write_text(xml, encoding="utf-8")
+        target = control(xml, label, resource)
+        return target and focused(label == "切边设置") and not sh("input tap %d %d" % target)
+
+    if not row.get("resumed") or not row.get("same_process") or not focused():
+        return "startup"
+    pid = record["pid"] = pids[0]
+    before = profiles(PACKAGE, pids).get(pid)
+    if not before:
+        return "profile"
+    record["before"] = before["aot"] + before["jit"]
+    if "Status: ok" not in sh(SENDER, seconds=24):
+        return "sender"
+    time.sleep(4)
+    if not tap("import", "取消", "android:id/button2"):
+        return "cloud-prompt"
+    time.sleep(2)
+    if not tap("shelf", "", PACKAGE + ":id/izeni7"):
+        return "shelf"
+    time.sleep(1)
+    if not tap("menu", "切边设置", "android:id/title"):
+        return "menu"
+    time.sleep(4)
+    for step, expected in STEPS:
+        if step == "resume":
+            if not focused() or sh("input keyevent KEYCODE_HOME"):
+                return "home"
+            time.sleep(2)
+            focus = window()
+            if (not re.search(r"mCurrentFocus=Window\{[^}]+ [\w.]+/", focus)
+                    or " " + PACKAGE + "/" in focus or foreground(PACKAGE) or app_pids(PACKAGE) != pids):
+                return "background"
+            record["background"] = True
+            result = sh("am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "
+                        "-f 0x10200000 -n com.jujie.xbreader/c0.e8.z3", seconds=24)
+            if "Status: ok" not in result:
+                return "launch"
+            time.sleep(2)
+        elif step != "first":
+            button = "igpc5" if step == "previous" else "itofp6"
+            if not tap("before-" + step, "", PACKAGE + ":id/" + button):
+                return step + "-control"
+            time.sleep(2)
+        path = folder / (step + "-page.png")
+        for sample in range(3):
+            shot(path)
+            if not focused():
+                return step + "-focus"
+            if page_hash(path) == PAGES[expected]:
+                break
+            if sample < 2:
+                path.rename(folder / f"{step}-pending-{sample}.png")
+                time.sleep(2)
+        else:
+            return step + "-page"
+        record["pages"].append(expected)
+    if not focused() or sh("input keyevent KEYCODE_BACK"):
+        return "exit"
+    time.sleep(1)
+    if not control(dump_ui(sh), "aotc-pages", PACKAGE + ":id/imd7") or not focused():
+        return "return"
+    return "complete"
+
+
+def verify(folder, digest):
+    """Recompute success after the driver collected crash logs and the final profile."""
+    from daily_matrix import manifest, matrix
+    from report import profile_metrics
+
+    api = (folder / "props.txt").read_text().splitlines()[1]
+    row = json.loads((folder / "aotc/results.jsonl").read_text(encoding="utf-8"))
+    if (row["package"], row["version"], row["mode"]) != (PACKAGE, VERSION, "aotc"):
+        raise ValueError("unexpected document APK")
+    row.update(api=api, shard=folder.name)
+    profile_metrics(row)
+    records = {("aotc", PACKAGE, api): row}
+    result, = (r for r in matrix(folder.parent, records, manifest(True, PACKAGE), digest) if r["api"] == api)
+    doc = row.get("document", {})
+    if not (result["recovered"] and result.get("arm64_executed") and row.get("document_status") == "complete"
+            and doc.get("fixture") == hashlib.sha256(fixture()).hexdigest() and doc.get("background") is True
+            and doc.get("pages") == [number for _, number in STEPS]):
+        raise ValueError(f"document preview failed on {api}: {row['status']} / {row.get('document_status')}")
+    current = row["profiles"][doc["pid"]]
+    dispatched = current["aot"] + current["jit"] - doc["before"]
+    if current.get("fault") or doc["before"] < 0 or dispatched <= 0:
+        raise ValueError("no new ARM64 dispatch in the reader process")
+    for step, expected in STEPS:
+        if page_hash(folder / "aotc" / PACKAGE / (step + "-page.png")) != PAGES[expected]:
+            raise ValueError("page mismatch: " + step)
+    return dispatched
+
+
 if __name__ == "__main__":
-    Path(sys.argv[1]).write_bytes(fixture())
+    if sys.argv[1] == "--verify":
+        print("ARM64 dispatches during preview test:", verify(Path(sys.argv[2]), sys.argv[3]))
+    else:
+        Path(sys.argv[1]).write_bytes(fixture())
