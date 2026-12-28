@@ -6,8 +6,6 @@ import re
 import time
 import xml.etree.ElementTree as ET
 
-import navigation
-
 FEATURES = (
     "本地播放", "播放", "试听", "立即播放", "播放全部", "开始播放", "继续播放", "Play", "Play all",
     "本地音乐", "本地视频", "开始游戏", "练习", "单机模式", "离线模式",
@@ -333,26 +331,14 @@ def exercise(row, folder, component, pid):
 
     reader = pkg == "com.xs.fm" and row.get("version") == "6.8.6.32"
     translate = (pkg, row.get("version")) == TRANSLATE
-    route = navigation.ROUTES.get((pkg, row.get("version")))
-    dump = "uiautomator dump /data/local/tmp/ui.xml >/dev/null && cat /data/local/tmp/ui.xml"
-
-    def selection(xml):
-        choice, labels = choose(xml, pkg, not dialogs or row.get("privacy"), {a["label"] for a in actions})
-        if not route or (choice and choice[0] != "feature"):
-            return choice, labels
-        text = "\n".join(labels)
-        if RESTRICTED.search(text) or (POLICY.search(text) and set(AGREE).intersection(labels)):
-            return None, labels
-        return navigation.choose(xml, pkg, route, actions), labels
-
     if translate:
         row["translation_verified"] = False
     deferred = 0
-    for step in range(15 if reader else 11 if route else 8):
+    for step in range(15 if reader else 8):
         if dismiss_permission():
             continue
-        xml = sh(dump, seconds=8)
-        choice, labels = selection(xml)
+        xml = sh("uiautomator dump /data/local/tmp/ui.xml >/dev/null && cat /data/local/tmp/ui.xml", seconds=8)
+        choice, labels = choose(xml, pkg, not dialogs or row.get("privacy"), {a["label"] for a in actions})
         if not has_focus():
             # A permission request may arrive while uiautomator is waiting
             # for idle. Never tap coordinates from the now stale XML.
@@ -407,10 +393,6 @@ def exercise(row, folder, component, pid):
                 continue
             break
         role, label, x, y = choice
-        if route and role in {"dismiss", "feature"}:
-            # A guide can cover the tab, or move its label, during startup.
-            if selection(sh(dump, seconds=8))[0] != choice:
-                continue
         focus = sh("dumpsys window | grep -m1 'mCurrentFocus='")
         if " " + pkg + "/" not in focus or not foreground(pkg) or sh("pidof " + pkg).split() != pid:
             if dismiss_permission():
@@ -438,20 +420,6 @@ def exercise(row, folder, component, pid):
         action["change"] = changed_pixels(before, after)
         if role == "feature":
             row["feature_changed"] = row.get("feature_changed", False) or action["change"] >= 0.02
-            if route:
-                index = sum(a["role"] == "feature" for a in actions)
-                action["verified"] = False
-                for attempt in range(2):
-                    result = sh(dump, seconds=8)
-                    if not has_focus() or " " + pkg + "/" not in sh("dumpsys window | grep -m1 'mCurrentFocus='"):
-                        break
-                    nodes, _ = navigation.screen(result, pkg)
-                    if navigation.arrived(nodes, pkg, route[index]):
-                        action["verified"] = True
-                        break
-                if not action["verified"] or index == len(route) - 1:
-                    break
-                continue
             if translate:
                 continue
             if label in {"播放", "本地播放", "试听", "立即播放", "播放全部", "开始播放", "继续播放", "Play", "Play all"}:
