@@ -78,33 +78,35 @@ jobs:
               capture("settled")
               root=ET.parse(folder/'settled.xml')
               if not stable() or not any(n.get('text')=='aotc-pages' for n in root.iter('node')):return
-              if any(n.get('resource-id')==PKG+':id/izeni7' and n.get('bounds')=='[596,166][684,298]' for n in root.iter('node')):
-                  sh("input tap 640 232")
+              if tap("settled","更多"):
                   time.sleep(1)
-                  capture("menu")
-                  def popup():
-                      return pid.isdigit() and sh('pidof '+PKG)==pid and foreground(PKG) and ' u0 PopupWindow:' in sh('dumpsys window | grep -m1 mCurrentFocus=')
-                  if popup() and any(n.get('text')=='切边设置' and n.get('package')==PKG and n.get('bounds')=='[405,571][692,613]' for n in ET.parse(folder/'menu.xml').iter('node')):
-                      sh('input tap 520 592')
-                      time.sleep(4)
-                      capture('crop')
-                      for label in ['下一页','下页','>','下一张']:
-                          if tap('crop',label):
-                              time.sleep(2)
-                              capture('next')
-                              break
+                  capture("options")
+                  if tap("options","软件设置"):
+                      time.sleep(1)
+                      capture("settings")
                       if stable():
-                          sh('input keyevent KEYCODE_BACK')
+                          sh("input swipe 356 1020 356 360 660")
                           time.sleep(1)
-              capture('final')
-              if tap('final','更多'):
-                  time.sleep(1)
-                  capture('options')
-                  for label in ['阅读设置','设置','通用设置','更多设置','系统设置','偏好设置']:
-                      if tap('options',label):
-                          time.sleep(1)
-                          capture('settings')
-                          return
+                          capture("lower")
+                          if stable():
+                              sh("input keyevent KEYCODE_BACK")
+                              time.sleep(2)
+                      capture("after")
+                      if tap("after","书架"):
+                          time.sleep(2)
+                          capture("shelf")
+                          if stable() and any(n.get('resource-id')==PKG+':id/izeni7' and n.get('bounds')=='[596,166][684,298]' for n in ET.parse(folder/'shelf.xml').iter('node')):
+                              sh("input tap 640 232")
+                              time.sleep(1)
+                              capture("menu")
+                              if foreground(PKG) and sh('pidof '+PKG)==pid and ' u0 PopupWindow:' in sh('dumpsys window | grep -m1 mCurrentFocus=') and any(n.get('text')=='排版参数设置' and n.get('package')==PKG and n.get('bounds')=='[405,319][692,361]' for n in ET.parse(folder/'menu.xml').iter('node')):
+                                  sh("input tap 515 340")
+                                  time.sleep(2)
+                                  capture("layout")
+                                  if stable():
+                                      sh("input swipe 356 1020 356 360 660")
+                                      time.sleep(1)
+                                      capture("lowlayout")
           
           EXPERIMENT
           sed -i '/row\["status"\] = exercise(row, folder, restart=bool(attempt))/a\        import inspect_document; inspect_document.inspect_pdf(row, folder)' drive.py
