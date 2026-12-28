@@ -1,103 +1,15 @@
-name: Rebuild and test Android ARM64 bridge
+name: ARM64 AOT and fallback store regression
 on:
   push:
     branches: [verify/arm64-apk]
 permissions:
   contents: read
+  actions: read
 jobs:
-  android:
-    if: github.repository == '2026March7th/AOTC-NG'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 36
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - name: Prepare pinned sources and check scripts
-        run: |
-          set -euxo pipefail
-          python3 scripts/verify_logic.py
-          python3 tests/system_image.py
-          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined,address tests/static_entries.c -o "$RUNNER_TEMP/static-entries"
-          "$RUNNER_TEMP/static-entries"
-          clang -std=c11 -Wall -Wextra -Werror tests/source_map.c -o "$RUNNER_TEMP/source-map"
-          "$RUNNER_TEMP/source-map"
-          clang -std=c11 -Wall -Wextra -Werror tests/placement.c -o "$RUNNER_TEMP/placement"
-          "$RUNNER_TEMP/placement"
-          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined tests/packed_reloc.c -o "$RUNNER_TEMP/packed"
-          "$RUNNER_TEMP/packed"
-          python3 scripts/test_review.py
-          python3 tests/store/test_suite.py
-          python3 tests/store/test_call_bench.py
-          bash tests/dynamic_memory.sh
-          clang -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -Iengine/src tests/object_arenas.c -o "$RUNNER_TEMP/object-arenas"
-          "$RUNNER_TEMP/object-arenas"
-          bash tests/device-fixture.sh
-          git init -q ScarletNX
-          git -C ScarletNX fetch -q --depth=1 https://github.com/scarletnx/ScarletNX.git 0f247545850ba123ba0e30045d08fa2c74bbc99e
-          git -C ScarletNX checkout -q FETCH_HEAD
-          clang -std=gnu2x -Wall -Wextra -Werror -fsanitize=undefined,address -Iengine/src -IScarletNX/src \
-            tests/format_args.c engine/src/android/bridge/args.c -o "$RUNNER_TEMP/format-args"
-          "$RUNNER_TEMP/format-args"
-          for f in scripts/*.sh engine/src/android/tests/apk/*.sh; do bash -n "$f"; done
-          echo "AOTC_WORK=$PWD" >> "$GITHUB_ENV"
-          echo "NDK=$ANDROID_HOME/ndk/26.3.11579264" >> "$GITHUB_ENV"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;26.3.11579264' >sdk.log 2>&1 || { tail -c 900 sdk.log; exit 1; }
-      - name: Record ABI metadata on missing calls
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          p=Path("engine/src/android/bridge/jni.c")
-          s=p.read_text()
-          for anchor,addition in [
-              ("bool bridge_jni_dump_stack(const void* image, uint64_t* args) {",'aotc_logf(4, "aotc-diag", "ARTSTACK", "begin self=%d flags=%u/%u", !!current_thread && (uintptr_t)current_thread() == args[0], (unsigned char)args[2], (unsigned char)args[3]);'),
-              ('if (!file || strcmp(file, "/libc++.so")) return false;','aotc_logf(4, "aotc-diag", "ARTSTACK", "stream validated");'),
-              ('jsize count = (*env)->GetArrayLength(env, stack);','aotc_logf(4, "aotc-diag", "ARTSTACK", "frames=%d", (int)count);'),
-              ('args[0] = gettid() == getpid() ? DUMP_MAIN : DUMP_DEFAULT;', 'aotc_logf(4, "aotc-diag", "ARTSTACK", "completed order=%u", (unsigned)args[0]);')]:
-              assert s.count(anchor)==1
-              s=s.replace(anchor,anchor+"\n    "+addition)
-          p.write_text(s)
-          PY
-      - name: Build graphics inputs and all engine objects
-        run: |
-          set -eu
-          tc="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
-          python3 scripts/jni_calls.py "$tc/bin/x86_64-linux-android26-clang" "$tc/sysroot/usr/include/jni.h" "$RUNNER_TEMP/jni_calls.inc"
-          python3 tests/jni_table.py "$tc/sysroot/usr/include/jni.h" "$RUNNER_TEMP/jni_calls.inc"
-          clang --version
-          cmake --version
-          bash scripts/prepare_gfx.sh
-          if ! bash scripts/build.sh; then
-            tail -90 scripts/build.log
-            for err in official/nb/full_objs/*.o.err official/nb/out/*.o.err; do
-              if [ -s "$err" ]; then echo "$err"; head -10 "$err"; fi
-            done
-            exit 1
-          fi
-          # Keep every diagnostic in the artifact, print each warning once.
-          grep 'warning:' scripts/build.log | LC_ALL=C sort -u || true
-          tail -36 scripts/build.log
-          bash scripts/package.sh
-          cd out
-          sha256sum libaotc.so aotc-prepare | tee SHA256SUMS
-          readelf -d libaotc.so | grep NEEDED
-          nm -D --defined-only libaotc.so > exports.txt
-          grep -E ' NativeBridgeItf$' exports.txt
-          grep -E ' aotc_translation_stats$' exports.txt
-          grep -E ' aotc_fallback_count$' exports.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: aotc-x86_64
-          path: |
-            out/libaotc.so
-            out/aotc-prepare
-            out/SHA256SUMS
-          if-no-files-found: error
   apps:
-    needs: android
     if: github.repository == '2026March7th/AOTC-NG'
     runs-on: ubuntu-24.04
-    timeout-minutes: 32
+    timeout-minutes: 22
     strategy:
       fail-fast: false
       matrix:
@@ -106,30 +18,106 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v5
-        with:
-          name: aotc-x86_64
-          path: smoke
       - name: Prepare system bridge probe
         run: |
           mkdir -p smoke/evidence
           cp tests/store/{*.py,*.sh,*.tsv} smoke/
           cd smoke
-          sha256sum -c SHA256SUMS
+          (cd ../prebuilt && sha256sum -c SHA256SUMS)
+          cp ../prebuilt/libaotc.so ../prebuilt/bin/aotc-prepare .
+          echo "1dea710dd456d740d665a931e380eaf8feb6a5ffa8930f3339ecec923bdd0f42  libaotc.so" | sha256sum -c -
           export AOTC_DAILY=1
           n=${{ matrix.shard }}
-          python3 - <<'PY'
-          from pathlib import Path
-          p=Path('run.sh')
-          s=p.read_text()
-          assert s.endswith("python3 -u drive.py aotc\n")
-          p.write_text(s+'''mkdir -p evidence/extra
-          mv evidence/aotc evidence/extra/
-          python3 -u drive.py aotc
-          ''')
-          PY
+          cp -r ../tests/store/document .
+          if [ ! -e "$ANDROID_HOME/build-tools/34.0.0/aapt" ] || [ ! -e "$ANDROID_HOME/platforms/android-34/android.jar" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'build-tools;34.0.0' 'platforms;android-34' > tools.log
+          fi
+          bash document/build.sh
+          cat > inspect_document.py <<'EXPERIMENT'
+          import time
+          from PIL import Image
+          from drive import sh,adb,shot,foreground
+          from yingyongbao import dump_ui
+          PKG="com.jujie.xbreader"
+          
+          def inspect_pdf(row,folder):
+              if row['package']!=PKG or not row.get("resumed"):return
+              pid=sh('pidof '+PKG)
+              out=[pid]
+              def capture(name):
+                  out.append(sh('dumpsys window | grep -m1 mCurrentFocus='))
+                  out.append(sh('pidof '+PKG))
+                  (folder/(name+'.xml')).write_text(dump_ui(sh))
+                  f=folder/(name+'.png')
+                  shot(f)
+                  (folder/'session.txt').write_text('\n'.join(out))
+                  with Image.open(f)as im:
+                      pixels=im.convert('RGB').crop((70,220,650,1010))
+                      return max(pixels.getcolors(500000))[0]>200000 and max(pixels.getcolors(500000))[1][0]>160 and max(pixels.getcolors(500000))[1][1]<100
+              capture("initial")
+              out.append(sh("am start -W -n 'org.aotc.document/.Source$Open'",seconds=24))
+              import xml.etree.ElementTree as ET
+              def stable():
+                  return pid.isdigit() and sh('pidof '+PKG)==pid and foreground(PKG) and ' '+PKG+'/' in sh('dumpsys window | grep -m1 mCurrentFocus=')
+              def tap(name,label,bounds=None):
+                  root=ET.parse(folder/(name+'.xml'))
+                  targets=[n for n in root.iter('node')if n.get('text')==label and n.get('package')==PKG and n.get('enabled')=='true']
+                  if len(targets)!=1:return False
+                  n=targets[0]
+                  if bounds and n.get('bounds')!=bounds:return False
+                  if label=='取消' and (n.get('resource-id')!='android:id/button2' or not any('云端重排会将您的文件上传' in a.get('text','') for a in root.iter('node'))):return False
+                  import re
+                  x,y,u,v=map(int,re.findall('[0-9]+',n.get('bounds')))
+                  if not stable():return False
+                  sh(f'input tap {(x+u)//2} {(y+v)//2}')
+                  return True
+              time.sleep(5)
+              capture("intent")
+              if not tap("intent","取消"):return
+              time.sleep(5)
+              capture("settled")
+              root=ET.parse(folder/'settled.xml')
+              if not stable() or not any(n.get('text')=='aotc-pages' for n in root.iter('node')):return
+              if tap("settled","更多"):
+                  time.sleep(1)
+                  capture("options")
+                  if tap("options","软件设置"):
+                      time.sleep(1)
+                      capture("settings")
+                      if not tap('settings','PDF阅读设置'):return
+                      time.sleep(1)
+                      capture('preferences')
+                      for label in ['PDF原版','原版','原版阅读','原版模式','原版显示','原版阅读模式','原文','原文阅读','PDF原版阅读','原版PDF']:
+                          if tap('preferences',label):
+                              time.sleep(1)
+                              capture('selected')
+                              for i in range(4):
+                                  if not stable():return
+                                  sh("input keyevent KEYCODE_BACK")
+                                  time.sleep(1)
+                                  name='back'+str(i)
+                                  capture(name)
+                                  if tap(name,'书架'):
+                                      time.sleep(2)
+                                      capture('shelf')
+                                      if tap('shelf','aotc-pages'):
+                                          time.sleep(5)
+                                          if capture('page') and stable():
+                                              sh("input swipe 355 1030 355 200 850")
+                                              time.sleep(2)
+                                              capture('scroll')
+                                      return
+                              return
+                      if stable():
+                          sh("input swipe 356 1020 356 360 660")
+                          time.sleep(1)
+                          capture("lower")
+          
+          EXPERIMENT
+          sed -i '/row\["status"\] = exercise(row, folder, restart=bool(attempt))/a\        import inspect_document; inspect_document.inspect_pdf(row, folder)' drive.py
+          grep -F "import inspect_document" drive.py
           case "$n" in
-            0|1) export AOTC_PACKAGES="tv.danmaku.bili" ;;
+            0|1) export AOTC_PACKAGES="com.jujie.xbreader" ;;
             *) exit 1 ;;
           esac
           SHARD=0 TOTAL=1 python3 -u fetch_qq.py | tee evidence/fetch.log
@@ -187,7 +175,7 @@ jobs:
           iptables -A OUTPUT -p tcp -m multiport --dports 53,80,443 -j ACCEPT
           exec setpriv --no-new-privs --bounding-set=-net_admin,-net_raw bash -c 'python3 test_driver.py && bash run.sh'
           WEB
-          docker run --rm --network avd-web --cap-add NET_ADMIN -e AOTC_QQ=1 -e AOTC_QQ_DIALOGS=1 -e AOTC_ONLY=1 -e AOTC_PROFILE=1 -e AOTC_PREPARE=1  --device=/dev/kvm --shm-size=1g \
+          docker run --rm --network avd-web --cap-add NET_ADMIN -e AOTC_QQ=1 -e AOTC_QQ_DIALOGS=1 -e AOTC_ONLY=1 -e AOTC_PROFILE=1 -e AOTC_PREPARE=1 -e AOTC_DOCUMENT=1 --device=/dev/kvm --shm-size=1g \
             -v "$ANDROID_HOME:$ANDROID_HOME:ro" -e ANDROID_HOME \
             -v "$PWD/smoke:$PWD/smoke" -w "$PWD/smoke" -e ANDROID_AVD_HOME="$PWD/smoke/avd" \
             bridge-ci bash web.sh
