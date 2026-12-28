@@ -348,8 +348,10 @@ static bool dispatch_platform(CPU* c, uint64_t pc, int saved) {
             target = hle_symbol("JNI_GetCreatedJavaVMs");
         else if (!strcmp(info.dli_sname, "_ZN3art6Thread14CurrentFromGdbEv"))
             target = bridge_jni_current_thread(info.dli_fbase, address);
-        else if (!strcmp(info.dli_sname, "_ZNK3art6Thread13DumpJavaStackERNSt3__113basic_ostreamIcNS1_11char_traitsIcEEEEbb")) {
+        else if (!strcmp(info.dli_sname, "_ZNK3art6Thread13DumpJavaStackERNSt3__1"
+                                         "13basic_ostreamIcNS1_11char_traitsIcEEEEbb")) {
             if (!bridge_jni_dump_stack(info.dli_fbase, c->x)) return false;
+            if (profile) aotc_logf(4, "aotc-diag", "ART", "DumpJavaStack self stderr order=%u", (unsigned)c->x[0]);
             errno = saved;
             finish_export(c);
             return true;
