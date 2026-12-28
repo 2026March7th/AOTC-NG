@@ -35,6 +35,12 @@ sha256sum out/libaotc.so out/prebuilt.zip
 
 构建时 [jni_calls.py](../scripts/jni_calls.py) 读取 NDK Clang 的 C 语法树，为固定签名生成类型匹配的调用。浮点参数走对应寄存器。变参和 `va_list` 调用仍先转换到 A 形式。[表校验](../tests/jni_table.py)核对 JNI 1.6 的 233 个槽位。生成文件只存在于构建树。
 
+## PR 自动检查
+
+面向 `main` 的 PR 在创建、重新打开或推送新提交时触发 [PR Checks](../.github/workflows/pr-check.yml)，也可手动运行。五个任务并行检查源码与工作流、预构建包和系统配置、启用 ASan/UBSan 的宿主 C 测试、Python 离线回归测试，以及临时目录中的安装与恢复。新提交会取消同一 PR 的旧运行。结果见 Actions 摘要。ShellCheck 警告和[审查清单](review/README.md)不一致只作提醒；脚本语法错误、ShellCheck 错误或工具运行失败会使源码检查失败。工作流不会自动改写清单或合并 PR。
+
+检查需要联网获取 actionlint 和 Pillow，但不下载商店 APK，也不连接设备。依赖 ScarletNX 的格式化参数测试、完整 NDK 构建和模拟器探针仍由[手动预构建工作流](../.github/workflows/prebuilt.yml)执行。
+
 ## 分层检查
 
 前两项检查库路由和安装回退逻辑，使用临时目录模拟设备文件系统。最后一项需要 JDK 17、Android SDK 平台 34、Build Tools 34.0.0、`zip` 和一台已启动的 x86-64 测试模拟器。设置 `ANDROID_HOME`，确保能从 PATH 调用 `adb`。可将最后一行的参数替换为 `prebuilt/libaotc.so`。

@@ -1,0 +1,153 @@
+name: PR Checks
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: pr-check-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  quality:
+    name: Source Quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Check changes against the PR base for whitespace and conflict markers
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: git diff --check "$BASE_SHA" HEAD
+      - name: Check Python syntax
+        run: git ls-files -z '*.py' | xargs -0 -r python3 -m py_compile --
+      - name: Check shell syntax and report ShellCheck warnings
+        run: |
+          git ls-files -z '*.sh' > "$RUNNER_TEMP/shell-files"
+          mapfile -d '' -t scripts < "$RUNNER_TEMP/shell-files"
+          for script in "${scripts[@]}"; do
+            case "$script" in
+              prebuilt/scripts/*) sh -n "$script" ;;
+              *) bash -n -- "$script" ;;
+            esac
+          done
+          shellcheck -S warning -- "${scripts[@]}" || {
+            status=$?
+            if (( status != 1 )); then exit "$status"; fi
+            shellcheck -S error -- "${scripts[@]}"
+            echo '::warning::ShellCheck reported warnings. See the Source Quality log.'
+          }
+      - name: Validate GitHub Actions workflows
+        run: |
+          version=1.7.12
+          archive="actionlint_${version}_linux_amd64.tar.gz"
+          curl -fsSL --retry 2 "https://github.com/rhysd/actionlint/releases/download/v${version}/${archive}" -o "$RUNNER_TEMP/$archive"
+          printf '%s  %s\n' 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8 "$RUNNER_TEMP/$archive" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -shellcheck='' -pyflakes=''
+
+  package:
+    name: Package Integrity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      inventory: ${{ steps.inventory.outcome }}
+    steps:
+      - *checkout
+      - name: Verify the checked-in package
+        working-directory: prebuilt
+        run: sha256sum --strict -c SHA256SUMS
+      - name: Check ARM64 libraries, routing and Android image metadata
+        run: |
+          python3 scripts/verify_logic.py
+          python3 tests/system_image.py
+      - name: Check the review inventory (advisory)
+        id: inventory
+        continue-on-error: true
+        run: python3 scripts/review.py --check
+      - name: Report inventory mismatch
+        if: steps.inventory.outcome == 'failure'
+        run: echo '::warning file=docs/review/inventory.tsv::Review inventory check failed. See docs/review/README.md.'
+
+  native:
+    name: Native Unit Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - *checkout
+      - name: Test bridge helpers under ASan and UBSan
+        run: |
+          for test in static_entries source_map placement packed_reloc object_arenas; do
+            echo "Testing $test"
+            clang -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -Iengine/src \
+              "tests/$test.c" -o "$RUNNER_TEMP/$test"
+            "$RUNNER_TEMP/$test"
+          done
+      - name: Test dynamic memory under ASan and UBSan
+        run: bash tests/dynamic_memory.sh
+
+  python:
+    name: Python Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Test review tooling
+        run: python -m unittest discover -s scripts -p 'test_*.py'
+      - name: Run offline store and evidence tests
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          python_bin="$RUNNER_TEMP/venv/bin/python"
+          cat > "$RUNNER_TEMP/requirements.txt" <<'EOF'
+          Pillow==13.0.0 --hash=sha256:42d63be3af4f9b951b199b0a9d23365d37ab14687e6d77b74940432c8515c4ca
+          EOF
+          "$python_bin" -m pip install --require-hashes --only-binary=:all: -r "$RUNNER_TEMP/requirements.txt"
+          "$python_bin" -m unittest discover -s tests/store -p 'test_*.py'
+
+  device:
+    name: Device Scripts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - name: Test installation and rollback in a temporary filesystem
+        run: bash tests/device-fixture.sh
+
+  summary:
+    name: Check Summary
+    needs: [quality, package, native, python, device]
+    if: ${{ !cancelled() }}
+    permissions: {}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Summarize results
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+          ### PR Checks
+          | Check | Result |
+          | --- | --- |
+          | Source Quality | ${{ needs.quality.result }} |
+          | Package Integrity | ${{ needs.package.result }} |
+          | Native Unit Tests | ${{ needs.native.result }} |
+          | Python Tests | ${{ needs.python.result }} |
+          | Device Scripts | ${{ needs.device.result }} |
+          | Review inventory (advisory) | ${{ needs.package.outputs.inventory || 'skipped' }} |
+
+          Android builds, emulator probes and store APK runs are separate manual workflows.
+          EOF

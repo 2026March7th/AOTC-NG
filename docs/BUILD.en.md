@@ -35,6 +35,12 @@ To reuse objects across different load orders, prefix the preparation command wi
 
 During the build, [jni_calls.py](../scripts/jni_calls.py) reads the NDK Clang C syntax tree and generates typed calls for fixed JNI signatures, including floating-point arguments. Variadic and `va_list` calls still use their A forms. The [table test](../tests/jni_table.py) checks all 233 JNI 1.6 slots. Generated code stays in the build tree.
 
+## Pull request checks
+
+[PR Checks](../.github/workflows/pr-check.yml) runs when a pull request targeting `main` is opened, reopened or updated with new commits. You can also start it manually. Five jobs check source and workflow syntax, the checked-in package and image configuration, host C tests with ASan/UBSan, offline Python tests, and installation and rollback in a temporary directory. A new commit cancels the previous run for that PR. See the Actions summary for results. ShellCheck warnings and a stale [review inventory](review/README.en.md) are advisory. Shell syntax errors, ShellCheck errors and tool failures fail the source check. The workflow neither rewrites the inventory nor merges PRs.
+
+The checks download actionlint and Pillow, but no store APKs, and do not connect to a device. The [manual prebuilt workflow](../.github/workflows/prebuilt.yml) still runs the ScarletNX-dependent formatting test, the full NDK build and emulator probes.
+
 ## Verification
 
 The first two commands check library routing and exercise install and rollback in a temporary directory. The APK probe requires JDK 17, Android SDK platform 34, Build Tools 34.0.0, `zip` and one running x86-64 test emulator. Set `ANDROID_HOME` and put `adb` on PATH. Use `prebuilt/libaotc.so` in the last command to test the bundled binary.
