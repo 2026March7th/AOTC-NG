@@ -9,11 +9,11 @@ jobs:
   apps:
     if: github.repository == '2026March7th/AOTC-NG'
     runs-on: ubuntu-24.04
-    timeout-minutes: 28
+    timeout-minutes: 19
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1]
+        shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -26,27 +26,23 @@ jobs:
           (cd ../prebuilt && sha256sum -c SHA256SUMS)
           cp ../prebuilt/libaotc.so ../prebuilt/bin/aotc-prepare .
           echo "1dea710dd456d740d665a931e380eaf8feb6a5ffa8930f3339ecec923bdd0f42  libaotc.so" | sha256sum -c -
-          cp startup.tsv recipes-0.tsv
           python3 - <<'PY'
           from pathlib import Path
-          additions = {'tv.danmaku.bili': 'nirvana imagepipeline ijksdl ijkffext ijkplayer apkpatch', 'com.lemon.lv': 'sysoptimizer npth audioeffect monitorcollector-lib c++_shared fdk-aac luster ttcrypto ttboringssl ttffmpeg yuv Encryptor AGFX bytenn shrink jnidispatch shadowhook cccreator'}
-          lines = Path('startup.tsv').read_text().splitlines()
-          for i, line in enumerate(lines):
-              pkg = line.split('\t')[0]
-              if pkg in additions:
-                  lines[i] += ' ' + additions.pop(pkg)
-          assert not additions
-          Path('recipes-1.tsv').write_text('\n'.join(lines)+'\n')
-          path=Path('run.sh')
-          s=path.read_text()
-          before='    AOTC_PREPARE="$enabled" python3 -u drive.py aotc'
-          assert s.count(before)==1
-          path.write_text(s.replace(before,'    cp recipes-"$enabled".tsv startup.tsv\n    AOTC_PREPARE=1 python3 -u drive.py aotc'))
+          f=Path('yingyongbao.py')
+          s=f.read_text()
+          for needle, replacement in [('choice, labels = selection(xml)', '(folder / f"tree-{step}.xml").write_text(xml)'),('nodes, _ = navigation.screen(result, pkg)', '(folder / f"target-{step}-{attempt}.xml").write_text(result)')]:
+              assert s.count(needle)==1
+              i=s.index(needle)
+              indent=s[s.rindex('\n',0,i)+1:i]
+              s=s[:i]+replacement+'\n'+indent+s[i:]
+          compile(s, str(f), 'exec')
+          f.write_text(s)
           PY
           export AOTC_DAILY=1
           n=${{ matrix.shard }}
           case "$n" in
-            0|1) export AOTC_PACKAGES="tv.danmaku.bili com.lemon.lv" ;;
+            0|1) export AOTC_PACKAGES="com.shuqi.controller cn.etouch.ecalendar cn.missevan com.baidu.searchcraft" ;;
+            2|3) export AOTC_PACKAGES="com.jujie.xbreader com.zivn.cloudbrush3 com.tencent.news com.dragon.read" ;;
             *) exit 1 ;;
           esac
           SHARD=0 TOTAL=1 python3 -u fetch_qq.py | tee evidence/fetch.log
@@ -104,7 +100,7 @@ jobs:
           iptables -A OUTPUT -p tcp -m multiport --dports 53,80,443 -j ACCEPT
           exec setpriv --no-new-privs --bounding-set=-net_admin,-net_raw bash -c 'python3 test_driver.py && bash run.sh'
           WEB
-          docker run --rm --network avd-web --cap-add NET_ADMIN -e AOTC_QQ=1 -e AOTC_QQ_DIALOGS=1 -e AOTC_ONLY=1 -e AOTC_PROFILE=1 -e AOTC_PREPARE=1 -e AOTC_PREPARE_PAIR=1 --device=/dev/kvm --shm-size=1g \
+          docker run --rm --network avd-web --cap-add NET_ADMIN -e AOTC_QQ=1 -e AOTC_QQ_DIALOGS=1 -e AOTC_ONLY=1 -e AOTC_PROFILE=1 -e AOTC_PREPARE=1 --device=/dev/kvm --shm-size=1g \
             -v "$ANDROID_HOME:$ANDROID_HOME:ro" -e ANDROID_HOME \
             -v "$PWD/smoke:$PWD/smoke" -w "$PWD/smoke" -e ANDROID_AVD_HOME="$PWD/smoke/avd" \
             bridge-ci bash web.sh

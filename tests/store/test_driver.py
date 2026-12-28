@@ -18,6 +18,7 @@ import prepare
 import prepare_pair
 import fetch_qq
 import daily_matrix
+import interactions
 import replay_daily
 import reader
 import fault_cluster
@@ -816,6 +817,55 @@ class DriverTest(unittest.TestCase):
                 print(json.dumps(rows[2]), file=out)
             with self.assertRaises(ValueError):
                 report.read_results(Path(root))
+
+
+class InteractionTest(unittest.TestCase):
+    row = dict(package="app", version="1", shard="store-0", tapped=True, feature_changed=False,
+               recovered=True, arm64_executed=True, listening_pass=False, translation_pass=False)
+
+    def test_control_roles_and_missing_after_frame(self):
+        for role, label in (("privacy", "同意"), ("guest", "Skip"), ("dismiss", "Cancel"), ("retry", "Try again")):
+            flags = interactions.classify(self.row, [[role, label, 1]])
+            self.assertIn("any_change", flags)
+            self.assertNotIn("feature", flags)
+        events = [["privacy", "同意", 1], ["feature", "发现", None], ["feature", "精选", 0.01999]]
+        flags = interactions.classify(self.row, events)
+        self.assertIn("feature", flags)
+        self.assertIn("unmeasured", flags)
+        self.assertNotIn("feature_change", flags)
+
+    def test_change_and_resume_must_be_in_the_same_assignment(self):
+        row = dict(self.row, feature_changed=True)
+        events = [["feature", "发现", 0.02]]
+        flags = interactions.classify(row, events)
+        self.assertIn("change_arm64_resume", flags)
+        self.assertNotIn("listening_pass", flags)
+        for field in ("recovered", "arm64_executed"):
+            failed = interactions.classify(dict(row, **{field: False}), events)
+            self.assertNotIn("change_arm64_resume", failed)
+        by_key = {("36", "a"): flags, ("37", "a"): failed, ("36", "b"): flags, ("37", "b"): flags}
+        self.assertEqual(list(map(len, interactions.groups(by_key, "change_arm64_resume"))), [2, 1, 2, 1])
+
+    def test_reject_inconsistent_or_invalid_actions(self):
+        for events in ([], [["feature", "同意", 0]], [["feature", "发现", 0.5]],
+                       [["feature", "发现", True]], [["guest", "Skip", float("nan")]],
+                       [["guest", "Skip", -1]], [["unknown", "Skip", None]]):
+            with self.assertRaises(ValueError):
+                interactions.classify(self.row, events)
+
+    def test_action_replay_requires_exact_coverage(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "actions.tsv"
+            key = ("36", "app")
+            event = [*key, "1", "store-0", json.dumps([["feature", "发现", 0]])]
+            for records in ([event], [], [event, event], [[*key, "2", *event[3:]]]):
+                with path.open("w", newline="") as out:
+                    csv.writer(out, delimiter="\t").writerows([interactions.HEADER, *records])
+                if records == [event]:
+                    self.assertIn("feature", interactions.replay(path, {key: self.row})[key])
+                else:
+                    with self.assertRaises(ValueError):
+                        interactions.replay(path, {key: self.row})
 
 
 if __name__ == "__main__":
