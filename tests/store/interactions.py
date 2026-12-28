@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from daily_matrix import APIS, COLUMNS, INCOMPLETE, manifest, matrix, read_results
+from navigation import GUIDE, KAISHU, ROUTES, filter_pass
 from replay_daily import load
 from yingyongbao import AGREE, FEATURES, GUEST
 
@@ -12,7 +13,7 @@ from yingyongbao import AGREE, FEATURES, GUEST
 CONTROLS = {
     "privacy": AGREE,
     "guest": GUEST + ("不同意协议，进入基本功能模式", "不同意并进入基本功能模式", "仅使用基本功能", "进入基本功能模式"),
-    "dismiss": ("Cancel", "关闭兴趣选择", "关闭红包弹窗", "取消推送通知"),
+    "dismiss": ("Cancel", "关闭兴趣选择", "关闭红包弹窗", "取消推送通知", GUIDE.label),
     "retry": ("Try again",),
     "feature": FEATURES + ("Translate text",),
 }
@@ -23,12 +24,33 @@ def classify(row, events):
     if not isinstance(events, list):
         raise ValueError("expected an array of actions")
     flags = set()
+    route = ROUTES.get((row["package"], row.get("version")), ())
+    verified = 0
     for event in events:
-        if not isinstance(event, list) or len(event) != 3:
-            raise ValueError("expected [role, control, changed fraction or null]")
-        role, control, delta = event
-        if not isinstance(role, str) or control not in CONTROLS.get(role, ()):
+        if not isinstance(event, list) or len(event) not in (3, 4, 5):
+            raise ValueError("expected role, control, pixel fraction or null and optional transition result")
+        role, control, delta = event[:3]
+        if len(event) >= 4:
+            if (role != "feature" or type(event[3]) is not bool or (event[3] and delta is None)
+                    or verified + 1 >= len(route)
+                    or route[verified + 1].label != control or "unverified" in flags):
+                raise ValueError("unexpected transition")
+            is_filter = route[verified + 1] == KAISHU
+            if len(event) == 5 and not is_filter:
+                raise ValueError("unexpected filter evidence")
+            if event[3]:
+                if is_filter and (len(event) != 5 or not filter_pass(event[4])):
+                    raise ValueError("missing or inconsistent filter evidence")
+                verified += 1
+            else:
+                flags.add("unverified")
+        elif not isinstance(role, str) or control not in CONTROLS.get(role, ()):
             raise ValueError("unknown role or control")
+        elif role == "feature":
+            if verified:
+                raise ValueError("mixed checked and unchecked transitions")
+            # Legacy taps have no destination check, even on a known tab.
+            flags.add("unverified")
         flags.update(("tap", role))
         if delta is None:
             flags.add("unmeasured")
@@ -43,6 +65,12 @@ def classify(row, events):
             raise ValueError(f"inconsistent {field} for {row['package']}")
     if row["arm64_executed"] is True and row["recovered"] is True:
         flags.add("arm64_resume")
+        if verified:
+            flags.add("transition_arm64_resume")
+            if verified == len(route) - 1:
+                flags.add("route_arm64_resume")
+                if route[-1] == KAISHU:
+                    flags.add("kaishu_filter_pass")
         if "feature_change" in flags:
             flags.add("change_arm64_resume")
         for task in ("listening_pass", "translation_pass"):
@@ -74,7 +102,14 @@ def export(path, table, apps, source, retry):
                 expected = False
             if str(row[field]) != ("-" if expected is None else str(expected)):
                 raise ValueError(f"{key} does not match the published {field}")
-        events = [[a["role"], a["label"], a.get("change")] for a in record.get("actions", [])]
+        events = []
+        for a in record.get("actions", []):
+            event = [a["role"], a["label"], a.get("change")]
+            if "verified" in a:
+                event.append(a["verified"])
+            if "styles" in a:
+                event.append(a["styles"])
+            events.append(event)
         classify(row, events)
         lines.append([*key, row["version"], row["shard"], json.dumps(events, ensure_ascii=False, separators=(",", ":"))])
     with path.open("w", encoding="utf8", newline="") as out:
@@ -125,7 +160,8 @@ def main():
     print(f"{len(apps)} packages | {sum(r['status'] in INCOMPLETE for r in table.values())} incomplete assignments")
     print("metric", *APIS, "either both")
     for metric in ("tap", "privacy", "guest", "unmeasured", "any_change", "feature", "feature_change",
-                   "arm64_resume", "change_arm64_resume", "listening_pass", "translation_pass"):
+                   "arm64_resume", "change_arm64_resume", "transition_arm64_resume", "route_arm64_resume",
+                   "kaishu_filter_pass", "listening_pass", "translation_pass"):
         print(metric, *map(len, groups(flags, metric)))
 
 
