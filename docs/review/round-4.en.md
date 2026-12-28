@@ -34,7 +34,7 @@ Recovery requires the same process to return to the foreground without an observ
 
 After retries, 59 apps recovered on both images, up from 54 on `7d54892`. Across the 117 / 118 comparable assignments, recoveries went from 59 → 61 and 66 → 71, crashes from 22 → 22 and 22 → 20, ANRs from 17 → 15 and 10 → 7. New observations on 16 QPR2 include a Baidu crash and ANRs in MissEvan, Jianying, Word and Fanqie. Quark had a new ANR on 17. Host load and online content can vary, so one run cannot establish causality.
 
-- Summing available counters after retries gives static shares of 99.054% / 98.652% of AOT plus JIT dispatches including anonymous code. Fast links served 99.450% / 99.730% of anonymous calls. Neither measures instruction share or time. All 47 former `0xc` cases executed dynamic code. None repeated the [matching top frame](../measurements/faults-27df6ec.tsv) and 31 recovered.
+- Each image has complete v4 counters for 119 / 120 assignments after retries. Recorded counters do not guarantee process identification. Summing the available counters gives static shares of 99.054% / 98.652% of AOT plus JIT dispatches including anonymous code. Fast links served 99.450% / 99.730% of anonymous calls. Neither measures instruction share or time. All 47 former `0xc` cases executed dynamic code. None repeated the [matching top frame](../measurements/faults-27df6ec.tsv) and 31 recovered.
 - WPS, Shuqi and Cainiao resumed after a tap on both images. Alibaba Drive hit an ANR on 16 QPR2 and recovered on 17. Amap did not recover on either system. QQ Music lost focus twice without repeating the null-stream close crash.
 - Bilibili resumed after a tap on 17 without confirmed playback. Its 16 QPR2 main thread waited in a coroutine under `DefaultGripper.trigger`. Cumulative runtime object loading took 37,548.425 ms and compiler lock wait took 0.026 ms. A single blocking cause remains unproven. Fanqie had an ANR with its main thread waiting on a synchronizer during the 16 QPR2 retry and lost focus on 17. Neither met the listening criteria this round.
 - [KOReader](../measurements/reader-27df6ec.tsv) ran separately from the 120. The [two systems](https://github.com/2026March7th/AOTC-NG/actions/runs/52009530025) opened a 240-line text, paged forward and back, opened the menu, backgrounded, resumed, closed the menu and turned another page. All 18 screen checks passed with 12,748,311 / 12,712,241 static dispatches and zero JIT dispatches or fills.
@@ -64,6 +64,31 @@ Each writable test runs 96 instruction words. Cold is the median of two first ru
 
 Cold and steady medians fell. Patch time more than doubled on 17. Sample size and shared host scheduling limit attribution. These figures cannot predict startup or playback performance.
 
+## Four-way comparisons on Intel
+
+The runtime was `27df6ec`. For each x86-64 AVD we randomized the order of native x86-64, AOTC, system NDK Translation and the specified Houdini on one ephemeral Intel host, resetting the data partition between modes. Checks cover mounts, system fingerprints, initialization and crash logs. The timing suite covers only smoothing, integer, FP64, 128-bit vectors, memory, zlib, μ-law, threads and JNI. Each workload ran 12 times per mode with deterministic outputs checked throughout. We discarded the first two for timing and took the median of the remaining ten.
+
+The [864 original rows](../measurements/workloads-27df6ec-initial.tsv) came from [16 QPR2](https://github.com/2026March7th/AOTC-NG/actions/runs/52011048692) (14574095, Xeon 6975P-C) and [17](https://github.com/2026March7th/AOTC-NG/actions/runs/52011131671) (16571990, Xeon 6973P-C). Non-Intel hosts stopped before downloading. On 17 AOTC vector sample 5 recorded 971,957 ns wall and zero thread time, invalidating that image's original comparison. `ab22911` preserves samples and app observations while rejecting the affected workload, platform ratios and app matching. Running `--replay` on the initial file should fail.
+
+The [864 rows used for replay](../measurements/workloads-27df6ec-matched.tsv) keep all 432 original rows from 16 QPR2. For 17 they use all 432 rows of a [separate four-way timing-only run](https://github.com/2026March7th/AOTC-NG/actions/runs/52015638053) on the same image and a Xeon 6975P-C. No individual timings were substituted. Each cell is the geometric mean of nine AOTC/comparator time ratios. Lower is faster. CPU covers only the calling thread. Each row compares modes within one host.
+
+| Image | Wall / native | / NDK | / Houdini | CPU / native | / NDK | / Houdini |
+|---|---:|---:|---:|---:|---:|---:|
+| 16 QPR2 | 0.7916 | 0.3656 | 0.8008 | 1.2781 | 0.6503 | 0.9171 |
+| 17 | 2.0899 | 0.5413 | 1.3088 | 1.4510 | 0.6866 | 1.0813 |
+
+- The nine-workload wall geometric mean was lower than NDK Translation on both images. Relative to Houdini it was 19.92% lower on 16 QPR2 and 30.88% higher on 17. JNI has a large effect. As a sensitivity check, excluding JNI gives eight-workload wall ratios against Houdini of 0.9682 and 1.4751 and calling thread ratios of 1.0092 and 1.1573.
+- Three workloads on 16 QPR2 and eight on 17 took over 10% more wall time than the faster translator on that task. μ-law had the largest gaps at 77.74% and 141.23%. On 16 QPR2 wall time was below native while calling thread time was higher. The two images moved in opposite directions relative to the [previous complete comparison](round-3.en.md) at 2.2529 / 1.1921 times native wall. Host load and execution order vary. These observations cannot establish faster-than-native execution or a release-to-release speedup.
+- This suite excludes cold startup, frame rate and hardware power measurements. The cross-platform leadership and near-native acceptance criteria remain unmet.
+
+### Original 12-app comparison
+
+The [72 original observations](../measurements/paired-27df6ec-matched.tsv) cover 12 apps per image and three translators. AOTC prepared objects for apps with startup recipes. Each mode used the same APKs. The small app sample and preparation costs are outside the compute benchmarks.
+
+- Only seven apps had comparable evidence on 16 QPR2. AOTC, NDK Translation and Houdini recovered 2, 3 and 3 respectively. Five had unavailable APKs, failed installs or missing logs. The failed probe excludes all 12 apps on 17 from matching. Raw recoveries were 5, 7 and 7 without a valid ranking. A separate timing repeat cannot validate earlier app executions.
+- Fanqie 6.8.6.32 on AOTC showed playback, pause, restart, background audio and same-process recovery with 18,125 / 16,990 ms progress and 93,595,744 / 86,845,923 static dispatches. Houdini did not complete installation on 16 QPR2. These two unmatched observations do not overwrite the failures in the fixed 120-app runs.
+- Both Bilibili launches hit `NO_CODE` on the private ART `Thread::DumpJavaStack` entry at `libart.so+0x923290` and `+0x94afd0`, with the same guest LR `0x40000cd70c`. Handling it requires thread, lock and C++ stream integration. Google Translate showed screen changes on both images but neither run passed the translation assertion.
+
 ## Export registration experiment (reverted)
 
 `b4c8a88` restored the `27df6ec` runtime and corresponding prebuilt, retaining the concurrency test. Only the bridge and the test changed in candidate `3dc6ce9`. All 103 files of candidate prebuilt `7beca2f` were checked. Archive SHA-256 is `27af318a0720d9b1e4d03ef26b30c7937bd256789baa5cd9292b164064767d2d`, bridge SHA-256 is `8a3a40f1954d975fdd810546e4bc7b13fd76a6c6c367353f678c5aa213514b1f`.
@@ -90,12 +115,21 @@ Static thread time rose by roughly 38%, 10% and 29% in the three Android 17 cycl
 
 Each group retains 672 samples including writable code and all call directions. [Cycle 1](../measurements/calls-cpu-3dc6ce9.tsv) and [objects](../measurements/objects-3dc6ce9.tsv), [cycle 2](../measurements/calls-first-3dc6ce9.tsv) and [objects](../measurements/objects-first-3dc6ce9.tsv), [cycle 3](../measurements/calls-second-3dc6ce9.tsv) and [objects](../measurements/objects-second-3dc6ce9.tsv).
 
+### Five apps on matched hosts
+
+The [20 original observations](../measurements/exports-3dc6ce9.tsv) came from [16 QPR2](https://github.com/2026March7th/AOTC-NG/actions/runs/52012448823) (Xeon 6975P-C, A then B) and [17](https://github.com/2026March7th/AOTC-NG/actions/runs/52012144386) (EPYC 9V74, B then A). The initial 16 QPR2 emulator image download failed, so that shard ran separately. Both binaries used identical pinned APKs and preparation recipes on each host, with a clean data partition before switching.
+
+- On 16 QPR2 both recovered WPS after a tap and hit an ANR in Amap. The main thread in B still waited in `linker_symbol`. B lost logs during QQ Music, then ADB found no device for Fanqie or Bilibili installation. All three pairs are incomplete.
+- On 17 A and B recovered 2 / 5 and 3 / 5 respectively. Both resumed WPS and Fanqie with zero playback progress in Fanqie. B found no actionable control for QQ Music. Neither recovered Amap. Bilibili hit the private ART symbol failure on A and an ANR during a coroutine wait on B.
+- The [16 QPR2 retries](https://github.com/2026March7th/AOTC-NG/actions/runs/52014652216) ran on separate hosts and retained [six more observations](../measurements/exports-retry-3dc6ce9.tsv) alongside the originals. Both passed the Fanqie playback checks with 18,502 / 17,671 ms progress. Bilibili hit an ANR during a coroutine wait on both. B recorded `SIGSEGV` on QQ Music while A lacked a complete log, leaving the pair unmatched.
+
 ## Replay
 
 ```sh
-python tests/store/replay_daily.py docs/measurements/daily-7d54892.tsv docs/measurements/daily-27df6ec.tsv --retry docs/measurements/retry-7d54892.tsv docs/measurements/retry-27df6ec.tsv
+python tests/store/replay_daily.py --dispatch docs/measurements/daily-7d54892.tsv docs/measurements/daily-27df6ec.tsv --retry docs/measurements/retry-7d54892.tsv docs/measurements/retry-27df6ec.tsv
 python tests/store/call_bench.py --long docs/measurements/calls-cpu-27df6ec.tsv
 python tests/store/call_bench.py --long docs/measurements/calls-cpu-3dc6ce9.tsv
 python tests/store/call_bench.py --long docs/measurements/calls-first-3dc6ce9.tsv
 python tests/store/call_bench.py --long docs/measurements/calls-second-3dc6ce9.tsv
+python tests/store/suite.py --replay docs/measurements/workloads-27df6ec-matched.tsv
 ```

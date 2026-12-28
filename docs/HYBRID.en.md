@@ -23,6 +23,8 @@ ScarletNX translates ARM64 ELF text ahead of execution. A failed static build st
 
 ## Matched call benchmark
 
+[Round 4 timings and rollback criteria](review/round-4.en.md) use the `--long` probe with two million calls per round. The table below records the original entry linking experiment. Host and sample differences preclude direct ratios between the two experiments.
+
 Each OS used one host and one emulator boot. The runner shuffled `2b57d4c` and `98cd331`. The former used the fixture from `ef86424`. Both used identical ARM64 loop and leaf instructions, 50,000 additions per round and 14 rounds per case. Values are median wall-clock nanoseconds per iteration over the last 12 rounds, including an indirect call and return.
 
 | OS and build | static | AOT → AOT | AOT → JIT | JIT → AOT | JIT → JIT |

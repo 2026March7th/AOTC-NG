@@ -164,6 +164,23 @@ class EvidenceTest(unittest.TestCase):
         self.assertRaisesRegex(ValueError, "invalid", self.replay, [(*first[:-1], 0), *rows[1:]])
         self.assertRaisesRegex(ValueError, "repeated", self.replay, [*rows, (*first[:4], 2, *first[5:])])
 
+    def test_invalid_duration_preserves_rows_but_blocks_comparisons(self):
+        path = self.path / "suite-aotc.txt"
+        path.write_text(path.read_text().replace("vector128 5 5 101 99", "vector128 5 5 101 0"))
+        problem = "aotc non-positive duration at vector128 sample 5"
+        self.assertIn(problem, self.collect())
+        self.assertEqual(len(self.rows), 432)
+        self.assertEqual([r[6:] for r in self.rows if r[2:6] == ("aotc", "vector128", 1, 5)], [(5, 101, 0)])
+        self.assertNotIn("37 vector128 ", self.log.getvalue())
+        self.assertNotIn("AOTC /", self.log.getvalue())
+        folder, apps = self.app_inputs()
+        with contextlib.redirect_stdout(io.StringIO()):
+            rows, errors = paired_apps.collect(folder, apps, self.digest)
+        self.assertIn("store-0: " + problem, errors)
+        affected = [r for r in rows if r["api"] == "37"]
+        self.assertEqual(len(affected), 3)
+        self.assertTrue(all(not r["matched"] and r["probe_status"] == problem for r in affected))
+
     def test_wrong_result(self):
         path = self.path / "suite-houdini.txt"
         path.write_text(path.read_text().replace("fp64 2 2 ", "fp64 2 3 "))

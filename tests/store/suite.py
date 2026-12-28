@@ -65,8 +65,6 @@ def measurements(folder, mode, extra):
             data[key] = int(value), int(ns), int(thread)
     if not done:
         errors.append(f"{mode} missing suite completion")
-    if any(min(values[1:]) <= 0 for values in data.values()):
-        raise ValueError(f"{mode} non-positive duration")
     return data, errors
 
 
@@ -122,6 +120,12 @@ def summarize(api, groups, errors):
     for work in WORK:
         if any(m not in groups or (work, i) not in groups[m] for m in MODES for i in SAMPLES):
             errors.append(f"{work} incomplete")
+            continue
+        # Keep the complete raw trial and associated app observations, but
+        # never use invalid clocks for a workload or a platform comparison.
+        invalid = [(m, i) for m in MODES for i in SAMPLES if min(groups[m][work, i][1:]) <= 0]
+        if invalid:
+            errors.extend(f"{m} non-positive duration at {work} sample {i}" for m, i in invalid)
             continue
         if any(len({groups[m][work, i][0] for m in MODES}) != 1 for i in SAMPLES):
             errors.append(f"{work} result mismatch")

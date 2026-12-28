@@ -275,6 +275,19 @@ class DriverTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "unverified APK"):
                 run()
 
+    def test_daily_dispatch_uses_totals_and_reports_counter_coverage(self):
+        row = dict(package="a", aot_dispatches="95", jit_dispatches="5", dynamic_calls="4", dynamic_links="3")
+        small = dict(row, aot_dispatches="0", jit_dispatches="1", dynamic_calls="1", dynamic_links="0")
+        absent = dict(row, aot_dispatches="-", jit_dispatches="-", dynamic_calls="-", dynamic_links="-")
+        self.assertEqual(replay_daily.dispatch_summary([row, small, absent]),
+                         "counters 2/3 static 95/101 (94.059%) links 3/5 (60.000%)")
+        zero = dict(row, aot_dispatches="0", jit_dispatches="0", dynamic_calls="0", dynamic_links="0")
+        self.assertEqual(replay_daily.dispatch_summary([zero, absent]), "counters 1/2 static n/a links n/a")
+        for bad in (dict(row, dynamic_links="5"), dict(row, dynamic_calls="6"), dict(row, dynamic_calls="-"),
+                    dict(row, jit_dispatches="-1"), dict(row, dynamic_links=True)):
+            with self.assertRaisesRegex(ValueError, "v4 counters"):
+                replay_daily.dispatch_summary([bad])
+
     def test_daily_retry_must_preserve_observed_failures(self):
         expected = {("36", "a"): "1", ("37", "a"): "1"}
         missing = dict(api="36", package="a", version="1", status="missing-pid",

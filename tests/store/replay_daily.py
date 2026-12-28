@@ -51,10 +51,36 @@ def counts(rows):
                          "recovered arm64_executed feature_changed", "crash", "anr")]
 
 
+def dispatch_summary(rows):
+    """Sum v4 dispatches without counting anonymous calls twice."""
+    fields = ("aot_dispatches", "jit_dispatches", "dynamic_calls", "dynamic_links")
+    covered = aot = jit = calls = links = 0
+    for row in rows:
+        values = [row[k] for k in fields]
+        if values == ["-"] * len(fields):
+            continue
+        if not all(isinstance(v, str) and re.fullmatch(r"[0-9]+", v) for v in values):
+            raise ValueError(f"expected complete v4 counters for {row['package']}")
+        static, fallback, dynamic, hits = map(int, values)
+        if not hits <= dynamic <= fallback:
+            raise ValueError(f"inconsistent v4 counters for {row['package']}")
+        covered += 1
+        aot += static
+        jit += fallback
+        calls += dynamic
+        links += hits
+
+    def ratio(n, d):
+        return f"{n}/{d} ({100 * n / d:.3f}%)" if d else "n/a"
+
+    return f"counters {covered}/{len(rows)} static {ratio(aot, aot + jit)} links {ratio(links, calls)}"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("daily", type=Path, nargs=2)
     parser.add_argument("--retry", type=Path, nargs=2, default=(None, None))
+    parser.add_argument("--dispatch", action="store_true", help="report aggregate v4 dispatch and link counters")
     args = parser.parse_args()
     apps = manifest(True)
     expected = {(api, app["package"]): app["version"] for api in APIS for app in apps}
@@ -68,6 +94,8 @@ def main():
             print(api, name.stem, "all", len(keys), counts(group),
                   "incomplete", sum(r["status"] in INCOMPLETE for r in group),
                   "matched", len(matched), counts([table[key] for key in matched]))
+            if args.dispatch:
+                print(api, name.stem, dispatch_summary(group))
     print("recovered on both", [sum(all(t[api, a["package"]]["recovered"] is True for api in APIS)
                                     for a in apps) for t in tables])
 

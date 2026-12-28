@@ -34,7 +34,7 @@
 
 相对 `7d54892`，含补测时两端都能恢复的应用从 54 增至 59 款。两版共同可测 117 / 118 组，恢复从 59 → 61 和 66 → 71，崩溃从 22 → 22 和 22 → 20，ANR 从 17 → 15 和 10 → 7。16 QPR2 新观察到百度崩溃，猫耳 FM、剪映、Word、番茄畅听发生上轮未记录的 ANR，17 新观察到夸克 ANR。系统负载与在线内容也会变化，单次差异不能确定因果。
 
-- 首测和对应补测合并后，按有计数的记录求和，静态分派占比为 99.054% / 98.652%，匿名页快速入口命中率为 99.450% / 99.730%。前者分母为 AOT 加 JIT 分派，已含匿名页。后者分母为匿名页调用。均不代表指令或耗时占比。原先 47 组 `0xc` 故障均观察到动态执行，未重现[同型栈顶](../measurements/faults-27df6ec.tsv)，31 组恢复。
+- 首测和对应补测合并后，两端各有 119 / 120 条记录含完整 v4 计数。按计数求和，静态分派占比为 99.054% / 98.652%，匿名页快速入口命中率为 99.450% / 99.730%。前者分母为 AOT 加 JIT 分派，已含匿名页。后者分母为匿名页调用。计数存在并不保证进程身份已确认。缺计数的行不计入求和，分派比例不代表指令或耗时占比。原先 47 组 `0xc` 故障均观察到动态执行，未重现[同型栈顶](../measurements/faults-27df6ec.tsv)，31 组恢复。
 - WPS、书旗和菜鸟在两端都能点击后恢复。阿里云盘在 16 QPR2 发生 ANR，17 恢复。高德两端均未恢复。QQ 音乐两端丢失焦点，未再观察到此前的空流关闭崩溃。
 - 哔哩哔哩在 17 点击后恢复，未确认播放。16 QPR2 主线程在 `DefaultGripper.trigger` 下等待协程。累计运行时静态对象装载 37,548.425 毫秒，编译锁等待 0.026 毫秒，尚不能定位到单一阻塞源。番茄畅听在 16 QPR2 补测时发生 ANR，主线程等待同步器，17 丢失焦点。本轮两端都未达到听书验证要求。
 - [KOReader 固定文档](../measurements/reader-27df6ec.tsv)另测，不计入 120 款。[双系统运行](https://github.com/2026March7th/AOTC-NG/actions/runs/52009530025)打开 240 行文本，连续翻页、回翻、打开菜单、退到后台、返回、关闭菜单后再翻页。18 个画面检查通过，静态分派 12,748,311 / 12,712,241 次，两端 JIT 分派与补编均为零。
@@ -64,6 +64,31 @@
 
 冷执行和稳态中位数下降。17 上首次执行补丁的时间翻倍。样本量与共享宿主调度限制了归因。上述数字不能推算应用启动或播放性能。
 
+## Intel 同机四方对照
+
+运行时为 `27df6ec`。在临时 x86-64 模拟器中，按系统单独抽取一台 Intel 宿主，随机排列四种模式，每次重置数据分区。使用原生 x86-64、AOTC、系统 NDK Translation 和指定的 Houdini。检查挂载摘要、系统指纹、初始化和崩溃记录。四方计时只覆盖图像平滑、整数、双精度、128 位向量、内存、zlib、μ-law、线程和 JNI。每项每种模式运行 12 次并比对全部确定性输出。前两次预热，后十次取中位数。
+
+[首轮 864 条记录](../measurements/workloads-27df6ec-initial.tsv)来自 [16 QPR2](https://github.com/2026March7th/AOTC-NG/actions/runs/52011048692)（14574095，Xeon 6975P-C）和 [17](https://github.com/2026March7th/AOTC-NG/actions/runs/52011131671)（16571990，Xeon 6973P-C）。非 Intel 宿主在下载前退出。17 的 AOTC 向量样本 5 墙钟为 971,957 纳秒，调用线程时钟为 0。该系统首轮计时无效。`ab22911` 保留原始样本和应用记录，拒绝受影响的项目、系统汇总和应用配对。原始表用 `--replay` 复算应报错。
+
+[可复算的 864 条记录](../measurements/workloads-27df6ec-matched.tsv)保留 16 QPR2 首测全部 432 条，17 改用[独立四方重测](https://github.com/2026March7th/AOTC-NG/actions/runs/52015638053)全部 432 条，同一镜像、Xeon 6975P-C、仅计时。没有逐项择优。下表是九项 AOTC 耗时除以各对照耗时的几何平均值，小于 1 表示用时较短。CPU 仅计调用线程。每行只在同一宿主内比较。
+
+| 系统 | 墙钟 / 原生 | / NDK | / Houdini | CPU / 原生 | / NDK | / Houdini |
+|---|---:|---:|---:|---:|---:|---:|
+| 16 QPR2 | 0.7916 | 0.3656 | 0.8008 | 1.2781 | 0.6503 | 0.9171 |
+| 17 | 2.0899 | 0.5413 | 1.3088 | 1.4510 | 0.6866 | 1.0813 |
+
+- 两端九项墙钟几何均值都比 NDK Translation 低。相对 Houdini，16 QPR2 低 19.92%，17 高 30.88%。其中 JNI 对汇总影响很大。只作敏感性检查时，去掉 JNI 后其余八项与 Houdini 的墙钟比分别为 0.9682 和 1.4751，调用线程时间比分别为 1.0092 和 1.1573。
+- 相对两种翻译器中更快者，16 QPR2 有 3 项墙钟高出 10% 以上，17 有 8 项。最差均为 μ-law，分别高出 77.74% 和 141.23%。16 QPR2 墙钟低于原生但调用线程耗时更高，不能据此推断超越原生。与[上一轮完整对照](round-3.md)的 2.2529 / 1.1921 倍原生墙钟相比，本轮两个系统变化方向相反。宿主负载和执行顺序均不固定，不能把差值当作版本加速比。
+- 测试没有覆盖冷启动、渲染帧率或真机功耗。未达到双系统综合领先和接近原生的验收要求。
+
+### 原始 12 款应用对照
+
+[72 条观察](../measurements/paired-27df6ec-matched.tsv)包含两端各 12 款应用、三种翻译器的首测。AOTC 为有预编译清单的应用预先生成对象。各自使用相同 APK。应用数量少，运行时间和预编译成本未纳入计算基准。
+
+- 16 QPR2 仅 7 款有完整可比证据。AOTC、NDK Translation、Houdini 在其中恢复 2、3、3 款。其他 5 款存在缺包、安装失败或日志缺失。17 的 12 款均因该次探针失败而排除配对。原始恢复数为 5、7、7，不能据此排名。独立的补充计时不能替代应用运行当时的检查。
+- 番茄畅听 6.8.6.32 在 AOTC 上观察到前台播放、暂停、续播、后台音频和同进程恢复，进度分别增加 18,125 / 16,990 毫秒，静态分派 93,595,744 / 86,845,923 次。16 QPR2 上 Houdini 未完成安装。两次独立观察都保留在配对外，未覆盖 120 款首测或补测的失败。
+- 哔哩哔哩两次都遇到 `NO_CODE`，目标是 ART 私有的 `Thread::DumpJavaStack`，偏移为 `libart.so+0x923290` 和 `+0x94afd0`，来宾 LR 同为 `0x40000cd70c`。需要适配线程、锁和 C++ 输出流。Google 翻译两端都有页面变化，均未通过译文断言。
+
 ## 导出接口与编译锁实验（已回退）
 
 `b4c8a88` 恢复了 `27df6ec` 的运行时和相应预构建，保留并发探针。以下结果属于候选版 `3dc6ce9`，与 `27df6ec` 之间只有桥接层和并发探针改动。候选预构建 `7beca2f` 的 103 个文件已逐一核对，归档 SHA-256 为 `27af318a0720d9b1e4d03ef26b30c7937bd256789baa5cd9292b164064767d2d`，桥接库为 `8a3a40f1954d975fdd810546e4bc7b13fd76a6c6c367353f678c5aa213514b1f`。
@@ -90,12 +115,21 @@ Android 17 上三组 static 线程时间均上升，约 38%、10%、29%。16 QPR
 
 原始数据包含每组 672 个样本、可写页和全部方向。[第 1 组](../measurements/calls-cpu-3dc6ce9.tsv)及[对象](../measurements/objects-3dc6ce9.tsv)，[第 2 组](../measurements/calls-first-3dc6ce9.tsv)及[对象](../measurements/objects-first-3dc6ce9.tsv)，[第 3 组](../measurements/calls-second-3dc6ce9.tsv)及[对象](../measurements/objects-second-3dc6ce9.tsv)。
 
+### 五款应用的同机复查
+
+[20 条原始记录](../measurements/exports-3dc6ce9.tsv)来自 [16 QPR2](https://github.com/2026March7th/AOTC-NG/actions/runs/52012448823)（Xeon 6975P-C，先 A 后 B）和 [17](https://github.com/2026March7th/AOTC-NG/actions/runs/52012144386)（EPYC 9V74，先 B 后 A）。首个任务的 16 QPR2 分组在下载模拟器镜像时失败，单独重跑。每端共用固定 APK 和预编译清单，切换桥接库前清空模拟器数据。
+
+- 16 QPR2 两版的 WPS 都能点击后恢复，高德都发生 ANR。B 的主线程仍在 `linker_symbol` 等待。B 执行 QQ 音乐期间丢失日志，随后番茄畅听和哔哩哔哩安装时 ADB 未发现设备。三组均不配对。
+- 17 的 A 和 B 分别恢复 2 / 5 和 3 / 5 款。WPS、番茄畅听都恢复，后者播放进度为零。B 上 QQ 音乐没有找到可操作控件。高德两版都未恢复。哔哩哔哩在 A 触发 ART 私有符号故障，在 B 出现协程等待和 ANR。
+- [16 QPR2 单独补测](https://github.com/2026March7th/AOTC-NG/actions/runs/52014652216)使用独立宿主，保留[六条新记录](../measurements/exports-retry-3dc6ce9.tsv)，不覆盖首次结果。番茄畅听在 A 和 B 均通过播放断言，进度增加 18,502 / 17,671 毫秒。哔哩哔哩两版均在协程等待时 ANR。QQ 音乐的 B 记录到 `SIGSEGV`，A 缺少完整日志，无法配对。
+
 ## 复算
 
 ```sh
-python tests/store/replay_daily.py docs/measurements/daily-7d54892.tsv docs/measurements/daily-27df6ec.tsv --retry docs/measurements/retry-7d54892.tsv docs/measurements/retry-27df6ec.tsv
+python tests/store/replay_daily.py --dispatch docs/measurements/daily-7d54892.tsv docs/measurements/daily-27df6ec.tsv --retry docs/measurements/retry-7d54892.tsv docs/measurements/retry-27df6ec.tsv
 python tests/store/call_bench.py --long docs/measurements/calls-cpu-27df6ec.tsv
 python tests/store/call_bench.py --long docs/measurements/calls-cpu-3dc6ce9.tsv
 python tests/store/call_bench.py --long docs/measurements/calls-first-3dc6ce9.tsv
 python tests/store/call_bench.py --long docs/measurements/calls-second-3dc6ce9.tsv
+python tests/store/suite.py --replay docs/measurements/workloads-27df6ec-matched.tsv
 ```
