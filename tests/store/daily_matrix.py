@@ -90,8 +90,10 @@ def main():
     parser.add_argument("digest", help="expected libaotc.so SHA-256")
     parser.add_argument("output", type=Path)
     parser.add_argument("--baseline", action="store_true", help="use the original single-OS assignment")
+    parser.add_argument("--packages", nargs="+", default=[], help="explicit pinned subset, never inferred from results")
     args = parser.parse_args()
-    rows = sorted(matrix(args.folder, read_results(args.folder), manifest(True), args.digest, args.baseline),
+    apps = manifest(True, " ".join(args.packages))
+    rows = sorted(matrix(args.folder, read_results(args.folder), apps, args.digest, args.baseline),
                   key=lambda r: (r["api"], r["package"]))
     with args.output.open("w", encoding="utf8", newline="") as out:
         writer = csv.DictWriter(out, COLUMNS, delimiter="\t", lineterminator="\n",
