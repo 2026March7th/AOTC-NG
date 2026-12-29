@@ -51,8 +51,9 @@ static struct {
 
 static _Thread_local struct {
     GuestSignals* self;
-    /* the mask that the threads this one creates start with (pthread_create) */
+    /* A guest pthread inherits its creator's virtual mask, even when empty. */
     uint64_t inherited;
+    bool has_inherited;
     /* the depth of the kernel's calls on this thread: the carrier's handler delivers only outside them, where the
        thread holds none of the kernel's locks */
     int in_kernel;
@@ -304,8 +305,20 @@ void signals_thread_start(GuestSignals* t, CPU* c) {
         fprintf(stderr, "scarletnx-android: no memory for a guest thread's signals\n");
         abort();
     }
+    uint64_t mask = t_signal.inherited;
+#ifdef __ANDROID__
+    /* On first entry from ART there is no guest parent. Snapshot the actual
+       Android LP64 thread mask once. Guest changes stay in the guest kernel. */
+    if (!t_signal.has_inherited) {
+        sigset_t initial;
+        _Static_assert(sizeof initial == sizeof mask, "Android LP64 signal set");
+        if (!pthread_sigmask(SIG_SETMASK, NULL, &initial)) memcpy(&mask, &initial, sizeof mask);
+    }
+#endif
+    t_signal.has_inherited = false;
+    t_signal.inherited = 0;
     gnu_mutex_lock(&s.kernel.lock);
-    t->k.signal_mask = t_signal.inherited & ~SNX_SIG_UNBLOCKABLE;
+    t->k.signal_mask = mask & ~SNX_SIG_UNBLOCKABLE;
     gnu_mutex_unlock(&s.kernel.lock);
     update_blocking(t);
     atomic_signal_fence(memory_order_seq_cst);
@@ -325,6 +338,7 @@ void signals_thread_end(GuestSignals* t) {
 
 void signals_inherit(uint64_t mask) {
     t_signal.inherited = mask;
+    t_signal.has_inherited = true;
 }
 uint64_t signals_mask(void) {
     GuestSignals* t = t_signal.self;
