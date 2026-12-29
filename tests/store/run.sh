@@ -107,6 +107,7 @@ if [[ ${AOTC_PREPARE:-0} == 1 ]]; then
   adb shell chmod 755 /data/local/tmp/aotc-prepare
 fi
 if [[ ${AOTC_DOCUMENT:-0} == 1 ]]; then
+  python3 test_document.py
   timeout 40 adb install --no-incremental document.apk | grep -Fx Success
   python3 -u drive.py aotc
   python3 pdf_probe.py --verify evidence "$(sha256sum libaotc.so | cut -d ' ' -f1)"
