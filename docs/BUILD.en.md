@@ -48,10 +48,12 @@ The first two commands check library routing and exercise install and rollback i
 ```bash
 python3 scripts/verify_logic.py
 bash tests/device-fixture.sh
-bash engine/src/android/tests/apk/run.sh out/libaotc.so
+bash engine/src/android/tests/apk/run.sh out/libaotc.so --smoke
 ```
 
-The probe starts six processes. An empty cache must fail in `load-only` mode. `prepare` must save objects with zero guest executions. The following `load-only`, default `hybrid` and `static` runs must reuse four objects with no recovery on ordinary calls. Only the hybrid test then jumps to an unpublished mid-function entry. It must return 42 twice and log `hybrid fills=1 reused=1`. The final process selects `hybrid` explicitly and measures four call directions with diagnostics off. The APK is uninstalled afterward.
+`--smoke` starts seven processes. An empty cache must fail in `load-only` mode, and `prepare` must save objects with zero guest executions. The following `load-only`, default `hybrid` and `static` runs must reuse cached objects with no recovery on ordinary calls. The default hybrid test also jumps to an unpublished mid-function entry. It must return 42 twice and log `hybrid fills=1 reused=1`. The last two launches check all four AOT/JIT call directions and writable code pages. They still check results and dispatch counts, but do not read benchmark clocks or emit timing samples. The APK is uninstalled afterward.
+
+Use `--benchmark` (50,000 calls per round) or `--long-benchmark` (2 million) for timings. Both skip the version-specific default hybrid counter checks for cross-version comparison. With no option, the script still runs every phase with short timings. A zero or non-advancing benchmark clock produces a `CALL_CLOCK_INVALID` or `MUTABLE_CLOCK_INVALID` log containing the raw readings and fails the run. Failed runs are not used for performance statistics.
 
 With `aotc-prepare` beside the input bridge, the script also runs the CLI four times in a separate temporary cache. It truncates one object before the third run. Expect 4, 0, 1 and 0 builds, with 0, 4, 3 and 4 hits respectively. Every run must report `misses=0 guest=0`.
 

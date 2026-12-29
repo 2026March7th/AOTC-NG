@@ -81,6 +81,28 @@ class PairedCalls(unittest.TestCase):
             with self.assertRaises(ValueError):
                 bench.validate(self.extract(bad, True), True)
 
+    def test_invalid_clock_keeps_raw_evidence_even_without_end_marker(self):
+        signals = (
+            "CALL_CLOCK_INVALID phase=5 round=13 slot=2 pair=0 count=50000 value=350013 "
+            "wall_begin=100 wall_end=200 cpu_begin=90 cpu_end=90",
+            "MUTABLE_CLOCK_INVALID round=0 words=96 count=500 first=96 value=48000 "
+            "wall_begin=100 wall_ready=100 wall_end=200",
+        )
+        for signal in signals:
+            with self.subTest(signal=signal):
+                marker = f"AotcProbe: {signal}"
+                complete = log(True).replace("CALL_END current", marker + "\nCALL_END current")
+                for data in (complete, complete.split("CALL_END current", 1)[0]):
+                    with self.assertRaisesRegex(ValueError, "invalid APK benchmark clock") as caught:
+                        self.extract(data, True)
+                    self.assertIn(marker, str(caught.exception))
+
+    def test_smoke_passes_are_not_benchmark_samples(self):
+        smoke = "\n".join(line for line in log(True).splitlines()
+                          if "AotcProbe: CALL " not in line and "AotcProbe: MUTABLE " not in line)
+        with self.assertRaisesRegex(ValueError, "missing 336 samples"):
+            bench.validate(self.extract(smoke, True), True)
+
     def test_incomplete_or_repeated(self):
         rows = self.extract(log())
         for bad in (rows[1:], rows[:-1] + rows[:1],
