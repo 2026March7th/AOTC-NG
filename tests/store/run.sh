@@ -106,6 +106,13 @@ if [[ ${AOTC_PREPARE:-0} == 1 ]]; then
   adb push aotc-prepare /data/local/tmp/aotc-prepare
   adb shell chmod 755 /data/local/tmp/aotc-prepare
 fi
+if [[ ${AOTC_DOCUMENT:-0} == 1 ]]; then
+  python3 test_document.py
+  timeout 40 adb install --no-incremental document.apk | grep -Fx Success
+  python3 -u drive.py aotc
+  python3 pdf_probe.py --verify evidence "$(sha256sum libaotc.so | cut -d ' ' -f1)"
+  exit 0
+fi
 if [[ ${AOTC_PREPARE_PAIR:-0} == 1 ]]; then
   # Two independent installations, one AVD and one mounted bridge. Do
   # not compare a reinstall that retained the other arm's code cache.
