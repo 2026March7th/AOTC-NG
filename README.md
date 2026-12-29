@@ -8,9 +8,21 @@ AOTC-NG（Ahead-Of-Time Compilation，Next Generation）是面向 Android x86-64
 
 [翻译模式和限制](docs/HOW-TO-EDIT.md)　默认使用 `hybrid`，以 ScarletNX 静态 AOT 为主。JIT 补编已翻译只读 ELF 中的遗漏入口，并按需翻译来宾申请的私有匿名代码页。可写可执行页逐条核验，修改已装载 ELF 仍有限制。用 `AOTC_MODE=static` 关闭动态路径。详见[混合运行时与验收](docs/HYBRID.md)。
 
-**[第四轮实测与限制](docs/review/round-4.md)** · [第三轮](docs/review/round-3.md) · [第二轮](docs/review/round-2.md) · [首轮](docs/review/round-1.md) · [历史测试](docs/STATIC-AOT.md)。首次启动可能需要编译代码。在 `27df6ec` 的固定 120 款应用中，含补测有 59 款在两套系统上都能回到前台。核心功能仍须单独验证。候选版 `3dc6ce9` 在 Android 17 的静态调用复测中变慢，已回退。
+## 测试进展
 
-[逐行审查清单与故障定位](docs/review/README.md) · [固定样本与复测方法](tests/store/README.md)
+**[第六轮专项复测](docs/review/round-6.md)** 使用 `85039f3` 的预构建，在 Android 16 QPR2 和 17 的 x86-64 模拟器上复测了三款 ARM64 应用。下表按测试次数统计，未重跑全部 120 款。
+
+| 应用与测试项目 | Android 16 QPR2 | Android 17 |
+|---|---:|---:|
+| [哔哩哔哩](docs/measurements/round-6-bili.tsv) · 确认 ARM64 执行，原进程无崩溃、无 ANR 恢复 | 3/8 | 4/8 |
+| [小白 PDF](docs/measurements/round-6-pdf.tsv) · 标准三页原文预览、翻页及后台恢复 | 1/3 | 3/3 |
+| [KOReader](docs/measurements/reader-85039f3.tsv) · 打开文档、翻页、菜单和恢复 | 9 帧全部匹配 | 9 帧全部匹配 |
+
+哔哩哔哩 16 次均进入前台，9 次发生 ANR。采用新脚本的 12 次测试中，两套系统各有一次完成标签往返并恢复，尚未验证视频播放。小白 PDF 在 16 QPR2 出现过灰页和 OpenCV 崩溃。延长书架等待时间的两次试验均通过，单独计数。
+
+**[第五轮点击核实](docs/review/round-5.md)** 复核了[第四轮 120 款应用基线](docs/review/round-4.md)（`27df6ec`，含补测）。两套系统都能恢复的有 59 款，其中 57 款同时确认 ARM64 执行。再要求功能控件点击后画面变化至少 2%，则有 5 款满足。画面变化本身无法证明核心功能可用。
+
+[全部报告与审查记录](docs/review/README.md) · [固定样本与复测方法](tests/store/README.md) · [历史测试](docs/STATIC-AOT.md)
 
 ## 编入系统镜像
 
