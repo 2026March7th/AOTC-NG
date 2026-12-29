@@ -39,3 +39,5 @@ run	phase	api	cores	mode	status	crash	anr	failure	preview	pages	background	dispa
 52417451110	control	37	4	aotc	feature-observed	False	False	-	complete	1,2,3,2,2,3	True	469089	True	ea93c841115fe5fe3fa5b210ca230adfc991c6ac271876687b2425984779e3c3
 52418537563	shelf	36	4	aotc	feature-observed	False	False	-	complete	1,2,3,2,2,3	True	467914	True	ea93c841115fe5fe3fa5b210ca230adfc991c6ac271876687b2425984779e3c3
 52418537563	shelf	37	4	aotc	feature-observed	False	False	-	complete	1,2,3,2,2,3	True	480408	True	ea93c841115fe5fe3fa5b210ca230adfc991c6ac271876687b2425984779e3c3
+52419844308	upstream	36	2	aotc	crash-log	True	False	opencv-empty	first-focus	X	-	-	False	ea93c841115fe5fe3fa5b210ca230adfc991c6ac271876687b2425984779e3c3
+52419844308	upstream	37	2	aotc	feature-observed	False	False	-	complete	1,2,3,2,2,3	True	465405	True	ea93c841115fe5fe3fa5b210ca230adfc991c6ac271876687b2425984779e3c3
