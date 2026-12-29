@@ -7,11 +7,23 @@
 #include <dlfcn.h>
 #include <jni.h>
 #include <stdio.h>
+#include <pthread.h>
+#include <signal.h>
 #include <stdlib.h>
 #include <string.h>
 #include <inttypes.h>
 #include <unistd.h>
 #include "../../bridge/profile_format.h"
+
+typedef int (*MaskProbe)(int);
+
+static void* check_thread_mask(void* arg) {
+    sigset_t set, original, after;
+    if (sigemptyset(&set) || sigaddset(&set, SIGWINCH) || pthread_sigmask(SIG_BLOCK, &set, &original)) return NULL;
+    int ok = (*(MaskProbe*)arg)(SIGWINCH);
+    if (pthread_sigmask(SIG_SETMASK, &original, &after)) return NULL;
+    return ok == 1 && sigismember(&after, SIGWINCH) == 1 ? arg : NULL;
+}
 
 static jmethodID combine, mix_float;
 static const char* method_shorty(JNIEnv* env, jmethodID method) {
@@ -153,6 +165,12 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     CHECK(state[0] == 2);
     callbacks.onDestroy(&activity);
     CHECK(state[0] == 3 && !activity.instance);
+    MaskProbe mask_probe = (MaskProbe)nb->getTrampolineWithJNICallType(
+        activity_lib, "Java_org_aotc_probe_Probe_threadMask", "II", 2, AOTC_JNI_CRITICAL);
+    pthread_t worker;
+    void* mask_result = NULL;
+    CHECK(mask_probe && !pthread_create(&worker, NULL, check_thread_mask, &mask_probe));
+    CHECK(!pthread_join(worker, &mask_result) && mask_result == &mask_probe);
     void (*dynamic)(uint64_t*, uint64_t*, uint64_t*) = dlsym(bridge, "aotc_dynamic_stats");
     CHECK(dynamic);
     uint64_t compiled, calls, changed;
