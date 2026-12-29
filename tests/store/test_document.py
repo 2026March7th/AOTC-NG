@@ -21,8 +21,8 @@ class DocumentTest(unittest.TestCase):
 
     def test_reject_wrong_window_or_prompt(self):
         button = (f'<node package="{probe.PACKAGE}" text="取消" resource-id="android:id/button2" '
-                  'enabled="true" bounds="[428,750][540,834]"/>')
-        prompt = f'<node package="{probe.PACKAGE}" text="{probe.CLOUD}"/>'
+                  'enabled="true" clickable="true" bounds="[428,750][540,834]"/>')
+        prompt = f'<node package="{probe.PACKAGE}" resource-id="{probe.PACKAGE}:id/iwq5" text="{probe.CLOUD}"/>'
 
         def target(body):
             return probe.control("<hierarchy>" + body + "</hierarchy>", "取消", "android:id/button2")
@@ -30,8 +30,46 @@ class DocumentTest(unittest.TestCase):
         self.assertEqual(target(prompt + button), (484, 792))
         for body in (button, prompt + button * 2, prompt + button.replace(probe.PACKAGE, "other"),
                      prompt + button.replace("true", "false"), prompt + button.replace("834", "9999"),
-                     prompt + button.replace("button2", "button1"), "<"):
+                     prompt + button.replace("button2", "button1"), prompt.replace("iwq5", "other") + button,
+                     prompt + button.replace('clickable="true"', 'clickable="false"'),
+                     prompt + button.replace("enabled=", 'visible-to-user="false" enabled='), "<"):
             self.assertIsNone(target(body))
+
+    def test_membership_limit_stops_before_tapping(self):
+        xml = (f'<hierarchy><node package="{probe.PACKAGE}" resource-id="android:id/message" '
+               'text="该设备历史上共导入3本PDF书籍。非会员用户最多只能导入3本PDF书籍，注册"/>'
+               f'<node package="{probe.PACKAGE}" text="取消" resource-id="android:id/button2" '
+               'enabled="true" clickable="true" bounds="[428,750][540,834]"/></hierarchy>')
+        self.assertTrue(probe.import_limited(xml))
+        for other in (xml.replace(probe.PACKAGE, "other"), xml.replace("message", "title"), "<"):
+            self.assertFalse(probe.import_limited(other))
+        row = dict(package=probe.PACKAGE, version=probe.VERSION, mode="aotc", pids=["54"],
+                   resumed=True, same_process=True)
+        with tempfile.TemporaryDirectory() as tmp, patch("time.sleep"), \
+                patch("drive.sh", side_effect=[" " + probe.PACKAGE + "/.Main", "Status: ok"]) as shell, \
+                patch("drive.app_pids", return_value=["54"]), patch("drive.foreground", return_value=True), \
+                patch("drive.profiles", return_value={"54": {"aot": 34, "jit": 0}}), \
+                patch("yingyongbao.dump_ui", return_value=xml):
+            self.assertEqual(probe.exercise(row, Path(tmp)), "import-limit")
+            self.assertEqual(shell.call_count, 2)
+            self.assertEqual((Path(tmp) / "import.xml").read_text(encoding="utf-8"), xml)
+
+    def test_shelf_return_requires_one_visible_title_not_a_click_target(self):
+        view = probe.PACKAGE + ":id/imd7"
+        title = (f'<node package="{probe.PACKAGE}" resource-id="{view}" text="aotc-pages" '
+                 'bounds="[142,182][304,225]" enabled="true" clickable="false"/>')
+        self.assertEqual(probe.control(title, "aotc-pages", view), (223, 203))
+        for xml in (title.replace("aotc-pages", "other"), title.replace("enabled=", 'visible-to-user="false" enabled='),
+                    "<hierarchy>" + title * 2 + "</hierarchy>"):
+            self.assertIsNone(probe.control(xml, "aotc-pages", view))
+
+    def test_guide_variant_only_matches_first_page(self):
+        self.assertTrue(probe.matches_page(probe.FIRST_WIDE_GUIDES, 1))
+        for page in (2, 3):
+            self.assertFalse(probe.matches_page(probe.FIRST_WIDE_GUIDES, page))
+        gray = "8a9cdc50fd406bcb12e601d7826b677865b77c12c0f9d088e79bc0333e519e32"
+        for digest in (gray, None, probe.FIRST_WIDE_GUIDES[:-1], probe.PAGES[2]):
+            self.assertFalse(probe.matches_page(digest, 1))
 
     def test_missing_reader_pid_stops_before_input(self):
         row = dict(package=probe.PACKAGE, version=probe.VERSION, mode="aotc", resumed=True, same_process=True)

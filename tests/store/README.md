@@ -73,6 +73,10 @@ Set `AOTC_QQ_RESTARTS` to 1 or 2 to restart each installed app after a force-sto
 
 Select `document` in **Isolated store APK comparison** and explicitly allow ordinary privacy prompts with `offline_dialogs`. Use `online` to reproduce the network conditions. This job prepares and profiles only the pinned Tencent Store reader on both images. A test provider grants the package read-only access to one generated PDF. The driver declines cloud reflow and opens the local crop preview. It checks the exact pixels of six page views including a backwards turn, Home, resume in the original process and a further turn. It then checks the bookshelf. This is a preview test, with ordinary reading and cloud features outside its scope.
 
+第一页有两种自动切边辅助线位置。对两种图像分别核对完整裁剪区的 SHA-256，保留辅助线像素，其他页仍各有唯一摘要。返回时保留 `return.xml`，检查唯一可见的书名。若设备出现非会员导入上限提示，记录 `import-limit`，不点击、不重试，也不计为通过。
+
+Page one has two observed positions for the automatic crop guides. Each has an exact hash of the whole crop, including the guides. The other pages each have one hash. The driver saves `return.xml` and checks for a unique visible shelf title. A device import limit ends the attempt as `import-limit`, without tapping the dialog, retrying or granting a pass.
+
 下载单个任务产物并解压到 `store-0-36.1` 后，可在仓库根目录用以下命令复核。请使用实测版本的桥接库。
 
 To recheck an extracted job from the repository root, use its tested bridge and a Python environment with Pillow.
