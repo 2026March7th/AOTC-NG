@@ -25,7 +25,7 @@ jobs:
           cd smoke
           (cd ../prebuilt && sha256sum -c SHA256SUMS)
           cp ../prebuilt/libaotc.so ../prebuilt/bin/aotc-prepare .
-          echo "1dea710dd456d740d665a931e380eaf8feb6a5ffa8930f3339ecec923bdd0f42  libaotc.so" | sha256sum -c -
+          echo "676f92d02eed9906059cd51c407828f02ec91e1a802102fa1fd4163d7df3ce84  libaotc.so" | sha256sum -c -
           export AOTC_DAILY=1
           n=${{ matrix.shard }}
           cp -r ../tests/store/document .
