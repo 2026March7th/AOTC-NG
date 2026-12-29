@@ -8,11 +8,13 @@
 #include "android/bridge/hle.h"
 #include "android/bridge/hle_impl.h"
 #include "android/bridge/jni.h"
+#include "android/bridge/java_stack.h"
 #include "android/bridge/linker.h"
 #include "android/nativebridge/trampoline.h"
 #include "common/utilities/common.h"
 #include <dlfcn.h>
 #include <pthread.h>
+#include <unistd.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdatomic.h>
@@ -376,18 +378,46 @@ uint64_t bridge_jni_created_vms(void) {
 
 /* ART runtime/thread.h declares static Thread* CurrentFromGdb(). Preserve
    the opaque identity (including null on detached threads) without guessing
-   a TLS offset. platform_entry already checked the exact symbol and address.
+   a TLS offset. dispatch_platform already checked the exact symbol and address.
    Require the same loaded image that services this VM's GetEnv. */
+typedef void* (*CurrentThread)(void);
+static _Thread_local CurrentThread current_thread;
+
 static void art_current_thread(CPU* c, void* data) {
-    typedef void* (*CurrentThread)(void);
-    X(0) = (uintptr_t)((CurrentThread)data)();
+    current_thread = (CurrentThread)data;
+    X(0) = (uintptr_t)current_thread();
+}
+
+static bool vm_owns(const void* image) {
+    Dl_info owner;
+    return j.started && image && dladdr((const void*)(*j.vm)->GetEnv, &owner) && owner.dli_fbase == image;
 }
 
 uint64_t bridge_jni_current_thread(const void* image, void* address) {
-    Dl_info owner;
-    if (!j.started || !image || !address ||
-        !dladdr((const void*)(*j.vm)->GetEnv, &owner) || owner.dli_fbase != image) return 0;
+    if (!address || !vm_owns(image)) return 0;
     return bridge_export("ART::Thread::CurrentFromGdb", art_current_thread, address);
+}
+
+/* Only the standard diagnostic stream, self and no suspension/lock
+   inspection. Validate the exact data symbol without reading the object. */
+bool bridge_jni_dump_stack(const void* image, uint64_t* args) {
+    if (!current_thread || !args[0] || !args[1] || (uint8_t)args[2] || (uint8_t)args[3] ||
+        !vm_owns(image) || (uintptr_t)current_thread() != args[0]) return false;
+    Dl_info stream;
+    void* address = (void*)(uintptr_t)args[1];
+    if (!dladdr(address, &stream) || stream.dli_saddr != address || !stream.dli_fname ||
+        !stream.dli_sname || strcmp(stream.dli_sname, "_ZNSt3__14cerrE")) return false;
+    const char* file = strrchr(stream.dli_fname, '/');
+    if (!file || strcmp(file, "/libc++.so")) return false;
+
+    JNIEnv* env = NULL;
+    if ((*j.vm)->GetEnv(j.vm, (void**)&env, JNI_VERSION_1_6) != JNI_OK || !env) return false;
+    if (!dump_current_java_stack(env)) return false;
+    /* No monitor walk. Approximate ART's main-thread priority by the
+       Android process leader. Other threads have default priority. */
+    enum { DUMP_MAIN = 0, DUMP_DEFAULT = 3 };
+    args[0] = gettid() == getpid() ? DUMP_MAIN : DUMP_DEFAULT;
+    return true;
 }
 
 uint64_t bridge_jni_symbol_by_jni_name(const char* jni_name) {
