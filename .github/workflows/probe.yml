@@ -1,15 +1,128 @@
-name: ARM64 AOT and fallback store regression
+name: Rebuild and test Android ARM64 bridge
 on:
   push:
     branches: [verify/arm64-apk]
 permissions:
   contents: read
-  actions: read
 jobs:
-  apps:
+  android:
     if: github.repository == '2026March7th/AOTC-NG'
     runs-on: ubuntu-24.04
-    timeout-minutes: 26
+    timeout-minutes: 36
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Prepare pinned sources and check scripts
+        run: |
+          set -euxo pipefail
+          python3 scripts/verify_logic.py
+          python3 tests/system_image.py
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined,address tests/static_entries.c -o "$RUNNER_TEMP/static-entries"
+          "$RUNNER_TEMP/static-entries"
+          clang -std=c11 -Wall -Wextra -Werror tests/source_map.c -o "$RUNNER_TEMP/source-map"
+          "$RUNNER_TEMP/source-map"
+          clang -std=c11 -Wall -Wextra -Werror tests/placement.c -o "$RUNNER_TEMP/placement"
+          "$RUNNER_TEMP/placement"
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined tests/packed_reloc.c -o "$RUNNER_TEMP/packed"
+          "$RUNNER_TEMP/packed"
+          python3 scripts/test_review.py
+          python3 tests/store/test_suite.py
+          python3 tests/store/test_call_bench.py
+          bash tests/dynamic_memory.sh
+          bash tests/java_stack.sh
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -Iengine/src tests/object_arenas.c -o "$RUNNER_TEMP/object-arenas"
+          "$RUNNER_TEMP/object-arenas"
+          bash tests/device-fixture.sh
+          git init -q ScarletNX
+          git -C ScarletNX fetch -q --depth=1 https://github.com/scarletnx/ScarletNX.git 0f247545850ba123ba0e30045d08fa2c74bbc99e
+          git -C ScarletNX checkout -q FETCH_HEAD
+          clang -std=gnu2x -Wall -Wextra -Werror -fsanitize=undefined,address -Iengine/src -IScarletNX/src \
+            tests/format_args.c engine/src/android/bridge/args.c -o "$RUNNER_TEMP/format-args"
+          "$RUNNER_TEMP/format-args"
+          for f in scripts/*.sh engine/src/android/tests/apk/*.sh; do bash -n "$f"; done
+          echo "AOTC_WORK=$PWD" >> "$GITHUB_ENV"
+          echo "NDK=$ANDROID_HOME/ndk/26.3.11579264" >> "$GITHUB_ENV"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;26.3.11579264' >sdk.log 2>&1 || { tail -c 900 sdk.log; exit 1; }
+      - name: Record ABI metadata on missing calls
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('engine/src/android/bridge/bridge.c')
+          s=p.read_text()
+          s=s.replace("static void finish_export(CPU* c);","""static void finish_export(CPU* c);
+          static _Thread_local unsigned long mask_calls, member_calls, mask_errors, member_errors;
+          static _Thread_local uint64_t member_bits, member_present;
+          static _Thread_local bool stack_returned;""")
+          s=s.replace('            if (profile) aotc_logf(4, "aotc-diag", "ART",','            stack_returned = true;\n            if (profile) aotc_logf(4, "aotc-diag", "ART",')
+          s=s.replace('    signals_in_export(entry);','''    int signum = (int)c->x[1], how=(int)c->x[0];
+              bool set=!!c->x[1], old=!!c->x[2];
+              signals_in_export(entry);''')
+          anchor='    hle_errno_end();\n    if (profile) profile_event'
+          assert s.count(anchor)==1
+          s=s.replace(anchor,'''    hle_errno_end();
+              if (stack_returned) {
+                  int result=(int)c->x[0];
+                  if (!strncmp(e->name,"sigismember",11)) {
+                      member_calls++;
+                      if (result < 0) member_errors++;
+                      if (signum>=1 && signum<=64) {
+                          member_bits |= UINT64_C(1)<<(signum-1);
+                          if (result==1) member_present |= UINT64_C(1)<<(signum-1);
+                      }
+                      if (!(member_calls & (member_calls-1))) {
+                          aotc_logf(4,"aotc-diag","MASK","members=%lu invalid=%lu last=%d result=%d seen=%llx present=%llx masks=%lu errors=%lu",member_calls,member_errors,signum,result,(unsigned long long)member_bits,(unsigned long long)member_present,mask_calls,mask_errors);
+                          member_bits=member_present=0;
+                      }
+                  } else if (!strncmp(e->name,"sigprocmask",11) || !strncmp(e->name,"pthread_sigmask",15)) {
+                      mask_calls++;
+                      if (result) mask_errors++;
+                      if (!(mask_calls & (mask_calls-1))) aotc_logf(4,"aotc-diag","MASK","%s count=%lu how=%d input=%d output=%d rc=%d",e->name,mask_calls,how,set,old,result);
+                  }
+              }
+              if (profile) profile_event''')
+          p.write_text(s)
+          PY
+      - name: Build graphics inputs and all engine objects
+        run: |
+          set -eu
+          tc="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
+          python3 scripts/jni_calls.py "$tc/bin/x86_64-linux-android26-clang" "$tc/sysroot/usr/include/jni.h" "$RUNNER_TEMP/jni_calls.inc"
+          python3 tests/jni_table.py "$tc/sysroot/usr/include/jni.h" "$RUNNER_TEMP/jni_calls.inc"
+          clang --version
+          cmake --version
+          bash scripts/prepare_gfx.sh
+          if ! bash scripts/build.sh; then
+            tail -90 scripts/build.log
+            for err in official/nb/full_objs/*.o.err official/nb/out/*.o.err; do
+              if [ -s "$err" ]; then echo "$err"; head -10 "$err"; fi
+            done
+            exit 1
+          fi
+          # Keep every diagnostic in the artifact, print each warning once.
+          grep 'warning:' scripts/build.log | LC_ALL=C sort -u || true
+          tail -36 scripts/build.log
+          bash scripts/package.sh
+          cd out
+          sha256sum libaotc.so aotc-prepare | tee SHA256SUMS
+          readelf -d libaotc.so | grep NEEDED
+          nm -D --defined-only libaotc.so > exports.txt
+          grep -E ' NativeBridgeItf$' exports.txt
+          grep -E ' aotc_translation_stats$' exports.txt
+          grep -E ' aotc_fallback_count$' exports.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aotc-x86_64
+          path: |
+            out/libaotc.so
+            out/aotc-prepare
+            out/SHA256SUMS
+          if-no-files-found: error
+  apps:
+    needs: android
+    if: github.repository == '2026March7th/AOTC-NG'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -18,30 +131,18 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: aotc-x86_64
+          path: smoke
       - name: Prepare system bridge probe
         run: |
           mkdir -p smoke/evidence
           cp tests/store/{*.py,*.sh,*.tsv} smoke/
           cd smoke
-          (cd ../prebuilt && sha256sum -c SHA256SUMS)
-          cp ../prebuilt/libaotc.so ../prebuilt/bin/aotc-prepare .
-          echo "676f92d02eed9906059cd51c407828f02ec91e1a802102fa1fd4163d7df3ce84  libaotc.so" | sha256sum -c -
+          sha256sum -c SHA256SUMS
           export AOTC_DAILY=1
           n=${{ matrix.shard }}
-          nproc > evidence/host-cpus.txt
-          sed -i 's/-cores 2 /-cores 4 /' start-avd.sh
-          sed -i '/^adb shell wm density 280/a adb shell nproc >evidence/guest-cpus.txt' run.sh
-          python3 - <<'PY'
-          from pathlib import Path
-          p=Path('yingyongbao.py')
-          s=p.read_text()
-          a='        choice, labels = selection(xml)'
-          assert s.count(a)==1
-          s=s.replace(a, a+'''
-                  (folder / f"buttons-{step}.xml").write_text(xml)
-                  if choice and choice[0]=='feature': choice=None''')
-          p.write_text(s)
-          PY
           python3 - <<'PY'
           from pathlib import Path
           p=Path('run.sh')
