@@ -141,6 +141,24 @@ static int check_remap(void) {
     return ok;
 }
 
+/* The host enters this function from a new thread with SIGWINCH blocked.
+   A pthread created here must inherit the guest's explicitly empty set. */
+static void* mask_child(void* arg) {
+    sigset_t mask;
+    return !pthread_sigmask(SIG_SETMASK, NULL, &mask) && !sigismember(&mask, SIGWINCH) ? arg : NULL;
+}
+
+int Java_org_aotc_probe_Probe_threadMask(int signal_number) {
+    sigset_t initial, empty;
+    if (signal_number != SIGWINCH || pthread_sigmask(SIG_SETMASK, NULL, &initial) ||
+        sigismember(&initial, SIGWINCH) != 1 || sigemptyset(&empty) ||
+        pthread_sigmask(SIG_SETMASK, &empty, NULL)) return 0;
+    pthread_t child;
+    void* result = NULL;
+    int ok = !pthread_create(&child, NULL, mask_child, &initial) && !pthread_join(child, &result) && result == &initial;
+    return ok && !pthread_sigmask(SIG_SETMASK, &initial, NULL);
+}
+
 static int check_epoll(void) {
     int queue = (int)syscall(20, EPOLL_CLOEXEC);
     if (queue < 0) return 0;
