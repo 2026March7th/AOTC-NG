@@ -159,8 +159,11 @@ def choose(xml, pkg, route, actions):
     if index >= len(steps) or any(a["label"] != steps[i].label or not a.get("verified")
                                   for i, a in enumerate(previous)):
         return None
-    if pkg == BILIBILI[0] and (loading(pkg, labels) or (not index and not bili_tab(nodes, "For You"))):
-        return None
+    if pkg == BILIBILI[0]:
+        if loading(pkg, labels) or "When's your birthday?" in labels:
+            return None
+        if not index and not bili_tab(nodes, "For You"):
+            return None
     if index:
         if not arrived(nodes, pkg, steps[index - 1]):
             return None

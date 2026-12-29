@@ -33,4 +33,4 @@ done
 test "$(timeout 8 adb shell id -u)" = 2000
 timeout 10 adb logcat -c
 trap 'timeout 8 adb logcat -d -s AndroidRuntime:E DEBUG:E AotcProbe:I aotc-diag:I aotc-fatal:I | tail -90' ERR
-timeout 240 bash engine/src/android/tests/apk/run.sh out/libaotc.so
+timeout 240 bash engine/src/android/tests/apk/run.sh out/libaotc.so --smoke

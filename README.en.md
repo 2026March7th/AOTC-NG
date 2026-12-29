@@ -8,7 +8,21 @@ By default compilation happens on first library load, before constructors run. T
 
 [Translation modes and limits](docs/HOW-TO-EDIT.en.md) · The default `hybrid` mode loads or builds a static object first. The JIT handles missed entries in translated immutable ELF text and guest-owned private anonymous code pages. Writable executable pages use instruction-level checks. Patching loaded ELF text remains limited. Set `AOTC_MODE=static` to disable both dynamic paths. See [runtime scope and tests](docs/HYBRID.en.md).
 
-**[Round 4 results and limitations](docs/review/round-4.en.md)** · [Round 3](docs/review/round-3.en.md) · [Round 2](docs/review/round-2.en.md) · [Round 1](docs/review/round-1.en.md) · [Earlier tests](docs/STATIC-AOT.en.md). Initial launches may include compilation. With retries, 59 of the fixed 120 apps resumed on both images on `27df6ec`. Core features require separate verification. Candidate `3dc6ce9` was reverted after slower Android 17 static call measurements.
+## Test results
+
+**[Round 6 targeted tests](docs/review/round-6.en.md)** used the `85039f3` prebuilt on Android 16 QPR2 and 17 x86-64 emulators. This round tested three ARM64 apps. Counts below refer to repeated runs or frames. The full 120-app suite was last run on an earlier build.
+
+| App and check | Android 16 QPR2 | Android 17 |
+|---|---:|---:|
+| [Bilibili](docs/measurements/round-6-bili.tsv) · ARM64 execution and same-process resume without a crash or ANR | 3/8 | 4/8 |
+| [Xiaobai PDF](docs/measurements/round-6-pdf.tsv) · Standard three-page preview, page turns and resume | 1/3 | 3/3 |
+| [KOReader](docs/measurements/reader-85039f3.tsv) · Open a document, turn pages, use the menu and resume | All 9 frames matched | All 9 frames matched |
+
+Bilibili reached the foreground on all 16 attempts and hit an ANR on nine. Of the 12 attempts using the new script, one per image verified a round trip between tabs and a successful resume. Video playback remains unverified. Xiaobai PDF showed a gray page and an OpenCV crash on 16 QPR2. Two separate trials with a longer wait on the bookshelf passed.
+
+**[Round 5 interaction checks](docs/review/round-5.en.md)** revisited the [Round 4 baseline of 120 apps](docs/review/round-4.en.md) on `27df6ec`, including retries. Across both images, 59 apps resumed successfully and 57 of those also had confirmed ARM64 execution. Five met the additional requirement of at least a 2% screen change after tapping a feature control. A screen change alone cannot establish that a core feature works.
+
+[All reports and source reviews](docs/review/README.en.md) · [Test samples and reproduction steps](tests/store/README.md) · [Earlier tests](docs/STATIC-AOT.en.md)
 
 ## Include the bridge in a system image
 

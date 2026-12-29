@@ -61,6 +61,9 @@ def validate(rows, mutable=False, balanced=False):
 
 
 def extract(api, log, digests, mutable=False, balanced=False, objects=None):
+    bad_clock = re.search(r"AotcProbe: (?:CALL|MUTABLE)_CLOCK_INVALID [^\r\n]+", log)
+    if bad_clock:
+        raise ValueError(f"invalid APK benchmark clock {api}: {bad_clock[0]}")
     host = re.search(r"Model name:\s+([^\r\n]+)", log)
     runs = list(re.finditer(r"CALL_BEGIN (reference|current)\r?\n(.*?)CALL_END \1\b", log, re.S))
     if not host or len(runs) != (4 if balanced else 2) or len({m[1] for m in runs}) != 2:
