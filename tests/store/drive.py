@@ -515,7 +515,12 @@ def anr_main_threads(dump, pkg, pids, workers=False):
             continue
         process = re.split(r"(?m)^----- end ", process, maxsplit=1)[0]
         for stack in re.finditer(r'(?ms)^"([^"\n]+)" [^\n]*\n.*?(?=\n\n|^"|^-----|\Z)', process):
-            if (stack[1] != "main") == workers:
+            # A native dump can use the process name instead of "main".
+            # Match the kernel TID in the thread heading or ART metadata,
+            # never the Java tid or a number printed in a frame.
+            tid = re.search(r'(?m)^(?:"[^"\n]+"[ \t]+|[ \t]*\|[ \t]+)sysTid=(\d+)(?=\s|$)', stack[0])
+            leader = tid[1] == match[1] if tid else stack[1] == "main"
+            if leader != workers:
                 stacks.append("\n".join((process.splitlines()[0], cmd[0], stack[0].rstrip())))
     return "\n\n".join(stacks)
 
