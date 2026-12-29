@@ -42,22 +42,38 @@ def fixture():
     return bytes(pdf)
 
 
+def import_limited(xml):
+    """A device quota dialog and the cloud prompt both have a Cancel button."""
+    try:
+        nodes = ET.fromstring(xml).iter("node")
+    except ET.ParseError:
+        return False
+    return any(node.get("package") == PACKAGE and node.get("resource-id") == "android:id/message"
+               and node.get("visible-to-user") != "false"
+               and re.match(r"该设备历史上共导入[0-9]+本PDF书籍。非会员用户最多只能导入[0-9]+本PDF书籍",
+                            node.get("text", "")) for node in nodes)
+
+
 def control(xml, label, resource):
     """Match exactly one enabled action owned by this APK, never a suggested coordinate."""
     try:
         nodes = list(ET.fromstring(xml).iter("node"))
     except ET.ParseError:
         return None
-    if label == "取消" and not any(n.get("package") == PACKAGE and n.get("text") == CLOUD for n in nodes):
+    if label == "取消" and not any(n.get("package") == PACKAGE and n.get("text") == CLOUD
+                                and n.get("resource-id") == PACKAGE + ":id/iwq5"
+                                and n.get("visible-to-user") != "false" for n in nodes):
         return None
     matches = [n for n in nodes if n.get("package") == PACKAGE and n.get("text") == label
-               and n.get("resource-id") == resource and n.get("enabled") == "true"]
+               and n.get("resource-id") == resource and n.get("enabled") == "true"
+               and n.get("visible-to-user") != "false" and n.get("password") != "true"
+               and n.get("checkable") != "true"]
     if resource == PACKAGE + ":id/izeni7":
         titles = [n.get("text") for n in nodes if n.get("package") == PACKAGE
                   and n.get("resource-id") == PACKAGE + ":id/imd7"]
         if titles != ["aotc-pages"]:
             return None
-    if len(matches) != 1 or (not label and matches[0].get("clickable") != "true"):
+    if len(matches) != 1 or (label != "切边设置" and matches[0].get("clickable") != "true"):
         return None
     bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", matches[0].get("bounds", ""))
     if bounds:
@@ -72,6 +88,16 @@ PAGES = {
     2: "09cd5126f1553ed95d900809221f9d05b8ffcf1f2556b02d7a60fe2466559855",
     3: "a49d96b420931404cd0aeaade6888c1b83ffe741c9c1972eee5c3ddf2375d48a",
 }
+
+
+# Same first page with automatic crop guides at 174 instead of 88. Keep
+# exact hashes for both complete crops, including the guides. Never mask
+# out the corresponding columns or accept this capture on another page.
+FIRST_WIDE_GUIDES = "0e0affee5110f0217dbc9ae44a6bc2033579ac7ec6e0058ed69d43f8d0e46ee9"
+
+
+def matches_page(digest, number):
+    return digest == PAGES[number] or (number == 1 and digest == FIRST_WIDE_GUIDES)
 
 
 # Pinned original-page previews. Exclude system UI and the controls below the PDF.
@@ -104,10 +130,13 @@ def exercise(row, folder):
         owner = " u0 PopupWindow:" if popup else " " + PACKAGE + "/"
         return len(pids) == 1 and foreground(PACKAGE) and owner in window() and app_pids(PACKAGE) == pids
 
-    def tap(name, label, resource):
+    def hierarchy(name):
         xml = dump_ui(sh)
         (folder / (name + ".xml")).write_text(xml, encoding="utf-8")
-        target = control(xml, label, resource)
+        return xml
+
+    def tap(name, label, resource):
+        target = control(hierarchy(name), label, resource)
         return target and focused(label == "切边设置") and not sh("input tap %d %d" % target)
 
     if not row.get("resumed") or not row.get("same_process") or not focused():
@@ -120,7 +149,11 @@ def exercise(row, folder):
     if "Status: ok" not in sh(SENDER, seconds=24):
         return "sender"
     time.sleep(4)
-    if not tap("import", "取消", "android:id/button2"):
+    dialog = hierarchy("import")
+    if import_limited(dialog):
+        return "import-limit"
+    cancel = control(dialog, "取消", "android:id/button2")
+    if not cancel or not focused() or sh("input tap %d %d" % cancel):
         return "cloud-prompt"
     time.sleep(2)
     if not tap("shelf", "", PACKAGE + ":id/izeni7"):
@@ -154,7 +187,7 @@ def exercise(row, folder):
             shot(path)
             if not focused():
                 return step + "-focus"
-            if page_hash(path) == PAGES[expected]:
+            if matches_page(page_hash(path), expected):
                 break
             if sample < 2:
                 path.rename(folder / f"{step}-pending-{sample}.png")
@@ -193,7 +226,7 @@ def verify(folder, digest):
     if current.get("fault") or doc["before"] < 0 or dispatched <= 0:
         raise ValueError("no new ARM64 dispatch in the reader process")
     for step, expected in STEPS:
-        if page_hash(folder / "aotc" / PACKAGE / (step + "-page.png")) != PAGES[expected]:
+        if not matches_page(page_hash(folder / "aotc" / PACKAGE / (step + "-page.png")), expected):
             raise ValueError("page mismatch: " + step)
     return dispatched
 

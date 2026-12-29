@@ -573,7 +573,7 @@ def run(pkg, version, paired, attempt=0, repeats=0):
                 (folder / "anr-main.txt").write_text(trace + "\n", encoding="utf-8")
         elif row["crash"]:
             row["status"] = "crash-log"
-    again = bool(row.get("abi")) and attempt < repeats
+    again = bool(row.get("abi")) and attempt < repeats and row.get("document_status") != "import-limit"
     if row["status"] != "unavailable":
         sh("am force-stop " + pkg)
         if not again:
