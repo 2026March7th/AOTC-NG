@@ -66,6 +66,25 @@ The driver can follow a category with a second feature click. It checks up to th
 
 Set `AOTC_QQ_RESTARTS` to 1 or 2 to restart each installed app after a force-stop. The driver keeps data and compiled objects, stores separate records under `evidence/restart-1/` and `evidence/restart-2/`, and uninstalls after the last attempt. Only the initial run has a `cold_ms` measurement.
 
+## 小白 PDF 原文预览 · Original-page preview
+
+在应用对照工作流选择 `document`，明确允许普通隐私提示后启用 `offline_dialogs`。复现实测还要勾选 `online`。该任务只取应用宝清单中的小白 PDF 阅读器 5.13.0，分别在 16 QPR2 和 17 上开启预编译及分派计数。仅向目标包临时授予一份程序生成的三页 PDF 的只读权限。测试取消云端重排，经书架菜单打开“切边设置”，在原文预览中验证 1 → 2 → 3 → 2 → Home → 2 → 3，再返回书架。此项不覆盖常规阅读、云服务或会员功能。
+
+Select `document` in **Isolated store APK comparison** and explicitly allow ordinary privacy prompts with `offline_dialogs`. Use `online` to reproduce the network conditions. This job prepares and profiles only the pinned Tencent Store reader on both images. A test provider grants the package read-only access to one generated PDF. The driver declines cloud reflow and opens the local crop preview. It checks the exact pixels of six page views including a backwards turn, Home, resume in the original process and a further turn. It then checks the bookshelf. This is a preview test, with ordinary reading and cloud features outside its scope.
+
+下载单个任务产物并解压到 `store-0-36.1` 后，可在仓库根目录用以下命令复核。请使用实测版本的桥接库。
+
+To recheck an extracted job from the repository root, use its tested bridge and a Python environment with Pillow.
+
+```sh
+python3 tests/store/test_document.py
+python3 tests/store/pdf_probe.py --verify store-0-36.1 "$(sha256sum prebuilt/libaotc.so | cut -d ' ' -f1)"
+```
+
+验收会核对 APK、已挂载的桥接库、完整页图摘要及原进程在测试期间的 ARM64 分派增量。下载失败、缺页、崩溃、ANR、进程更换或计数缺失均不能通过。
+
+The verifier checks APK and mounted bridge digests, page fingerprints and new ARM64 dispatches in the original PID. An unavailable APK, missing evidence, crash, ANR or process change fails the job.
+
 ## Android 11 · Inputs and actions
 
 - `apps.tsv` 固定包名、商店版本、文件和 SHA-256。单文件名来自 [F-Droid](https://f-droid.org/repo/)，腾讯链接来自应用宝的[番茄畅听](https://a.app.qq.com/o/simple.jsp?pkgname=com.xs.fm)和[哔哩哔哩](https://a.app.qq.com/o/simple.jsp?pkgname=tv.danmaku.bili)页面。下载失败或摘要不符记为缺失。仓库不提供 APK。
