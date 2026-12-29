@@ -996,5 +996,38 @@ class InteractionTest(unittest.TestCase):
                         interactions.replay(path, {key: self.row})
 
 
+class BilibiliTabsTest(unittest.TestCase):
+    pkg, version = navigation.BILIBILI
+    route = navigation.ROUTES[pkg, version]
+
+    def page(self, active):
+        def tab(name, index):
+            selected = "true" if active == name else "false"
+            attrs = f'package="{self.pkg}" enabled="true" selected="{selected}"'
+            return (f'<node {attrs} content-desc="{name},5之{index},标签" clickable="true" bounds="[8,119][149,182]">'
+                    f'<node {attrs} resource-id="{self.pkg}:id/tab_title" clickable="false" '
+                    f'text="{name}" bounds="[33,134][129,167]"/></node>')
+        home = f'<node package="{self.pkg}" enabled="true" text="Home"/>'
+        return "<hierarchy>" + home + tab("For You", 1) + tab("Trending", 2) + "</hierarchy>"
+
+    def test_checked_round_trip(self):
+        first, second = self.page("For You"), self.page("Trending")
+        self.assertEqual(navigation.choose(first, self.pkg, self.route, []), ("feature", "Trending", 81, 150))
+        history = [dict(role="feature", label="Trending", verified=True)]
+        self.assertIsNone(navigation.choose(first, self.pkg, self.route, history))
+        self.assertEqual(navigation.choose(second, self.pkg, self.route, history), ("feature", "For You", 81, 150))
+        self.assertTrue(navigation.arrived(navigation.screen(first, self.pkg)[0], self.pkg, self.route[-1]))
+
+    def test_transient_and_ambiguous_targets(self):
+        xml = self.page("For You")
+        banner = f'<node package="{self.pkg}" enabled="true" text="AI translation enabled based on system language."/>'
+        for bad in (xml.replace("</hierarchy>", banner + "</hierarchy>"),
+                    xml.replace("Trending,5之2,标签", "Settings"), xml.replace("tab_title", "tab_text"),
+                    xml.replace('selected="false"', 'selected="true"', 1),
+                    xml.replace('selected="false"', 'selected="true"'),
+                    xml.replace("/></node>", '/><node text="Other"/></node>')):
+            self.assertIsNone(navigation.choose(bad, self.pkg, self.route, []))
+
+
 if __name__ == "__main__":
     unittest.main()
