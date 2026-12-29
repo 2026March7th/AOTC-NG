@@ -329,30 +329,45 @@ static GuestFn recover_entry(uint64_t pc) {
 #ifdef __ANDROID__
 #include "android/bridge/dynamic_code.inc"
 
+static void finish_export(CPU* c);
+
 /* Native libraries can pass a process-local platform function pointer
    through shared data. Only resolve known entries through typed guest
    adapters. Unknown addresses must never be called or translated. */
-static uint64_t platform_entry(uint64_t pc) {
+static bool dispatch_platform(CPU* c, uint64_t pc, int saved) {
     Dl_info info;
     void* address = (void*)(uintptr_t)pc;
     if (!pc || !dladdr(address, &info) || !info.dli_fname || !info.dli_sname || info.dli_saddr != address)
-        return 0;
+        return false;
     const char* path = info.dli_fname;
     const char* file = strrchr(path, '/');
     file = file ? file + 1 : path;
+    uint64_t target;
     if (!strcmp(file, "libart.so")) {
         if (!strcmp(info.dli_sname, "JNI_GetCreatedJavaVMs"))
-            return hle_symbol("JNI_GetCreatedJavaVMs");
-        if (!strcmp(info.dli_sname, "_ZN3art6Thread14CurrentFromGdbEv"))
-            return bridge_jni_current_thread(info.dli_fbase, address);
-        return 0;
+            target = hle_symbol("JNI_GetCreatedJavaVMs");
+        else if (!strcmp(info.dli_sname, "_ZN3art6Thread14CurrentFromGdbEv"))
+            target = bridge_jni_current_thread(info.dli_fbase, address);
+        else if (!strcmp(info.dli_sname, "_ZNK3art6Thread13DumpJavaStackERNSt3__1"
+                                         "13basic_ostreamIcNS1_11char_traitsIcEEEEbb")) {
+            if (!bridge_jni_dump_stack(info.dli_fbase, c->x)) return false;
+            if (profile) aotc_logf(4, "aotc-diag", "ART", "DumpJavaStack self stderr order=%u", (unsigned)c->x[0]);
+            errno = saved;
+            finish_export(c);
+            return true;
+        } else return false;
+    } else {
+        if (strcmp(file, "libc.so") && strcmp(file, "libm.so") && strcmp(file, "libdl.so")) return false;
+        const HleSymbol* s = hle_find(info.dli_sname);
+        if (!s || !s->handler) return false;
+        /* Confirm the address against our own bionic namespace as well. */
+        if (s->handler == hle_pass ? s->data != address : dlsym(RTLD_DEFAULT, s->name) != address) return false;
+        target = hle_symbol(s->name);
     }
-    if (strcmp(file, "libc.so") && strcmp(file, "libm.so") && strcmp(file, "libdl.so")) return 0;
-    const HleSymbol* s = hle_find(info.dli_sname);
-    if (!s || !s->handler) return 0;
-    /* Confirm the address against our own bionic namespace as well. */
-    if (s->handler == hle_pass ? s->data != address : dlsym(RTLD_DEFAULT, s->name) != address) return 0;
-    return hle_symbol(s->name);
+    if (target < b.exports_base || target >= b.hi || !compiled(target)) return false;
+    errno = saved;
+    atomic_load_explicit(&b.table[(target - b.lo) >> 2], memory_order_acquire)(c, target);
+    return true;
 }
 #endif
 
@@ -373,12 +388,8 @@ static void miss(CPU* c, u64 pc) {
     if (pc < b.lo || pc >= b.hi) {
         int saved = errno;
         if (b.hybrid && dispatch_dynamic(c, pc, saved)) return;
-        uint64_t target = platform_entry(pc);
+        if (dispatch_platform(c, pc, saved)) return;
         errno = saved;
-        if (target >= b.exports_base && target < b.hi && compiled(target)) {
-            atomic_load_explicit(&b.table[(target - b.lo) >> 2], memory_order_acquire)(c, target);
-            return;
-        }
         c->pc = pc;
         size_t page = (size_t)getpagesize();
         unsigned char resident;
@@ -453,6 +464,19 @@ static void svc(CPU* c, u32 imm) {
 
 /* ---- exports ---- */
 
+static void finish_export(CPU* c) {
+    c->pc = c->x[30];
+    /* a signal the call raised or unblocked, or one that came during it, before the caller goes on */
+    signals_check(c);
+    Dispatch* frame = ((Thread*)c->thread)->dispatch;
+    if (frame && frame->top > (uintptr_t)&frame + (256u << 10) && c->pc != b.stop) {
+        /* A changed return PC makes generated callers unwind normally. The
+           dispatch loop resumes the fully committed guest state. */
+        frame->resume = c->pc;
+        c->pc = b.stop;
+    }
+}
+
 static void call_export(CPU* c, u64 entry) {
     Export* e = &b.exports[(entry - b.exports_base) >> 2];
     if (b.trace_imports) fprintf(stderr, "guest import: %s\n", e->name);
@@ -474,16 +498,7 @@ static void call_export(CPU* c, u64 entry) {
     hle_errno_end();
     if (profile) profile_event(c->x[30], e->name, c->x[0]);
     signals_in_export(0);
-    c->pc = c->x[30];
-    /* a signal the call raised or unblocked, or one that came during it, before the caller goes on */
-    signals_check(c);
-    Dispatch* frame = ((Thread*)c->thread)->dispatch;
-    if (frame && frame->top > (uintptr_t)&frame + (256u << 10) && c->pc != b.stop) {
-        /* A changed return PC makes generated callers unwind normally. The
-           dispatch loop resumes the fully committed guest state. */
-        frame->resume = c->pc;
-        c->pc = b.stop;
-    }
+    finish_export(c);
 }
 
 /* the end of a run of guest code: <stop> for a host call, <sigreturn> for a signal handler */
