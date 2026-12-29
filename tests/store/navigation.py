@@ -13,11 +13,15 @@ class Step(NamedTuple):
 
 CALLIGRAPHY = ("com.zivn.cloudbrush3", "2.5.8")
 KAISHU = Step("楷", "")
+BILIBILI = ("tv.danmaku.bili", "9.24.0")
+BILI_TABS = {"For You": "For You,5之1,标签", "Trending": "Trending,5之2,标签"}
 
 
 # The initial page, followed by the required transitions. Resource IDs are
 # scoped to the exact package and version. Never infer success from pixels.
 ROUTES = {
+    BILIBILI: (
+        ("Home", "For You", "Trending"), Step("Trending", "tab_title"), Step("For You", "tab_title")),
     ("com.shuqi.controller", "12.7.3.271"): (
         ("书城", "书架", "分类"), Step("分类", "home_tab_item_textview"), Step("书架", "home_tab_item_textview")),
     ("cn.missevan", "6.8.4"): (
@@ -42,6 +46,8 @@ GUIDE = Step("知道了", "watch_drama_guide_close")
 
 
 def loading(pkg, labels):
+    if pkg == BILIBILI[0] and any(s.startswith("AI translation enabled based on ") for s in labels):
+        return True
     if len(labels) > 3:
         return False
     return any((pkg == "com.shuqi.controller" and text.startswith("数据升级中"))
@@ -84,7 +90,22 @@ def filter_pass(counts):
             and 2 <= counts[1] <= counts[0] and 2 <= counts[2] == counts[3])
 
 
+def bili_tab(nodes, selected):
+    """Require both tab titles and their exact, single-child accessibility containers."""
+    for text, desc in BILI_TABS.items():
+        title = match(nodes, BILIBILI[0], Step(text, "tab_title"))
+        tab = match(nodes, BILIBILI[0], Step(desc, ""))
+        state = "true" if text == selected else "false"
+        if (title is None or tab is None or list(tab) != [title]
+                or title.get("selected") != state or tab.get("selected") != state
+                or tab.get("clickable") != "true" or title.get("clickable") != "false"):
+            return False
+    return selected in BILI_TABS
+
+
 def arrived(nodes, pkg, step):
+    if pkg == BILIBILI[0]:
+        return bili_tab(nodes, step.label)
     if not set(step.markers).issubset(label(n) for n in nodes):
         return False
     if not step.selected:
@@ -114,8 +135,11 @@ def point(node, parents, pkg):
     else:
         return None
     for child in target.iter("node"):
+        # Only this pinned tab's container repeats its title with a position suffix.
+        descriptor = (pkg == BILIBILI[0] and child is target and parents.get(node) is target
+                      and label(target) == BILI_TABS.get(label(node)))
         if (child.get("package") != pkg or child.get("checkable") == "true"
-                or child.get("password") == "true" or label(child) not in ("", label(node))
+                or child.get("password") == "true" or (not descriptor and label(child) not in ("", label(node)))
                 or (child is not target and child.get("clickable") == "true")):
             return None
     bounds, container = box(node), box(target)
@@ -135,6 +159,11 @@ def choose(xml, pkg, route, actions):
     if index >= len(steps) or any(a["label"] != steps[i].label or not a.get("verified")
                                   for i, a in enumerate(previous)):
         return None
+    if pkg == BILIBILI[0]:
+        if loading(pkg, labels) or "When's your birthday?" in labels:
+            return None
+        if not index and not bili_tab(nodes, "For You"):
+            return None
     if index:
         if not arrived(nodes, pkg, steps[index - 1]):
             return None
