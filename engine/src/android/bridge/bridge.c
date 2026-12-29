@@ -263,6 +263,7 @@ bool bridge_precompile(uint64_t address, size_t prefix, uint64_t* roots, size_t 
         snprintf(error, capacity, "static translation: %s", snx_recompiler_error(b.recompiler));
         goto done;
     }
+    double translated = profile ? snx_seconds() : 0;
     size_t ready = install_module(r, m, roots, n);
     if (ready != n) {
         snprintf(error, capacity, "missing static root %zu/%zu at 0x%llx", ready + 1, n,
@@ -274,7 +275,15 @@ bool bridge_precompile(uint64_t address, size_t prefix, uint64_t* roots, size_t 
     if (profile) {
         profile_count(&profile->builds, builds - old_builds);
         profile_count(&profile->hits, hits - old_hits);
-        profile_count(hits > old_hits ? &profile->load_ns : &profile->build_ns, elapsed_ns(start));
+        uint64_t total = elapsed_ns(start);
+        profile_count(hits > old_hits ? &profile->load_ns : &profile->build_ns, total);
+        /* Separate cached-object work from validating and publishing the
+           dispatch entries. The compiler lock wait is counted elsewhere. */
+        if (total >= 10000000) {
+            aotc_logf(4, "aotc-diag", "AOT_TIME", "hit=%d entries=%zu object_ms=%.3f install_ms=%.3f",
+                      hits > old_hits, r->module->count, (translated - start) * 1000,
+                      (double)total / 1e6 - (translated - start) * 1000);
+        }
     }
     aotc_logf(4, "aotc-diag", "AOT", "ready=%zu roots=%zu entries=%zu builds=%llu hits=%llu ms=%.1f",
               ready, n, r->module->count, (unsigned long long)builds, (unsigned long long)hits,

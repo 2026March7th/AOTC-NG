@@ -35,6 +35,9 @@ jobs:
           git init -q ScarletNX
           git -C ScarletNX fetch -q --depth=1 https://github.com/scarletnx/ScarletNX.git 0f247545850ba123ba0e30045d08fa2c74bbc99e
           git -C ScarletNX checkout -q FETCH_HEAD
+          clang -std=gnu2x -Wall -Wextra -Werror -fsanitize=address,undefined -Iengine/src -IScarletNX/src \
+            tests/object_image.c -o "$RUNNER_TEMP/object-image"
+          "$RUNNER_TEMP/object-image"
           clang -std=gnu2x -Wall -Wextra -Werror -fsanitize=undefined,address -Iengine/src -IScarletNX/src \
             tests/format_args.c engine/src/android/bridge/args.c -o "$RUNNER_TEMP/format-args"
           "$RUNNER_TEMP/format-args"
