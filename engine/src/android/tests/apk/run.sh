@@ -1,7 +1,21 @@
 #!/usr/bin/env bash
 # Run on a disposable x86_64 emulator. Requires SDK, NDK, JDK and one adb target.
-# Usage: bash engine/src/android/tests/apk/run.sh out/libaotc.so
+# Usage: bash engine/src/android/tests/apk/run.sh out/libaotc.so [--smoke|--benchmark|--long-benchmark]
 set -euo pipefail
+usage() {
+    printf '用法：%s libaotc.so [--smoke|--benchmark|--long-benchmark]\n' "$0"
+}
+if [[ ${1:-} == --help ]]; then usage; exit 0; fi
+if (( $# < 1 || $# > 2 )); then usage >&2; exit 2; fi
+mode=${2:-}
+repeats=50000
+timed=1
+case "$mode" in
+    ''|--benchmark) ;;
+    --smoke) timed=0 ;;
+    --long-benchmark) repeats=2000000 ;;
+    *) usage >&2; exit 2 ;;
+esac
 here="$(cd "$(dirname "$0")" && pwd)"
 sdk="${ANDROID_HOME:?set ANDROID_HOME}"
 ndk="${NDK:-${ANDROID_NDK_HOME:?set NDK or ANDROID_NDK_HOME}}"
@@ -16,8 +30,6 @@ mkdir -p "$tmp/$arm" "$tmp/$host" "$tmp/assets"
 cp "${1:?path to libaotc.so}" "$tmp/$host/libaotc.so"
 if [[ -f "$(dirname "$1")/aotc-prepare" ]]; then cp "$(dirname "$1")/aotc-prepare" "$tmp/"; fi
 cd "$tmp"
-repeats=50000
-if [[ ${2:-} == --long-benchmark ]]; then repeats=2000000; fi
 "$tc/x86_64-linux-android26-clang" -shared -fPIC -I"$here/../../nativebridge" \
     -DAOTC_CALL_COUNT="$repeats" "$here/probe.c" -ldl -llog -o "$host/libprobe.so"
 "$tc/x86_64-linux-android26-clang" -shared -fPIC -x c - -o assets/helper.bin <<'C'
@@ -27,8 +39,8 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_local(JNIEnv* env, jclass cls, 
 }
 C
 cc=("$tc/aarch64-linux-android26-clang" -fPIC -shared -O2 "-Wl,-z,max-page-size=16384")
-"${cc[@]}" -fno-builtin -DAOTC_CALL_COUNT="$repeats" "$here/activity.c" "$here/thread_exit.c" \
-    -landroid -lmediandk -ldl -llog -o "$arm/libactivity.so"
+"${cc[@]}" -fno-builtin -DAOTC_CALL_COUNT="$repeats" -DAOTC_PROBE_TIMED="$timed" \
+    "$here/activity.c" "$here/thread_exit.c" -landroid -lmediandk -ldl -llog -o "$arm/libactivity.so"
 # Deliberately absent from all DT_NEEDED lists. A query must not load it.
 "${cc[@]}" -Wl,-soname,liboptional.so -x c - -o "$arm/liboptional.so" <<'C'
 static int initialized;
@@ -306,7 +318,7 @@ if [[ -f aotc-prepare ]]; then
         fi
         adb shell "$layout $remote/aotc-prepare $remote/libaotc.so $remote/cache $remote/probe.apk!/lib/arm64-v8a/libanswer.so $remote/probe.apk!/lib/arm64-v8a/libactivity.so" | tee cli.log
         grep -F "$expected misses=0 guest=0" cli.log
-        if [[ $expected == "builds=4 hits=0" && ${2:-} == --long-benchmark ]]; then
+        if [[ $expected == "builds=4 hits=0" && $mode == --long-benchmark ]]; then
             adb shell "cd $remote/cache/android-aot && sha256sum *.objs" | tr -d '\r' |
                 LC_ALL=C sort | sed 's/^/AOT_OBJECT /'
         fi
@@ -322,11 +334,12 @@ fi
 timeout 60 adb install --no-incremental probe.apk
 timeout 10 adb shell pm path org.aotc.probe | grep -F base.apk
 trap 'timeout 15 adb uninstall org.aotc.probe >/dev/null || true; rm -rf "$tmp"' EXIT
+if [[ $mode == --smoke ]]; then printf '冒烟测试：检查功能，不采集基准计时。\n'; fi
 phase=0
 for pass in missing prepare load-only default static hybrid-bench mutable-bench; do
     # When comparing different releases, diagnostic counters in the default
     # probe are version-specific. Run that check in each release's own CI.
-    if [[ $pass == default && ( ${2:-} == --benchmark || ${2:-} == --long-benchmark ) ]]; then
+    if [[ $pass == default && ( $mode == --benchmark || $mode == --long-benchmark ) ]]; then
         phase=$((phase + 1))
         continue
     fi

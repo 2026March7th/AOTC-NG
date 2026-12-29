@@ -4,6 +4,10 @@
 #include <time.h>
 #include "call_count.h"
 
+#ifndef AOTC_PROBE_TIMED
+#define AOTC_PROBE_TIMED 1
+#endif
+
 typedef uint32_t (*LeafFn)(uint32_t);
 typedef uint32_t (*LoopFn)(uint32_t, LeafFn, uint32_t);
 extern uint32_t bench_loop(uint32_t, LeafFn, uint32_t);
@@ -76,13 +80,27 @@ static int call_benchmark(int phase) {
         }
         for (unsigned i = 0; i < ways; ++i) {
             unsigned pair = order[i];
-            uint64_t begin = call_time(CLOCK_MONOTONIC);
-            uint64_t cpu = call_time(CLOCK_THREAD_CPUTIME_ID);
+            uint64_t begin = AOTC_PROBE_TIMED ? call_time(CLOCK_MONOTONIC) : 0;
+            uint64_t cpu = AOTC_PROBE_TIMED ? call_time(CLOCK_THREAD_CPUTIME_ID) : 0;
             uint32_t value = loops[pair >> 1](REPEATS, leaves[pair & 1], round);
-            uint64_t done = call_time(CLOCK_THREAD_CPUTIME_ID);
-            uint64_t end = call_time(CLOCK_MONOTONIC);
-            if (!begin || end <= begin || !cpu || done <= cpu || value != round + 7 * REPEATS) {
+            uint64_t done = AOTC_PROBE_TIMED ? call_time(CLOCK_THREAD_CPUTIME_ID) : 0;
+            uint64_t end = AOTC_PROBE_TIMED ? call_time(CLOCK_MONOTONIC) : 0;
+            uint32_t expected = round + 7 * REPEATS;
+            if (value != expected) {
+                __android_log_print(ANDROID_LOG_ERROR, "AotcProbe",
+                    "FAIL call result phase=%d round=%u slot=%u pair=%u value=%u expected=%u",
+                    phase, round, i, pair, value, expected);
                 result = -23;
+                break;
+            }
+            if (!AOTC_PROBE_TIMED) continue;
+            if (!begin || end <= begin || !cpu || done <= cpu) {
+                __android_log_print(ANDROID_LOG_ERROR, "AotcProbe",
+                    "CALL_CLOCK_INVALID phase=%d round=%u slot=%u pair=%u count=%d value=%u "
+                    "wall_begin=%llu wall_end=%llu cpu_begin=%llu cpu_end=%llu",
+                    phase, round, i, pair, REPEATS, value, (unsigned long long)begin,
+                    (unsigned long long)end, (unsigned long long)cpu, (unsigned long long)done);
+                result = -29;
                 break;
             }
             __android_log_print(ANDROID_LOG_INFO, "AotcProbe",
@@ -109,14 +127,23 @@ static int mutable_benchmark(void) {
     int result = -27;
     for (unsigned round = 0; round < ROUNDS; ++round) {
         code[WORDS / 2] = add_w0(round + 2);
-        uint64_t begin = call_time(CLOCK_MONOTONIC);
+        uint64_t begin = AOTC_PROBE_TIMED ? call_time(CLOCK_MONOTONIC) : 0;
         uint32_t first = leaf(round);
-        uint64_t ready = call_time(CLOCK_MONOTONIC);
+        uint64_t ready = AOTC_PROBE_TIMED ? call_time(CLOCK_MONOTONIC) : 0;
         uint32_t value = 0;
         for (unsigned i = 0; i < REPEATS; ++i) value = leaf(value);
-        uint64_t end = call_time(CLOCK_MONOTONIC);
-        if (!begin || ready <= begin || end <= ready || first != WORDS + 2 * round ||
-            value != (WORDS + round) * REPEATS) goto done;
+        uint64_t end = AOTC_PROBE_TIMED ? call_time(CLOCK_MONOTONIC) : 0;
+        if (first != WORDS + 2 * round || value != (WORDS + round) * REPEATS) goto done;
+        if (!AOTC_PROBE_TIMED) continue;
+        if (!begin || ready <= begin || end <= ready) {
+            __android_log_print(ANDROID_LOG_ERROR, "AotcProbe",
+                "MUTABLE_CLOCK_INVALID round=%u words=%d count=%d first=%u value=%u "
+                "wall_begin=%llu wall_ready=%llu wall_end=%llu",
+                round, WORDS, REPEATS, first, value, (unsigned long long)begin,
+                (unsigned long long)ready, (unsigned long long)end);
+            result = -29;
+            goto done;
+        }
         __android_log_print(ANDROID_LOG_INFO, "AotcProbe",
             "MUTABLE round=%u words=%d count=%d first_ns=%llu ns=%llu value=%u",
             round, WORDS, REPEATS, (unsigned long long)(ready - begin), (unsigned long long)(end - ready), value);
