@@ -54,6 +54,15 @@ class DocumentTest(unittest.TestCase):
             self.assertEqual(shell.call_count, 2)
             self.assertEqual((Path(tmp) / "import.xml").read_text(encoding="utf-8"), xml)
 
+    def test_shelf_return_requires_one_visible_title_not_a_click_target(self):
+        view = probe.PACKAGE + ":id/imd7"
+        title = (f'<node package="{probe.PACKAGE}" resource-id="{view}" text="aotc-pages" '
+                 'bounds="[142,182][304,225]" enabled="true" clickable="false"/>')
+        self.assertEqual(probe.control(title, "aotc-pages", view), (223, 203))
+        for xml in (title.replace("aotc-pages", "other"), title.replace("enabled=", 'visible-to-user="false" enabled='),
+                    "<hierarchy>" + title * 2 + "</hierarchy>"):
+            self.assertIsNone(probe.control(xml, "aotc-pages", view))
+
     def test_guide_variant_only_matches_first_page(self):
         self.assertTrue(probe.matches_page(probe.FIRST_WIDE_GUIDES, 1))
         for page in (2, 3):

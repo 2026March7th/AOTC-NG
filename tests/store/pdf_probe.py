@@ -73,7 +73,9 @@ def control(xml, label, resource):
                   and n.get("resource-id") == PACKAGE + ":id/imd7"]
         if titles != ["aotc-pages"]:
             return None
-    if len(matches) != 1 or (label != "切边设置" and matches[0].get("clickable") != "true"):
+    # The shelf title is a read-only marker. The crop menu item delegates
+    # clicks to its parent. Only actual buttons must be directly clickable.
+    if len(matches) != 1 or (label in ("", "取消") and matches[0].get("clickable") != "true"):
         return None
     bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", matches[0].get("bounds", ""))
     if bounds:
@@ -198,7 +200,7 @@ def exercise(row, folder):
     if not focused() or sh("input keyevent KEYCODE_BACK"):
         return "exit"
     time.sleep(1)
-    if not control(dump_ui(sh), "aotc-pages", PACKAGE + ":id/imd7") or not focused():
+    if not control(hierarchy("return"), "aotc-pages", PACKAGE + ":id/imd7") or not focused():
         return "return"
     return "complete"
 
