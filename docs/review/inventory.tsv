@@ -171,7 +171,7 @@ docs/measurements/xbreader-27df6ec.tsv	data	66ee85f67594b8d178a9b73d1283ad81e7bd
 docs/measurements/yingyongbao.tsv	data	39096f03a4bb18f41f4133af50e7a1d6bf1feeb1	274	0
 docs/review/README.en.md	documentation	56367bacfa84fd5a9937d6a3e51dd666b49bf482	28	0
 docs/review/README.md	documentation	50ca58e4e059cfe7c55ebff03959a711dbec6d21	37	0
-docs/review/ledger.tsv	data	d1fc67bbefcc38bbe6cd83c75db218dc69975b87	235	0
+docs/review/ledger.tsv	data	239496d628a4754291c845d17e6283300de28aa5	236	0
 docs/review/round-1.en.md	documentation	c84dee203ad8b6dccdcbada147e785ad8ae3e997	73	0
 docs/review/round-1.md	documentation	522cdba43cc9219cc244f5e3236e107565f005c3	73	0
 docs/review/round-2.en.md	documentation	606c87e8b354855f511f7ed939df2e824648d4a8	98	0
@@ -228,7 +228,7 @@ engine/src/android/bridge/hle_gles.c	source	cd2e586dd1207b836d7980fe1f33c4c721d8
 engine/src/android/bridge/hle_gles.h	source	46476930000e3742b21b0c7ffcefc024fda684fa	36	0
 engine/src/android/bridge/hle_icu.c	source	0e651038ae18c1852ca12465182eed0634493c6e	167	0
 engine/src/android/bridge/hle_impl.h	source	40e798a7609800688dfd05a09118e921b1f8f609	56	11
-engine/src/android/bridge/hle_libc.c	source	06d4715368318a8271348bc7ddad020658df68eb	1875	108
+engine/src/android/bridge/hle_libc.c	source	809121ef47436103ac3caf0a972e645e8f538238	1876	110
 engine/src/android/bridge/hle_libm.c	source	b7923298007a508b7162832653267113e6fea2d3	865	443
 engine/src/android/bridge/hle_media.c	source	26721e48bbef2bc2a90a23588d7b0cda427a3882	103	0
 engine/src/android/bridge/hle_posix.c	source	75f7b81cf5b1a399b740ecb422fee1786bc85058	2828	182
@@ -283,7 +283,7 @@ engine/src/android/tests/apk/probe.c	source	584181764becc21a602baeb9f2ee73fcc4ea
 engine/src/android/tests/apk/run.sh	source	6cdfe982215cdcb8450d557a28ab81ddc53cc6b8	372	0
 engine/src/android/tests/apk/thread_exit.c	source	ec0f3acca45e350bc12fc3a8c9207f0fd944d99e	112	112
 engine/src/android/tools/precompile.c	source	956fed4885f56cd3631e2c8c24ecac5d1bcc0140	55	55
-prebuilt/SHA256SUMS	packaging	61e0e3cee6b3540505ff9c8e56fec6707f2f557e	102	0
+prebuilt/SHA256SUMS	packaging	8d85a3a2c23cb2291cc0274dc8c9e83edd55af59	102	0
 prebuilt/bin/aotc-prepare	binary	ef856a26bf2eb8ab9c633987dc39154167da00bd	0	0
 prebuilt/guest/bin/arm64/app_process64	binary	c748ccfa586081a2daac50d78bae5e3879575580	0	0
 prebuilt/guest/bin/arm64/linker64	binary	a1b5d621d2266ec07e8d07a9fbaf62035333479e	0	0
@@ -382,7 +382,7 @@ prebuilt/guest/lib64/arm64/libvulkan.so	binary	4f057c09c4c1b774fa9f3042f09aa96e9
 prebuilt/guest/lib64/arm64/libwebviewchromium_plat_support.so	binary	77b69a61bfc807fc07c750e881fad5082afd17ee	0	0
 prebuilt/guest/lib64/arm64/libz.so	binary	3542cc8e8510e6c0f5b329302153deef95f5552c	0	0
 prebuilt/guest/system_libraries.txt	packaging	3886d2a3345d032be87a249358080acd99e3d045	27	0
-prebuilt/libaotc.so	binary	93ba741f3f2f45070968fbf3236b36e6e05c1b16	0	0
+prebuilt/libaotc.so	binary	c2e2cf686956baea8ae76f62df143ba9153d909e	0	0
 prebuilt/scripts/install.sh	source	018b0bb2f97d1c85af94d80561cd9a7fac65c789	111	111
 prebuilt/scripts/restore.sh	source	23273a67b84e0f4b0836678b38c909c87cfe89db	61	61
 prebuilt/scripts/verify.sh	source	3613a728c3183a80d1eb704d4829217438cc6c58	36	0
