@@ -34,6 +34,7 @@
 #else
 #include <unistd.h>
 #endif
+#include <inttypes.h>
 #include <locale.h>
 #if defined(__APPLE__) || defined(__FreeBSD__)
 #include <xlocale.h> /* newlocale, uselocale, strtoll_l */
@@ -1829,7 +1830,7 @@ const HleSymbol hle_libc[] = {
     P(strcoll), P(strcpy), P(strcspn), P(strdup), P(strlen), P(strnlen), {"strerror", g_strerror, NULL}, P(strncasecmp), P(strncat), P(strncmp),
     {"strerror_l", g_strerror, NULL}, {"__gnu_strerror_r", gnu_strerror_r, NULL},
     P(strncpy), P(strpbrk), P(strrchr), P(strspn), P(strstr), P(strtok),
-    P(strtoll), P(strtoull), P(atoi), P(atoll),
+    P(strtoll), P(strtoull), P(strtoimax), P(strtoumax), P(atoi), P(atoll),
     {"strlcpy", g_strlcpy, NULL}, {"strerror_r", g_strerror_r, NULL}, {"basename", g_basename, NULL},
     {"dirname", g_dirname, NULL},
     {"strsep", g_strsep, NULL}, {"strtok_r", g_strtok_r, NULL}, {"strndup", g_strndup, NULL},
