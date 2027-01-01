@@ -1313,6 +1313,7 @@ static bool register_tls(GuestLibrary* l) {
 static bool map_dependencies(GuestLibrary* root, char* error, size_t error_size) {
     GuestLibrary** tail = &root->next;
     root->root = root;
+    list_add(root);
     for (GuestLibrary* l = root; l; l = l->next) {
         for (const Elf64_Dyn* d = l->dynamic; d->d_tag != DT_NULL; ++d) {
             if (d->d_tag != DT_NEEDED) continue;
@@ -1328,6 +1329,7 @@ static bool map_dependencies(GuestLibrary* root, char* error, size_t error_size)
                 n->root = root;
                 *tail = n;
                 tail = &n->next;
+                list_add(n);
             }
             l->needed = snx_realloc(l->needed, (l->needed_count + 1) * sizeof *l->needed);
             l->needed[l->needed_count++] = n;
@@ -1461,10 +1463,7 @@ static GuestLibrary* open_group(const char* path, bool global, bool no_load, cha
     size_t previous = g.globals.count;
     unsigned previous_tls = atomic_load_explicit(&tls_count, memory_order_relaxed);
     if (!map_dependencies(root, error, error_size)) goto fail;
-    for (GuestLibrary* l = root; l; l = l->next) {
-        list_add(l);
-        g.last = l;
-    }
+    for (GuestLibrary* l = root; l; l = l->next) g.last = l;
     root->global |= global;
     for (GuestLibrary* l = root; l; l = l->next) {
         if (l->global) append_library(&g.globals, l);
