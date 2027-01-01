@@ -61,6 +61,19 @@ class PairedCalls(unittest.TestCase):
             list(bench.extract("36.1", data, digests, objects=objects))
         self.assertEqual(len(objects), 4)
 
+    def test_object_digest_consistency(self):
+        base = [("36.1", "current", 1, "d", "a.x64.objs", "a" * 64),
+                ("36.1", "current", 1, "d", "b.x64.objs", "b" * 64),
+                ("36.1", "reference", 2, "d", "a.x64.objs", "a" * 64),
+                ("36.1", "reference", 2, "d", "b.x64.objs", "b" * 64)]
+        bench.validate_objects(base)
+        bad_digest = [base[0], base[1], (*base[2][:5], "c" * 64), base[3]]
+        with self.assertRaisesRegex(ValueError, "inconsistent digest"):
+            bench.validate_objects(bad_digest)
+        with self.assertRaisesRegex(ValueError, "different object set"):
+            bench.validate_objects([("36.1", "current", 1, "d", "a.x64.objs", "a" * 64),
+                                    ("36.1", "current", 2, "d", "b.x64.objs", "b" * 64)])
+
     def test_wrong_reference_or_failed_guest(self):
         for bad in (log().replace("a" * 64, "c" * 64), log().replace("PASS", "FAIL", 1),
                     log().replace("CALL_END current", "")):

@@ -103,6 +103,19 @@ def extract(api, log, digests, mutable=False, balanced=False, objects=None):
             yield row
 
 
+def validate_objects(objects):
+    """Every run must produce the same object set, and each object the same digest."""
+    runs, digests = {}, {}
+    for api, build, order, digest, name, sha in objects:
+        runs.setdefault((api, order), set()).add(name)
+        if digests.setdefault(name, sha) != sha:
+            raise ValueError(f"object {name} has an inconsistent digest")
+    names = set().union(*runs.values()) if runs else set()
+    for run, present in runs.items():
+        if present != names:
+            raise ValueError(f"different object set in {run}")
+
+
 def summarize(rows, mutable=False, balanced=False):
     validate(rows, mutable, balanced)
     for api in ("36.1", "37.0"):
@@ -148,6 +161,8 @@ def main():
         objects = [] if args.objects else None
         rows = [r for api, path in zip(("36.1", "37.0"), args.logs)
                 for r in extract(api, path.read_text(encoding="utf8"), digests, args.mutable, args.long, objects)]
+        if objects is not None:
+            validate_objects(objects)
         summarize(rows, args.mutable, args.long)
         with args.table.open("w", newline="", encoding="utf8") as out:
             fields = FIELDS + ["words", "first_ns"] if args.mutable else FIELDS
