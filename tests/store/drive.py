@@ -100,6 +100,89 @@ ACTIONS = {
     "org.eu.mumulhl.ciyue": "Word Book Tab 3 of 4",
     "org.moire.opensudoku": "OK",
     "tech.brianrayburn.csv_editor": "Create New CSV",
+    "com.zhihu.daily.android": "仅浏览",
+    "org.daai.netcheck": "点击同意",
+    "cn.etouch.ecalendar": "同意",
+    "cn.kuwo.player": "同意！开始听歌",
+    "cn.ledongli.ldl": "同意",
+    "cn.missevan": "同意",
+    "cn.wps.moffice_eng": "Agree",
+    "cn.wps.yun": "同意",
+    "cn.xiaochuankeji.tieba": "同意",
+    "com.alicloud.databox": "同意",
+    "com.anjuke.android.app": "同意并继续",
+    "com.autonavi.minimap": "Agree and continue",
+    "com.baidu.haokan": "同意并继续",
+    "com.baidu.homework": "同意并使用",
+    "com.baidu.input": "同意并继续",
+    "com.baidu.searchbox": "同意",
+    "com.baidu.searchbox.lite": "同意",
+    "com.baidu.netdisk": "同意",
+    "com.baidu.newapp": "同意",
+    "com.baidu.searchcraft": "同意并继续",
+    "com.baidu.xin.aiqicha": "同意并继续",
+    "com.baidu.tieba": "同意并继续",
+    "com.baidu.video": "同意并继续",
+    "com.baidu.wenku": "同意并继续",
+    "com.baidu.BaiduMap": "同意",
+    "com.newskyer.draw": "Agree",
+    "com.youdao.dict": "同意并进入",
+    "com.youdao.translator": "同意",
+    "com.yozo.office": "同意",
+    "com.zivn.cloudbrush3": "同意",
+    "com.zy.flt_yishang": "同意并继续",
+    "tv.danmaku.bilibilihd": "同意并继续",
+    "com.vgjump.jump": "同意",
+    "com.wondertek.paper": "同意",
+    "com.wuba.zhuanzhuan": "同意",
+    "com.ximalaya.ting.android": "同意",
+    "com.xt.retouch": "同意",
+    "com.xs.fm": "同意",
+    "com.tencent.zebra": "agree",
+    "com.tencent.karaoke": "同意",
+    "com.tencent.mtt": "同意并继续",
+    "com.tencent.qqlive": "同意并继续",
+    "com.tencent.qqmusic": "同意",
+    "com.tencent.qqmusicpad": "同意",
+    "com.smzdm.client.android": "同意并继续",
+    "com.sohu.sohuvideo": "同意隐私协议",
+    "com.shuqi.controller": "同意并继续",
+    "com.skyplatanus.crucio": "同意",
+    "com.qq.qcloud": "Agree",
+    "com.quark.browser": "同意并继续",
+    "com.sankuai.movie": "同意",
+    "com.nowcasting.activity": "同意",
+    "com.qq.ac.android": "同意",
+    "com.netease.yanxuan": "同意",
+    "com.netease.edu.ucmooc": "同意",
+    "com.mt.mtxx.mtxx": "Agree",
+    "com.microsoft.office.onenote": "I Agree",
+    "com.meitu.wink": "Agree",
+    "com.lemon.faceu": "同意",
+    "com.luna.music": "同意",
+    "com.lemon.lv": "同意",
+    "com.kuaikan.comic": "同意",
+    "com.jujie.xbreader": "同意",
+    "com.kkeji.news.client": "同意",
+    "com.jim.qrcode": "同意",
+    "com.jdd.motorfans": "同意",
+    "com.jd.iots": "同意并继续",
+    "com.jd.app.reader": "同意并进入",
+    "com.henzanapp.miaomiaozhe": "同意并使用",
+    "com.huodao.hdphone": "同意",
+    "com.eusoft.frhelper": "同意并进入",
+    "com.fenbi.android.gaozhong": "同意并开始使用",
+    "com.fenbi.android.servant": "同意并继续",
+    "com.firebear.androil": "同意并继续",
+    "com.funinput.digit": "同意",
+    "com.dragon.read": "同意并继续",
+    "com.didapinche.booking": "同意",
+    "com.douban.book.reader": "同意",
+    "com.baidu.youavideo": "同意",
+    "com.bilibili.comic": "同意",
+    "com.cainiao.wireless": "同意",
+    "com.campmobile.snowcamera": "Agree and start",
+    "com.chaozh.iReaderFree": "同意并继续",
 }
 
 # Fixed 720 x 1280 test display. These controls are drawn without UI nodes.
@@ -296,14 +379,21 @@ def exercise(row, folder, restart=False):
         choice = target(pkg, folder)
     if not foreground(pkg) or app_pids(pkg) != pid:
         return "lost-focus"
-    if pkg in ("com.filestech.notes_tech", "dev.encgallery"):
-        # The secure window disallows screenshots. Test its accessible
-        # splash control only and report this separately from visual checks.
-        if choice and (choice[0].lower().startswith("notes tech splash") or choice[0] == "Next"):
+    if pkg in ("com.filestech.notes_tech", "dev.encgallery", "com.baidu.video"):
+        # The secure window disallows screenshots. Test its accessible splash
+        # or consent control only and report this separately from visual checks.
+        splash = choice and (choice[0].lower().startswith("notes tech splash") or choice[0] == "Next")
+        if choice and (pkg == "com.baidu.video" or splash):
             row["tap"] = choice
             row["tapped"] = not sh("input tap %d %d" % tuple(choice[1:]), seconds=9)
             time.sleep(2)
             row["same_process"] = bool(row["pids"]) and pid == sh("pidof " + pkg).split()
+            if pkg == "com.baidu.video":
+                nodes = labels(pkg, folder, "after.json")
+                old = {n[0] for n in json.loads((folder / "labels.json").read_text())}
+                new = {n[0] for n in nodes}
+                row["new_labels"] = len(new - old)
+                row["removed_labels"] = len(old - new)
         return "no-screenshot"
     idle = shot(folder / "idle.png")
     # A Flutter activity may have displayed only a uniform launch surface.
@@ -364,7 +454,7 @@ def exercise(row, folder, restart=False):
         row["error"] = response[:150]
         return "input"
     row["tapped"] = True
-    time.sleep(8 if pkg == "tv.danmaku.bili" else 2)
+    time.sleep(12 if pkg == "cn.kuwo.player" else (8 if pkg in ("tv.danmaku.bili", "com.baidu.newapp", "com.baidu.searchcraft") else 2))
     after = shot(folder / "after.png")
     row["idle_delta"] = changed_pixels(idle, before)
     row["tap_delta"] = changed_pixels(before, after)

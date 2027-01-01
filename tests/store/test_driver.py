@@ -1,4 +1,5 @@
 """Offline checks for the store driver. No emulator or account needed."""
+import contextlib
 import csv
 import hashlib
 import io
@@ -834,6 +835,47 @@ class DriverTest(unittest.TestCase):
                 print(json.dumps(rows[2]), file=out)
             with self.assertRaises(ValueError):
                 report.read_results(Path(root))
+
+    def test_secure_window_reads_consent_labels_without_screenshot(self):
+        pkg = "com.baidu.video"
+        prompt = [["欢迎使用百搜视频", 539, 735], ["不同意并退出应用", 539, 1018], ["同意并继续", 539, 1096]]
+        with TemporaryDirectory() as root, contextlib.chdir(root):
+            abi = Path("arm64-v8a")
+            abi.mkdir()
+            (abi / (pkg + ".apk")).write_bytes(b"")
+            folder = Path(root) / "evidence"
+            folder.mkdir()
+            (folder / "labels.json").write_text(json.dumps(prompt, ensure_ascii=False))
+
+            def shell(command, **kw):
+                if command.startswith("dumpsys package "):
+                    return "primaryCpuAbi=arm64-v8a"
+                if command.startswith("cmd package resolve-activity "):
+                    return pkg + "/.WelcomeActivity"
+                if command.startswith("grep -E "):
+                    return "/data/app/x/lib/arm64/libfoo.so"
+                if command.startswith("pidof "):
+                    return "41"
+                return ""
+
+            with patch.object(drive, "ABI", "arm64-v8a", create=True), \
+                    patch.object(drive, "MODE", "aotc", create=True), \
+                    patch.object(drive, "adb", return_value="Success"), \
+                    patch.object(drive, "sh", side_effect=shell) as sh, \
+                    patch.object(drive, "launch", return_value=1554), \
+                    patch.object(drive, "foreground", return_value=True), \
+                    patch.object(drive, "app_pids", return_value=["41"]), \
+                    patch.object(drive, "target", return_value=("同意并继续", 539, 1096)), \
+                    patch.object(drive, "labels", return_value=[("电视剧", 107, 907), ("电影", 324, 907)]), \
+                    patch("time.sleep"):
+                row = {"package": pkg}
+                status = drive.exercise(row, folder)
+        self.assertEqual(status, "no-screenshot")
+        self.assertEqual(row["tap"], ("同意并继续", 539, 1096))
+        self.assertTrue(row["tapped"])
+        self.assertTrue(row["same_process"])
+        self.assertEqual((row["new_labels"], row["removed_labels"]), (2, 3))
+        self.assertIn("input tap 539 1096", [call.args[0] for call in sh.call_args_list])
 
 
 class NavigationTest(unittest.TestCase):
