@@ -602,11 +602,15 @@ static void strncat_chk(CPU* c, void* data) {
 }
 static void strchr_chk(CPU* c, void* data) {
     (void)data;
-    X(0) = (uint64_t)(uintptr_t)strchr(STR(0), (int)X(1));
+    const char* s = STR(0);
+    if (!memchr(s, 0, (size_t)X(2))) fortify_fail("strchr");
+    X(0) = (uint64_t)(uintptr_t)strchr(s, (int)X(1));
 }
 static void strrchr_chk(CPU* c, void* data) {
     (void)data;
-    X(0) = (uint64_t)(uintptr_t)strrchr(STR(0), (int)X(1));
+    const char* s = STR(0);
+    if (!memchr(s, 0, (size_t)X(2))) fortify_fail("strrchr");
+    X(0) = (uint64_t)(uintptr_t)strrchr(s, (int)X(1));
 }
 /* __strlcpy_chk(dst, src, size, dst_length) */
 static void strlcpy_chk(CPU* c, void* data) {

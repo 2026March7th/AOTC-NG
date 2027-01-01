@@ -1731,26 +1731,30 @@ void gles2_read_pixels(Gles2Context* gl, int x, int y, int width, int height, un
     gles_vk_retire((GlesGarbage){.image = temp.image, .memory = temp.memory});
 }
 
-/* an image of glCopyImageSubData: a texture's or a renderbuffer's, its layout at rest */
-static bool copy_image_of(unsigned name, unsigned target, VkImage* image, VkImageLayout* rest, VkImageAspectFlags* aspect,
-                          bool* layered) {
+/* an image of glCopyImageSubData: a texture's or a renderbuffer's, its layout at rest and its dimensions */
+typedef struct {
+    VkImage image;
+    VkImageLayout rest;
+    VkImageAspectFlags aspect;
+    bool layered;
+    int width, height, depth, layers, levels;
+} CopyImage;
+
+static bool copy_image_of(unsigned name, unsigned target, CopyImage* out) {
     if (target == 0x8d41) { /* GL_RENDERBUFFER */
         G2Renderbuffer* r = gles2_renderbuffer(name);
         if (!r || !r->image.image || !r->ready) return false;
-        *image = r->image.image;
-        *rest = gles2_rest_layout(r->format, false);
-        *aspect = depth_aspect_of(r->vk);
-        if (r->format->kind < G2_DEPTH) *aspect = VK_IMAGE_ASPECT_COLOR_BIT;
-        *layered = false;
+        VkImageAspectFlags aspect = r->format->kind < G2_DEPTH ? VK_IMAGE_ASPECT_COLOR_BIT : depth_aspect_of(r->vk);
+        *out = (CopyImage){r->image.image, gles2_rest_layout(r->format, false), aspect, false,
+                           r->width, r->height, 1, 1, 1};
         return true;
     }
     G2Texture* t = gles2_texture(name);
     if (!t || !t->image.image) return false;
-    *image = t->image.image;
-    *rest = t->layout;
-    *aspect = gles2_aspect(t->format);
-    if (*aspect != VK_IMAGE_ASPECT_COLOR_BIT) *aspect = depth_aspect_of(t->vk);
-    *layered = t->target == G2_TCUBE || t->target == G2_TARRAY;
+    VkImageAspectFlags aspect = gles2_aspect(t->format);
+    if (aspect != VK_IMAGE_ASPECT_COLOR_BIT) aspect = depth_aspect_of(t->vk);
+    *out = (CopyImage){t->image.image, t->layout, aspect, t->target == G2_TCUBE || t->target == G2_TARRAY,
+                       t->width, t->height, t->depth, t->layers, t->levels};
     return true;
 }
 /* glCopyImageSubData(src, src target, src level, x, y, z, dst, dst target, dst level, x, y, z, width, height,
@@ -1758,42 +1762,59 @@ static bool copy_image_of(unsigned name, unsigned target, VkImage* image, VkImag
 static void g_copy_image_sub_data(CPU* c, Gles2Context* gl) {
     uint64_t a[15];
     for (unsigned i = 0; i < 15; ++i) a[i] = gles2_arg(c, i);
-    VkImage src, dst;
-    VkImageLayout src_rest, dst_rest;
-    VkImageAspectFlags src_aspect, dst_aspect;
-    bool src_layers, dst_layers;
-    if (!copy_image_of((unsigned)a[0], (unsigned)a[1], &src, &src_rest, &src_aspect, &src_layers) ||
-        !copy_image_of((unsigned)a[6], (unsigned)a[7], &dst, &dst_rest, &dst_aspect, &dst_layers)) {
+    CopyImage src, dst;
+    if (!copy_image_of((unsigned)a[0], (unsigned)a[1], &src) ||
+        !copy_image_of((unsigned)a[6], (unsigned)a[7], &dst)) {
+        gles2_error(gl, GL_INVALID_VALUE_);
+        return;
+    }
+    int32_t sl = (int32_t)a[2], sx = (int32_t)a[3], sy = (int32_t)a[4], sz = (int32_t)a[5];
+    int32_t dl = (int32_t)a[8], dx = (int32_t)a[9], dy = (int32_t)a[10], dz = (int32_t)a[11];
+    int32_t w = (int32_t)a[12], h = (int32_t)a[13], depth = (int32_t)a[14];
+    if (sl < 0 || sl >= src.levels || dl < 0 || dl >= dst.levels || w <= 0 || h <= 0 || depth <= 0 ||
+        sx < 0 || sy < 0 || sz < 0 || dx < 0 || dy < 0 || dz < 0 || (src.layered != dst.layered && depth > 1)) {
+        gles2_error(gl, GL_INVALID_VALUE_);
+        return;
+    }
+    int sw = src.width >> sl, sh = src.height >> sl, sd = src.depth >> sl;
+    int dw = dst.width >> dl, dh = dst.height >> dl, dd = dst.depth >> dl;
+    if (sw < 1) sw = 1;
+    if (sh < 1) sh = 1;
+    if (sd < 1) sd = 1;
+    if (dw < 1) dw = 1;
+    if (dh < 1) dh = 1;
+    if (dd < 1) dd = 1;
+    if (sx + w > sw || sy + h > sh || sz + depth > (src.layered ? src.layers : sd) ||
+        dx + w > dw || dy + h > dh || dz + depth > (dst.layered ? dst.layers : dd)) {
         gles2_error(gl, GL_INVALID_VALUE_);
         return;
     }
     GlesSlot* slot = gles2_transfer_slot(gl);
     if (!slot) return;
-    int32_t sz = (int32_t)a[5], dz = (int32_t)a[11];
-    uint32_t depth = (uint32_t)a[14];
-    VkImageCopy region = {.srcSubresource = {src_aspect, (uint32_t)a[2], src_layers ? (uint32_t)sz : 0,
-                                             src_layers ? depth : 1},
-                          .srcOffset = {(int32_t)a[3], (int32_t)a[4], src_layers ? 0 : sz},
-                          .dstSubresource = {dst_aspect, (uint32_t)a[8], dst_layers ? (uint32_t)dz : 0,
-                                             dst_layers ? depth : 1},
-                          .dstOffset = {(int32_t)a[9], (int32_t)a[10], dst_layers ? 0 : dz},
-                          .extent = {(uint32_t)a[12], (uint32_t)a[13], src_layers || dst_layers ? 1 : depth}};
+    VkImageCopy region = {.srcSubresource = {src.aspect, (uint32_t)sl, src.layered ? (uint32_t)sz : 0,
+                                             src.layered ? (uint32_t)depth : 1},
+                          .srcOffset = {sx, sy, src.layered ? 0 : sz},
+                          .dstSubresource = {dst.aspect, (uint32_t)dl, dst.layered ? (uint32_t)dz : 0,
+                                             dst.layered ? (uint32_t)depth : 1},
+                          .dstOffset = {dx, dy, dst.layered ? 0 : dz},
+                          .extent = {(uint32_t)w, (uint32_t)h,
+                                     src.layered || dst.layered ? 1 : (uint32_t)depth}};
     VkCommandBuffer cb = slot->cb;
-    gles_image_barrier(cb, src, src_aspect, src_rest, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, ATTACHMENT_ACCESS |
+    gles_image_barrier(cb, src.image, src.aspect, src.rest, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, ATTACHMENT_ACCESS |
                        VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT, ATTACHMENT_STAGES | ALL_READERS,
                        VK_PIPELINE_STAGE_TRANSFER_BIT);
-    if (dst != src)
-        gles_image_barrier(cb, dst, dst_aspect, dst_rest, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+    if (dst.image != src.image)
+        gles_image_barrier(cb, dst.image, dst.aspect, dst.rest, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                            ATTACHMENT_ACCESS | VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
                            ATTACHMENT_STAGES | ALL_READERS, VK_PIPELINE_STAGE_TRANSFER_BIT);
-    V.vk.vkCmdCopyImage(cb, src, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dst,
-                        dst == src ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
-                        &region);
-    gles_image_barrier(cb, src, src_aspect, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, src_rest,
+    V.vk.vkCmdCopyImage(cb, src.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dst.image,
+                        dst.image == src.image ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                        1, &region);
+    gles_image_barrier(cb, src.image, src.aspect, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, src.rest,
                        VK_ACCESS_TRANSFER_READ_BIT, ATTACHMENT_ACCESS | VK_ACCESS_SHADER_READ_BIT |
                        VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, ATTACHMENT_STAGES | ALL_READERS);
-    if (dst != src)
-        gles_image_barrier(cb, dst, dst_aspect, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, dst_rest,
+    if (dst.image != src.image)
+        gles_image_barrier(cb, dst.image, dst.aspect, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, dst.rest,
                            VK_ACCESS_TRANSFER_WRITE_BIT, ATTACHMENT_ACCESS | VK_ACCESS_SHADER_READ_BIT |
                            VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
                            ATTACHMENT_STAGES | ALL_READERS);
@@ -1820,7 +1841,7 @@ static void copy_tex(Gles2Context* gl, unsigned target, int level, int dx, int d
     }
     unsigned index = target == GL_TEXTURE_2D_ ? G2_T2D : target == 0x8513 ? G2_TCUBE : target == 0x806f ? G2_T3D : G2_TARRAY;
     G2Texture* t = gles2_unit_texture(gl, snx_gl_textures(gl->ctx)->active, index);
-    if (!t || !t->image.image || level >= t->levels) {
+    if (!t || !t->image.image || level < 0 || level >= t->levels) {
         gles2_error(gl, GL_INVALID_OPERATION_);
         return;
     }
@@ -1828,6 +1849,16 @@ static void copy_tex(Gles2Context* gl, unsigned target, int level, int dx, int d
     Source src;
     if (!slot || !read_source(gl, &src, false) || w <= 0 || h <= 0) return;
     VkExtent2D extent = {(uint32_t)(t->width >> level), (uint32_t)(t->height >> level)};
+    if (dx < 0 || dy < 0 || (uint32_t)dx + (uint32_t)w > extent.width ||
+        (uint32_t)dy + (uint32_t)h > extent.height) {
+        gles2_error(gl, GL_INVALID_VALUE_);
+        return;
+    }
+    if (x < 0) dx -= x, w += x, x = 0;
+    if (y < 0) dy -= y, h += y, y = 0;
+    if (x + w > (int)src.extent.width) w = (int)src.extent.width - x;
+    if (y + h > (int)src.extent.height) h = (int)src.extent.height - y;
+    if (w <= 0 || h <= 0) return;
     blit(slot->cb, &src, x, y, x + w, y + h, t->image.image, t->layout, t->layout, false, extent, (uint32_t)level,
          (uint32_t)(index == G2_TCUBE ? face : layer), dx, dy, dx + w, dy + h, VK_FILTER_NEAREST,
          VK_IMAGE_ASPECT_COLOR_BIT);
