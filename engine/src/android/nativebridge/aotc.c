@@ -274,7 +274,10 @@ static void* nb_typed_trampoline(void* handle, const char* name, const char* sho
      * shorty itself IS NUL-terminated (ArtMethod::GetShorty()); recover its
      * real length so argument conversion is not silently disabled.  Save a
      * persistent copy: ART's buffer may not outlive this call. */
-    const char* saved = signature(shorty, len, type);
+    /* Android 17 requests JNI_OnLoad through the typed slot with a NULL
+     * shorty and CRITICAL as a placeholder. The dedicated VM dispatcher does
+     * not decode JNI method arguments, so this is not a signature failure. */
+    const char* saved = vm_callback ? "" : signature(shorty, len, type);
     if (!saved) {
         seterr("invalid or unavailable JNI signature");
         return NULL;
