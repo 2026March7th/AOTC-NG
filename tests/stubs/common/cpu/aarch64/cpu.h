@@ -36,6 +36,7 @@ typedef union V128 {
 } V128;
 
 struct RtAPI;
+struct CPU;
 typedef void (*GuestFn)(struct CPU* RESTRICT c, u64 entry);
 
 typedef struct CPU {
