@@ -171,7 +171,7 @@ docs/measurements/xbreader-27df6ec.tsv	data	66ee85f67594b8d178a9b73d1283ad81e7bd
 docs/measurements/yingyongbao.tsv	data	39096f03a4bb18f41f4133af50e7a1d6bf1feeb1	274	0
 docs/review/README.en.md	documentation	56367bacfa84fd5a9937d6a3e51dd666b49bf482	28	0
 docs/review/README.md	documentation	50ca58e4e059cfe7c55ebff03959a711dbec6d21	37	0
-docs/review/ledger.tsv	data	eecc57fe08ec3c88237bdbcdeb953701318abf83	333	0
+docs/review/ledger.tsv	data	1f634c2defa45cd458f66c9a17e4c067300fe9ad	334	0
 docs/review/round-1.en.md	documentation	c84dee203ad8b6dccdcbada147e785ad8ae3e997	73	0
 docs/review/round-1.md	documentation	522cdba43cc9219cc244f5e3236e107565f005c3	73	0
 docs/review/round-2.en.md	documentation	606c87e8b354855f511f7ed939df2e824648d4a8	98	0
@@ -267,7 +267,7 @@ engine/src/android/bridge/static_entries.h	source	b22abe127613c10937c0bd2b4a0815
 engine/src/android/bridge/static_module.inc	source	031ddb740baac812dd4774f34d8de2f07365c555	106	106
 engine/src/android/nativebridge/android_prelude.h	source	475fbef3dee8d09e325b2cced94583d99c55d3b5	30	30
 engine/src/android/nativebridge/android_prelude_renamed.h	source	589d1717a143263534cf50c492d50b6068efdead	33	33
-engine/src/android/nativebridge/aotc.c	source	e2106bf4a7af8d88ac36fc5cbb0d3994dfaa0498	384	384
+engine/src/android/nativebridge/aotc.c	source	970a8d053184aec57c577658eabc25c0220868b2	425	425
 engine/src/android/nativebridge/aotc_stub.S	source	5dbaf9a7b01deb319c02132e05dddc17dd375a1d	52	52
 engine/src/android/nativebridge/glibc_compat.c	source	a172b7e53701d5e00c8be31bbbac886e974f4e40	31	31
 engine/src/android/nativebridge/native_bridge.h	source	3f45bc637a64d86ee19fd9a9367c80e7a2be82cf	50	50
@@ -283,7 +283,7 @@ engine/src/android/tests/apk/probe.c	source	98327c5dded5b7b9e5b4c5318745e1c89488
 engine/src/android/tests/apk/run.sh	source	6cdfe982215cdcb8450d557a28ab81ddc53cc6b8	372	372
 engine/src/android/tests/apk/thread_exit.c	source	ec0f3acca45e350bc12fc3a8c9207f0fd944d99e	112	112
 engine/src/android/tools/precompile.c	source	956fed4885f56cd3631e2c8c24ecac5d1bcc0140	55	55
-prebuilt/SHA256SUMS	packaging	8759c1dc9328680820da0aff0a9bf6402a5d32fa	102	0
+prebuilt/SHA256SUMS	packaging	9cf17cb00ef4d351cb87e19e89c9389f66aa8914	102	0
 prebuilt/bin/aotc-prepare	binary	ef856a26bf2eb8ab9c633987dc39154167da00bd	0	0
 prebuilt/guest/bin/arm64/app_process64	binary	c748ccfa586081a2daac50d78bae5e3879575580	0	0
 prebuilt/guest/bin/arm64/linker64	binary	a1b5d621d2266ec07e8d07a9fbaf62035333479e	0	0
@@ -382,7 +382,7 @@ prebuilt/guest/lib64/arm64/libvulkan.so	binary	4f057c09c4c1b774fa9f3042f09aa96e9
 prebuilt/guest/lib64/arm64/libwebviewchromium_plat_support.so	binary	77b69a61bfc807fc07c750e881fad5082afd17ee	0	0
 prebuilt/guest/lib64/arm64/libz.so	binary	3542cc8e8510e6c0f5b329302153deef95f5552c	0	0
 prebuilt/guest/system_libraries.txt	packaging	3886d2a3345d032be87a249358080acd99e3d045	27	0
-prebuilt/libaotc.so	binary	cc215c8312d936d752e07e724daa63d8bbfc9bc5	0	0
+prebuilt/libaotc.so	binary	832abc2aefcb93699e7afbfbb83cf8503ea8d010	0	0
 prebuilt/scripts/install.sh	source	018b0bb2f97d1c85af94d80561cd9a7fac65c789	111	111
 prebuilt/scripts/restore.sh	source	23273a67b84e0f4b0836678b38c909c87cfe89db	61	61
 prebuilt/scripts/verify.sh	source	3613a728c3183a80d1eb704d4829217438cc6c58	36	36
