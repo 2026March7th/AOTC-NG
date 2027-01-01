@@ -95,6 +95,10 @@ jobs:
               "tests/$test.c" -o "$RUNNER_TEMP/$test"
             "$RUNNER_TEMP/$test"
           done
+          echo "Testing format_args"
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -Itests/stubs -Iengine/src \
+            tests/format_args.c engine/src/android/bridge/args.c -o "$RUNNER_TEMP/format_args"
+          "$RUNNER_TEMP/format_args"
       - name: Test dynamic memory under ASan and UBSan
         run: bash tests/dynamic_memory.sh
 
