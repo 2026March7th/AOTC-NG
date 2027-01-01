@@ -117,8 +117,11 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     JavaVM* vm = NULL;
     CHECK((*env)->GetJavaVM(env, &vm) == JNI_OK);
     typedef jint (*OnLoad)(JavaVM*, void*);
-    OnLoad on_load = (OnLoad)nb->getTrampoline(lib, "JNI_OnLoad", NULL, 0);
-    CHECK(on_load && on_load(vm, NULL) == JNI_VERSION_1_6);
+    OnLoad on_load = (OnLoad)nb->getTrampolineWithJNICallType(
+        lib, "JNI_OnLoad", NULL, 0, AOTC_JNI_CRITICAL);
+    CHECK(on_load);
+    CHECK(nb->getTrampoline(lib, "JNI_OnLoad", NULL, 0) == (void*)on_load);
+    CHECK(on_load(vm, NULL) == JNI_VERSION_1_6);
     void* sibling = nb->loadLibrary("libsibling.so", RTLD_NOW);
     CHECK(sibling && !nb->getTrampoline(sibling, "JNI_OnLoad", NULL, 0));
     typedef jint (*Answer)(JNIEnv*, jclass, jint);
@@ -133,6 +136,8 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     CHECK(!nb->unloadLibrary(local));
     Answer answer = (Answer)nb->getTrampoline(lib, "Java_org_aotc_probe_Probe_answer", "II", 0);
     CHECK(answer);
+    CHECK(!nb->getTrampolineWithJNICallType(
+        lib, "Java_org_aotc_probe_Probe_answer", NULL, 0, AOTC_JNI_CRITICAL));
     CHECK(answer(env, cls, 3) == 12);
     typedef jint (*Platform)(jlong);
     Platform platform = (Platform)nb->getTrampolineWithJNICallType(
@@ -237,9 +242,11 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     }
     result = answer(env, cls, 18);
     typedef void (*OnUnload)(JavaVM*, void*);
-    OnUnload unload = (OnUnload)nb->getTrampoline(lib, "JNI_OnUnload", NULL, 0);
+    OnUnload unload = (OnUnload)nb->getTrampolineWithJNICallType(
+        lib, "JNI_OnUnload", NULL, 0, AOTC_JNI_CRITICAL);
     int marker = 0;
     CHECK(unload);
+    CHECK(nb->getTrampoline(lib, "JNI_OnUnload", NULL, 0) == (void*)unload);
     unload(vm, &marker);
     if (marker != 42) result = -1;
 done:
