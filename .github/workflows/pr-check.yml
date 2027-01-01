@@ -151,3 +151,15 @@ jobs:
 
           Android builds, emulator probes and store APK runs are separate manual workflows.
           EOF
+      - name: Fail if any required check did not succeed
+        run: |
+          status=0
+          for result in "${{ needs.quality.result }}" "${{ needs.package.result }}" \
+                         "${{ needs.native.result }}" "${{ needs.python.result }}" \
+                         "${{ needs.device.result }}"; do
+            if [ "$result" != success ]; then
+              echo "::error::a required check did not succeed: $result"
+              status=1
+            fi
+          done
+          exit "$status"
