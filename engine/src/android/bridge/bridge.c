@@ -23,6 +23,7 @@
 #include <stdatomic.h>
 #ifdef __ANDROID__
 #include <dlfcn.h>
+#include "android/bridge/dynamic_memory.h"
 #include "android/bridge/jni.h"
 #include <errno.h>
 #include <signal.h>
@@ -291,6 +292,10 @@ done:
    The compiler is shared. Recheck the slot after a competing thread wins. */
 static GuestFn recover_entry(uint64_t pc) {
     if (!b.hybrid || (pc & 3) || pc < b.lo || pc >= b.exports_base) return NULL;
+#ifdef __ANDROID__
+    /* A tracked page runs through the dynamic path, which validates its words. */
+    if (dynamic_tracked(pc)) return NULL;
+#endif
     compiler_lock();
     CodeRange* r = range_of(pc);
     _Atomic GuestFn* slot = &b.table[(pc - b.lo) >> 2];
@@ -376,6 +381,14 @@ static void miss(CPU* c, u64 pc) {
     GuestFn entry = NULL;
     if (!(pc & 3) && pc >= b.lo && pc < b.hi)
         entry = atomic_load_explicit(&b.table[(pc - b.lo) >> 2], memory_order_acquire);
+#ifdef __ANDROID__
+    /* Modified ELF pages inside the window are tracked dynamic code too. */
+    if (!entry && b.hybrid) {
+        int saved = errno;
+        if (dispatch_dynamic(c, pc, saved)) return;
+        errno = saved;
+    }
+#endif
     if (!entry) entry = recover_entry(pc);
     if (entry) {
         entry(c, pc);
@@ -710,7 +723,7 @@ void bridge_add_code(uint64_t address, size_t size, bool immutable_text, uint64_
     pthread_mutex_unlock(&b.lock);
 }
 
-/* A replaced or writable text page invalidates its entire static object.
+/* A replaced or unmapped text range invalidates its entire static object.
    Never translate newly allocated pages from a dispatch miss. */
 void bridge_invalidate(uint64_t address, size_t size) {
     if (!size || address < b.lo || address >= b.exports_base || size > b.exports_base - address) return;
@@ -722,7 +735,51 @@ void bridge_invalidate(uint64_t address, size_t size) {
         b.ranges[i] = b.ranges[--b.range_count];
     }
     pthread_mutex_unlock(&b.lock);
+#ifdef __ANDROID__
+    dynamic_untrack(address, size);
+#endif
 }
+
+bool bridge_in_window(uint64_t address, size_t size) {
+    return size && address >= b.lo && address < b.exports_base && size <= b.exports_base - address;
+}
+
+#ifdef __ANDROID__
+/* The guest changed page protection inside the code window. Text pages may
+   be rewritten in place (packers decrypt code after mprotect): withdraw their
+   static entries and serve them as dynamic code, validated per word. */
+void bridge_code_protect(uint64_t address, size_t size, int prot) {
+    if (!size || address < b.lo || address >= b.exports_base || size > b.exports_base - address) return;
+    uint64_t lo = address & ~(uint64_t)4095;
+    uint64_t hi = (address + size + 4095) & ~(uint64_t)4095;
+    if (hi > b.exports_base) hi = b.exports_base;
+    if (hi <= lo) return;
+    pthread_mutex_lock(&b.lock);
+    for (size_t i = 0; i < b.range_count; ++i) {
+        CodeRange* r = &b.ranges[i];
+        if (lo >= r->address + r->size || hi <= r->address) continue;
+        uint64_t a0 = lo > r->address ? lo : r->address;
+        uint64_t a1 = hi < r->address + r->size ? hi : r->address + r->size;
+        for (Module* m = r->module; m; m = m->previous) {
+            for (size_t k = 0; k < m->count; ++k) {
+                uint64_t a = m->addresses[k];
+                if (a < a0 || a >= a1 || (a & 3)) continue;
+                GuestFn f = atomic_load_explicit(&m->functions[k], memory_order_relaxed);
+                if (!f) continue;
+                if (profile) {
+                    profile_publish((a - b.lo) >> 2, f, m->previous != NULL, false);
+                    continue;
+                }
+                _Atomic GuestFn* slot = &b.table[(a - b.lo) >> 2];
+                if (atomic_load_explicit(slot, memory_order_relaxed) == f)
+                    atomic_store_explicit(slot, NULL, memory_order_release);
+            }
+        }
+    }
+    pthread_mutex_unlock(&b.lock);
+    if (b.hybrid) dynamic_track(lo, hi - lo, prot);
+}
+#endif
 
 void bridge_map_code(uint64_t address, const void* code, size_t size) {
     size_t span = (size + 0xfff) & ~(size_t)0xfff;
@@ -939,5 +996,8 @@ bool bridge_is_guest_code(uint64_t address) {
     const CodeRange* range = range_of(address);
     bool code = range && range->module && compiled(address);
     pthread_mutex_unlock(&b.lock);
+#ifdef __ANDROID__
+    if (!code && b.hybrid) code = dynamic_executable(address);
+#endif
     return code;
 }

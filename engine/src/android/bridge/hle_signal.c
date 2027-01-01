@@ -518,6 +518,63 @@ static long file_syscall(long number, const uint64_t a[6]) {
     gnu_stat_encode(bytes, &guest);
     return op_write(NULL, a[at ? 2 : 1], bytes, sizeof bytes);
 }
+
+/* A raw SVC memory call outside the dynamic-code window: the guest may
+   change its own ELF pages (RELRO data, packer buffers) or map files.
+   Host pages never need execute permission; guest execution of translated
+   code is served from the bridge's own mappings. */
+static void raw_mapping_changed(CPU* c, uint64_t address, uint64_t size) {
+    if (address < c->code_lo || address >= c->code_hi || size > c->code_hi - address) return;
+    bridge_invalidate(address, (size + 4095) & ~(uint64_t)4095);
+}
+
+static int raw_host_prot(int prot) {
+    return (prot & PROT_READ || prot & PROT_EXEC ? PROT_READ : 0) |
+           (prot & PROT_WRITE ? PROT_READ | PROT_WRITE : 0);
+}
+
+static long raw_memory_syscall(CPU* c, long number, const uint64_t a[6]) {
+    int saved = errno;
+    long result;
+    int prot = (int)a[2];
+    if (number == 222) { /* mmap */
+        if (prot & ~(PROT_READ | PROT_WRITE | PROT_EXEC)) result = -GNU_EINVAL;
+        else {
+            void* p = mmap((void*)(uintptr_t)a[0], (size_t)a[1], raw_host_prot(prot), (int)a[3], (int)a[4],
+                           (off_t)a[5]);
+            if (p == MAP_FAILED) result = -errno;
+            else {
+                uint64_t lo = (uint64_t)(uintptr_t)p;
+                result = (long)lo;
+                if (bridge_in_window(lo, a[1])) {
+                    if (prot & PROT_EXEC) bridge_code_protect(lo, a[1], prot);
+                    else bridge_invalidate(lo, a[1]);
+                } else raw_mapping_changed(c, lo, a[1]);
+            }
+        }
+    } else if (number == 215) { /* munmap */
+        if (munmap((void*)(uintptr_t)a[0], (size_t)a[1])) result = -errno;
+        else {
+            result = 0;
+            raw_mapping_changed(c, a[0], a[1]);
+        }
+    } else if (number == 226) { /* mprotect */
+        if (prot & ~(PROT_READ | PROT_WRITE | PROT_EXEC)) result = -GNU_EINVAL;
+        else if ((prot & PROT_EXEC) && !bridge_in_window(a[0], a[1])) result = -GNU_EACCES;
+        else if (mprotect((void*)(uintptr_t)a[0], (size_t)a[1], raw_host_prot(prot))) result = -errno;
+        else {
+            result = 0;
+            /* Packers decrypt ELF text in place after mprotect: withdraw its
+               static entries and let the dynamic path validate the words. */
+            if (bridge_in_window(a[0], a[1])) bridge_code_protect(a[0], a[1], prot);
+            else if ((prot & PROT_WRITE) || !(prot & PROT_EXEC)) raw_mapping_changed(c, a[0], a[1]);
+        }
+    } else {
+        result = -GNU_ENOSYS;
+    }
+    errno = saved;
+    return result;
+}
 #endif
 
 long hle_kernel_syscall(long number, const uint64_t a[6], CPU* c, bool* known) {
@@ -534,6 +591,10 @@ long hle_kernel_syscall(long number, const uint64_t a[6], CPU* c, bool* known) {
         if (bridge_dynamic_memory(number, a, false, &result)) {
             if (known) *known = true;
             return result;
+        }
+        if (number == 215 || number == 222 || number == 226) {
+            if (known) *known = true;
+            return raw_memory_syscall(c, number, a);
         }
     }
     if (number == 216) { /* AArch64 mremap, shared by libc, syscall and SVC */
