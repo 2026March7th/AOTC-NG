@@ -22,6 +22,7 @@
 #include "android/bridge/jni.h"
 #include "android/bridge/fault.h"
 #include "android/bridge/hle.h"
+#include "common/utilities/zip.h"
 
 /* AOTC-NG guest library root. The installer writes Google-official ARM64 guest
  * libs here; the guest linker recompiles them at load time. Overridable at
@@ -155,27 +156,66 @@ typedef struct HostLibrary {
 static pthread_mutex_t host_lock = PTHREAD_MUTEX_INITIALIZER;
 static HostLibrary* host_libs;
 
-static int host_file(const char* path) {
-    if (strncmp(path, "/data/", 6) || strstr(path, "!/") || strstr(path, "/../") ||
-        geteuid() % 100000 < 10000) return -1;
-    int fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW);
+static bool host_elf(int fd, off_t offset) {
+    Elf64_Ehdr eh;
+    return pread(fd, &eh, sizeof eh, offset) == sizeof eh && !memcmp(eh.e_ident, ELFMAG, SELFMAG) &&
+           eh.e_ident[EI_CLASS] == ELFCLASS64 && eh.e_ident[EI_DATA] == ELFDATA2LSB &&
+           eh.e_machine == EM_X86_64 && eh.e_type == ET_DYN;
+}
+
+/* A stored x86-64 helper in the APK keeps its zip path (base.apk!/lib/...);
+   pin the archive and hand bionic the validated member's offset. */
+static int host_file(const char* path, uint64_t* offset) {
+    *offset = 0;
+    if (strncmp(path, "/data/", 6) || strstr(path, "/../") || geteuid() % 100000 < 10000) return -1;
+    const char* sep = strstr(path, "!/");
+    char archive[512];
+    const char* file = path;
+    if (sep) {
+        size_t n = (size_t)(sep - path);
+        if (sep == path || n >= sizeof archive || !snx_zip_safe_name(sep + 2) || strstr(sep + 2, "!/")) return -1;
+        memcpy(archive, path, n);
+        archive[n] = 0;
+        file = archive;
+    }
+    int fd = open(file, O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0) return -1;
     struct stat st;
-    Elf64_Ehdr eh;
-    bool installed = !strncmp(path, "/data/app/", 10);
+    bool installed = !strncmp(file, "/data/app/", 10);
     if (fstat(fd, &st) || !S_ISREG(st.st_mode) || (st.st_mode & (S_IWGRP | S_IWOTH)) ||
-        (installed ? st.st_uid != 1000 && st.st_uid != 0 : st.st_uid != geteuid()) ||
-        pread(fd, &eh, sizeof eh, 0) != sizeof eh || memcmp(eh.e_ident, ELFMAG, SELFMAG) ||
-        eh.e_ident[EI_CLASS] != ELFCLASS64 || eh.e_ident[EI_DATA] != ELFDATA2LSB ||
-        eh.e_machine != EM_X86_64 || eh.e_type != ET_DYN) {
+        (installed ? st.st_uid != 1000 && st.st_uid != 0 : st.st_uid != geteuid())) {
         close(fd);
         return -1;
     }
+    uint64_t at = 0;
+    if (sep) {
+        char descriptor[64], error[256];
+        snprintf(descriptor, sizeof descriptor, "/proc/self/fd/%d", fd);
+        SnxZip* zip = snx_zip_open(descriptor, error, sizeof error);
+        uint32_t index = 0, size = 0;
+        bool ok = zip && snx_zip_find(zip, sep + 2, &index) && snx_zip_stored_at(zip, index, &at) &&
+                  !(at & 4095) && at <= (uint64_t)st.st_size && (size = snx_zip_size(zip, index)) <= (uint64_t)st.st_size - at &&
+                  size >= sizeof(Elf64_Ehdr);
+        if (zip) snx_zip_close(zip);
+        if (!ok) {
+            close(fd);
+            return -1;
+        }
+    }
+    if (!host_elf(fd, (off_t)at)) {
+        close(fd);
+        return -1;
+    }
+    *offset = at;
     return fd;
 }
 
-static void* load_host(const char* path, int fd) {
+static void* load_host(const char* path, int fd, uint64_t offset) {
     android_dlextinfo ext = {.flags = ANDROID_DLEXT_USE_LIBRARY_FD, .library_fd = fd};
+    if (offset) {
+        ext.flags |= ANDROID_DLEXT_USE_LIBRARY_FD_OFFSET;
+        ext.library_fd_offset = (off64_t)offset;
+    }
     void* handle = android_dlopen_ext(path, RTLD_NOW | RTLD_LOCAL, &ext);
     close(fd);
     if (!handle) {
@@ -218,8 +258,9 @@ static void* nb_load_library(const char* path, int flag) {
     g_error[0] = 0;
     if (!path || !*path) { seterr("missing library path"); return NULL; }
     if (!g_started) { seterr("bridge not initialized"); idiag("LOAD", "NOT_STARTED %s", path); return NULL; }
-    int fd = bridge_preparing() ? -1 : host_file(path);
-    if (fd >= 0) return load_host(path, fd);
+    uint64_t offset = 0;
+    int fd = bridge_preparing() ? -1 : host_file(path, &offset);
+    if (fd >= 0) return load_host(path, fd, offset);
     char err[1024];
     idiag("LOAD", "enter %s", path);
     GuestLibrary* lib = linker_load_app(path, (flag & RTLD_GLOBAL) != 0, err, sizeof err);
@@ -274,7 +315,10 @@ static void* nb_typed_trampoline(void* handle, const char* name, const char* sho
      * shorty itself IS NUL-terminated (ArtMethod::GetShorty()); recover its
      * real length so argument conversion is not silently disabled.  Save a
      * persistent copy: ART's buffer may not outlive this call. */
-    const char* saved = signature(shorty, len, type);
+    /* Android 17 requests JNI_OnLoad through the typed slot with a NULL
+     * shorty and CRITICAL as a placeholder. The dedicated VM dispatcher does
+     * not decode JNI method arguments, so this is not a signature failure. */
+    const char* saved = vm_callback ? "" : signature(shorty, len, type);
     if (!saved) {
         seterr("invalid or unavailable JNI signature");
         return NULL;

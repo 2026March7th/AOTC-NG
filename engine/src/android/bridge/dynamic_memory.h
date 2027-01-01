@@ -21,6 +21,11 @@ typedef struct {
 } DynamicImage;
 bool dynamic_fetch(uint64_t pc, DynamicImage* image);
 bool dynamic_executable(uint64_t pc);
+/* An ELF page in the bridge window whose protection the guest changed:
+   its bytes may be rewritten and executed (packers decrypt in place). */
+bool dynamic_track(uint64_t address, uint64_t length, int prot);
+void dynamic_untrack(uint64_t address, uint64_t length);
+bool dynamic_tracked(uint64_t pc);
 bool dynamic_same(const DynamicImage* a, const DynamicImage* b);
 
 /* RX links need the epoch alone. Mutable links must additionally check
@@ -28,4 +33,9 @@ bool dynamic_same(const DynamicImage* a, const DynamicImage* b);
 extern _Atomic uint64_t dynamic_epoch;
 bool dynamic_word_matches(uint64_t pc, uint64_t epoch, uint32_t word);
 size_t dynamic_words(uint64_t pc, uint64_t epoch, uint32_t* words, size_t capacity);
+
+/* Whether a guest range lies inside one tracked readable mapping. */
+bool dynamic_contains(uint64_t address, uint64_t size);
+/* The tracked readable span holding address, with its bounds. */
+bool dynamic_region(uint64_t address, uint64_t* lo, uint64_t* hi);
 #endif

@@ -96,6 +96,72 @@ static bool span_size(uint64_t length, uint64_t* size) {
     return true;
 }
 
+/* Track an existing page range whose protection the guest changed. */
+bool dynamic_track(uint64_t address, uint64_t length, int prot) {
+    if (!address || !length) return false;
+    int saved = errno;
+    pthread_mutex_lock(&memory.lock);
+    if (!memory.page) memory.page = (uint64_t)getpagesize();
+    uint64_t mask = memory.page - 1;
+    bool ok = !(address & mask) && !(length & mask) && length <= UINT64_MAX - address && reserve();
+    if (ok) {
+        if (executable(address, address + length))
+            atomic_fetch_add_explicit(&dynamic_epoch, 1, memory_order_release);
+        replace(address, address + length, prot);
+    }
+    pthread_mutex_unlock(&memory.lock);
+    errno = saved;
+    return ok;
+}
+
+void dynamic_untrack(uint64_t address, uint64_t length) {
+    int saved = errno;
+    pthread_mutex_lock(&memory.lock);
+    if (!memory.page) memory.page = (uint64_t)getpagesize();
+    uint64_t mask = memory.page - 1;
+    uint64_t lo = address & ~mask;
+    uint64_t hi = length > UINT64_MAX - address - mask ? 0 : (address + length + mask) & ~mask;
+    if (hi > lo) {
+        if (executable(lo, hi))
+            atomic_fetch_add_explicit(&dynamic_epoch, 1, memory_order_release);
+        replace(lo, hi, -1);
+    }
+    pthread_mutex_unlock(&memory.lock);
+    errno = saved;
+}
+
+bool dynamic_tracked(uint64_t pc) {
+    pthread_mutex_lock(&memory.lock);
+    size_t i = find(pc);
+    bool tracked = i < memory.count && memory.spans[i].lo <= pc && pc < memory.spans[i].hi;
+    pthread_mutex_unlock(&memory.lock);
+    return tracked;
+}
+
+bool dynamic_contains(uint64_t address, uint64_t size) {
+    if (!address || !size || address > UINT64_MAX - size) return false;
+    pthread_mutex_lock(&memory.lock);
+    size_t i = find(address);
+    bool ok = i < memory.count && memory.spans[i].lo <= address &&
+              memory.spans[i].hi >= address + size && (memory.spans[i].prot & PROT_READ);
+    pthread_mutex_unlock(&memory.lock);
+    return ok;
+}
+
+bool dynamic_region(uint64_t address, uint64_t* lo, uint64_t* hi) {
+    if (!address) return false;
+    pthread_mutex_lock(&memory.lock);
+    size_t i = find(address);
+    bool ok = i < memory.count && memory.spans[i].lo <= address && address < memory.spans[i].hi &&
+              (memory.spans[i].prot & PROT_READ);
+    if (ok) {
+        *lo = memory.spans[i].lo;
+        *hi = memory.spans[i].hi;
+    }
+    pthread_mutex_unlock(&memory.lock);
+    return ok;
+}
+
 static int host_prot(int prot) {
     return prot & PROT_EXEC ? (prot & ~PROT_EXEC) | PROT_READ : prot;
 }

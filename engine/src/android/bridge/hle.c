@@ -108,7 +108,7 @@ static const char* const blocking[] = {
     "sleep", "poll", "ppoll", "ppoll64", "eventfd_read", "eventfd_write", "select", "pselect",
     "epoll_wait", "epoll_pwait", "epoll_pwait64", "read", "readv", "pread", "pread64",
     "write", "writev", "__read_chk", "__write_chk", "__pread_chk", "__pread64_chk",
-    "recv", "recvfrom", "recvmsg", "send", "sendto", "sendmsg", "accept", "accept4", "connect",
+    "recv", "recvfrom", "recvmsg", "recvmmsg", "send", "sendto", "sendmsg", "sendmmsg", "accept", "accept4", "connect",
     "waitpid", "wait", "wait4", "flock", "syscall", "ALooper_pollOnce", "ALooper_pollAll",
 };
 static bool blocks(const char* name) {

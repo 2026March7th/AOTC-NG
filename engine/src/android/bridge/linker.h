@@ -51,4 +51,5 @@ uint64_t linker_caller_symbol(uint64_t caller, const char* name, bool next);
 
 /* the library and the symbol nearest below a guest address, for dladdr and diagnostics: false outside them */
 bool linker_address(uint64_t address, const char** library, uint64_t* base, const char** symbol, uint64_t* symbol_at);
+
 #endif
