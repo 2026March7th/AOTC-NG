@@ -1828,7 +1828,7 @@ const HleSymbol hle_libc[] = {
 #endif
     /* strings */
 #ifdef __ANDROID__
-    P(memmem), P(fnmatch),
+    P(memmem), P(fnmatch), P(stpcpy),
 #endif
     P(memchr), P(memcmp), P(memcpy), P(memmove), P(memset), P(strcasecmp), P(strcat), P(strchr), P(strcmp),
     P(strcoll), P(strcpy), P(strcspn), P(strdup), P(strlen), P(strnlen), {"strerror", g_strerror, NULL}, P(strncasecmp), P(strncat), P(strncmp),
