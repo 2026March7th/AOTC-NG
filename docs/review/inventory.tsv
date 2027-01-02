@@ -464,7 +464,7 @@ tests/store/prepare.py	source	4614721ddfa942d208bfecdc34feebff97f11b64	82	82
 tests/store/prepare_pair.py	source	c7ab82dbbe5fecb355d0a5aedd66eb214070624b	68	68
 tests/store/probe.sh	source	8ef4b86d39f07a99b8868c1125aa61b570856729	36	36
 tests/store/reader.py	source	43f090e8d9ad95dd99e6fd4e1249b25f70390473	162	162
-tests/store/replay_daily.py	source	20789194bf07363325a24c3898535d1216ffc6a9	104	104
+tests/store/replay_daily.py	source	f8ce8ed93041099547b6681fdf8e4a06c8d4dc82	118	0
 tests/store/report.py	source	e145439e68682e0d9117499e3485be30f7bec71a	231	231
 tests/store/run.sh	source	86f93a896157209f628e259e970c896d23108e53	161	94
 tests/store/start-avd.sh	source	1cdf34c14e7d20b17274249727be8359ebcc0816	29	29
@@ -473,7 +473,7 @@ tests/store/suite.py	source	f95002d13bc291ddead94dd868ea5b84b84d1ff9	239	0
 tests/store/test_anr.py	source	fea419ea96fa5d63138d34cc1a807037c4ebb1f9	38	38
 tests/store/test_call_bench.py	source	7ffacda28696fc2f9f2860c6c54fb2ea8442a32a	148	59
 tests/store/test_document.py	source	10d0bdeb8cb8b456101c3daaab4cfc6fe20bfde7	175	60
-tests/store/test_driver.py	source	543cca5a2bfbf4ea98e689e138411dfc367da0d6	1112	0
+tests/store/test_driver.py	source	b71532d8a69497988f816711898bbf25387fc028	1123	0
 tests/store/test_suite.py	source	2927e1e41523dc199dc16d7585c84f8582d683fb	228	0
 tests/store/workloads.c	source	317d166b351a9cb15d2d736327cc1435176b7639	115	115
 tests/store/yingyongbao.py	source	293e665a5e9bf39bb9b73a167e72f19f1c473232	555	0
