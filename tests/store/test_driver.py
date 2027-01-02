@@ -836,6 +836,9 @@ class DriverTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 report.read_results(Path(root))
 
+    # This fixture covers the generic driver. Store jobs set the QQ route,
+    # preparation and profiling flags before running this same test suite.
+    @patch.dict("os.environ", AOTC_QQ="0", AOTC_QQ_OFFLINE="0", AOTC_PREPARE="0", AOTC_PROFILE="0")
     def test_secure_window_reads_consent_labels_without_screenshot(self):
         pkg = "com.baidu.video"
         prompt = [["欢迎使用百搜视频", 539, 735], ["不同意并退出应用", 539, 1018], ["同意并继续", 539, 1096]]
