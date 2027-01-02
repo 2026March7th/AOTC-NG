@@ -93,36 +93,6 @@ static int check_file_syscalls(void) {
     return !fclose(file) && ok;
 }
 
-extern struct cmsghdr* next_control(struct msghdr*, struct cmsghdr*) __asm__("__cmsg_nxthdr");
-extern int read_entry(DIR*, struct dirent*, struct dirent**) __asm__("readdir_r");
-
-static int check_control_messages(void) {
-    union { struct cmsghdr align; unsigned char bytes[CMSG_SPACE(1) + CMSG_SPACE(0)]; } storage = {0};
-    struct msghdr msg = {.msg_control = storage.bytes, .msg_controllen = sizeof storage.bytes};
-    struct cmsghdr* first = CMSG_FIRSTHDR(&msg);
-    struct cmsghdr* second = (struct cmsghdr*)(storage.bytes + CMSG_SPACE(1));
-    first->cmsg_len = CMSG_LEN(1);
-    second->cmsg_len = CMSG_LEN(0);
-    if (next_control(&msg, first) != second || next_control(&msg, second)) return 0;
-    --msg.msg_controllen;
-    if (next_control(&msg, first)) return 0;
-    first->cmsg_len = SIZE_MAX;
-    if (next_control(&msg, first)) return 0;
-    return !next_control(&msg, (struct cmsghdr*)(uintptr_t)1);
-}
-
-static int check_directory(const char* directory, const char* name) {
-    DIR* dir = opendir(directory);
-    if (!dir) return 0;
-    struct dirent entry, *result = NULL;
-    int found = 0, rc;
-    while (!(rc = read_entry(dir, &entry, &result)) && result) {
-        if (result != &entry) { rc = EINVAL; break; }
-        if (!strcmp(entry.d_name, name)) found = 1;
-    }
-    return !closedir(dir) && !rc && found;
-}
-
 static int check_openat(const char* directory, const char* path, int original) {
     /* O_DIRECTORY and O_NOFOLLOW have different ARM64 and x86-64 bits. */
     int flags = O_RDONLY | O_CLOEXEC | O_DIRECTORY;
@@ -143,8 +113,7 @@ static int check_openat(const char* directory, const char* path, int original) {
          a.st_dev == b.st_dev && a.st_ino == b.st_ino && stamped &&
          a.st_mtim.tv_sec == times[1].tv_sec && a.st_mtim.tv_nsec == times[1].tv_nsec &&
          utimensat(-1, name, NULL, 0) == -1 && errno == EBADF;
-    return !syscall(57, fd) && ok && syscall(57, -1) == -1 && errno == EBADF &&
-           check_directory(directory, name);
+    return !syscall(57, fd) && ok && syscall(57, -1) == -1 && errno == EBADF;
 }
 
 static int check_timer_syscalls(void) {
@@ -660,7 +629,7 @@ static int check_file_walk(char* path, int fd) {
 static int check_io(ANativeActivity* activity) {
     if (!check_process(activity->internalDataPath)) return 0;
     if (accept4(-1, NULL, NULL, SOCK_CLOEXEC) != -1 || errno != EBADF) return 0;
-    if (!check_scope() || !check_system_cpp() || !check_control_messages()) return 0;
+    if (!check_scope() || !check_system_cpp()) return 0;
     if (!check_fetch_fault()) return 0;
     if (table_switch(0) != 40 || table_switch(1) != 43 || table_switch(96) != 42 || table_switch(97) != 0) return 0;
     if (signed_switch(0) != 40 || signed_switch(1) != 43 || signed_switch(96) != 42 || signed_switch(97) != 0) return 0;

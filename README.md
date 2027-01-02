@@ -10,8 +10,6 @@ AOTC-NG（Ahead-Of-Time Compilation，Next Generation）是面向 Android x86-64
 
 ## 测试进展
 
-**[第九轮组件启动测试](docs/review/activity-test.md)** 在 Android 11（API 30）x86-64 模拟器上对 119 款可安装应用宝 ARM64 应用的 4113 个组件逐个启动，并与上一版 `28fccf09` 逐项对比（启动成功 3106 对 3078）。这是独立于 [tests/store](tests/store/README.md) 应用回归的新测试，结果不能与第 1–8 轮直接比较。本分支代码改动与验证见[第九轮记录](docs/review/round-9.md)。
-
 **[第八轮双系统回归](docs/review/round-8.md)** 使用 `d07253b` 的预构建，对固定的 120 款应用宝应用各安排两组测试。[全部 240 条记录](docs/measurements/daily-d07253b.tsv)包含 13 组缺测。[点击记录](docs/measurements/actions-d07253b.tsv)区分了同意弹窗、点击功能控件和导航结果。
 
 | 每列 120 款 | Android 16 QPR2 | Android 17 | 两边均满足 |
