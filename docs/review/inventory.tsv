@@ -1,8 +1,8 @@
 path	kind	blob	lines	reviewed
 .gitattributes	source	3226f65805fc08cf85ee218a317b3ed0ab0a7c4e	8	8
 .github/workflows/compatibility.yml	source	81d17b78e79c098e6af0377f18bb7d19f6fe7e6d	138	138
-.github/workflows/pr-check.yml	source	c2a3ae1ad0d773ea39a4af71f85527f0261ed50b	182	0
-.github/workflows/prebuilt.yml	source	b9740eca5cb091a95b3636ce61462ba162531305	173	173
+.github/workflows/pr-check.yml	source	bdd240d5cde9d460226ea547b6e99fd64378ae62	182	0
+.github/workflows/prebuilt.yml	source	927f228e1675437e02d6ca3cda9f0714e9b5b1c4	176	0
 .gitignore	documentation	4531d6188a7bdd86d4fdb17ed833d3024056af9c	9	0
 Android.mk	source	0875d1a2fcb624a47d5c2db230e582b841a1b65e	51	51
 CREDITS.md	documentation	0b80ae469141356d3c4f06aa2feb801bc0b05ffc	182	0
@@ -210,7 +210,8 @@ engine/src/android/bridge/gles2.c	source	c1cdba5c59a02c9586ca350a084d46c9c4c5b64
 engine/src/android/bridge/gles2.h	source	8e1fc9fc8977fa67ed755d077d44e21669d66548	348	348
 engine/src/android/bridge/gles2_clear.frag	source	ce17d3f5bf6fa4893efb25452566a4b6e1160f32	18	18
 engine/src/android/bridge/gles2_clear.vert	source	70c088cceb9ca61be2450fce0eee1a7f6edfb8e4	8	8
-engine/src/android/bridge/gles2_draw.c	source	ec4d0344e10d71cf6dfc554836b20c5f4030e3bc	1923	1923
+engine/src/android/bridge/gles2_copy.h	source	e6804303177b238d8ecfee4acd3f7bc13163296e	32	0
+engine/src/android/bridge/gles2_draw.c	source	dfaba2add00a3f7de646ef7fb6e28534b2d6b11a	1921	0
 engine/src/android/bridge/gles2_object.c	source	9b3bca2b02d81a4fa7da3d45b72a833b742fcfc6	1905	1905
 engine/src/android/bridge/gles2_program.c	source	6df96727169d6a5c9c911744848ec5e0909678fe	555	555
 engine/src/android/bridge/gles_expand.comp	source	d43c4cc374b7a9fbe4b2874e0667596738e95d9a	40	40
@@ -284,7 +285,7 @@ engine/src/android/tests/apk/probe.c	source	6e6a59371da7319ae34bbc9b9706ce56e397
 engine/src/android/tests/apk/run.sh	source	dd6eb9b5440105f8c64babc37b76b683fa84ea72	386	0
 engine/src/android/tests/apk/thread_exit.c	source	ec0f3acca45e350bc12fc3a8c9207f0fd944d99e	112	112
 engine/src/android/tools/precompile.c	source	956fed4885f56cd3631e2c8c24ecac5d1bcc0140	55	55
-prebuilt/SHA256SUMS	packaging	36c50ab7b7762ba7d610b93cbf32eb1c8c22ff2b	102	0
+prebuilt/SHA256SUMS	packaging	1feff1d5f65935000fafe80013e0804e1477cb64	102	0
 prebuilt/bin/aotc-prepare	binary	ef856a26bf2eb8ab9c633987dc39154167da00bd	0	0
 prebuilt/guest/bin/arm64/app_process64	binary	c748ccfa586081a2daac50d78bae5e3879575580	0	0
 prebuilt/guest/bin/arm64/linker64	binary	a1b5d621d2266ec07e8d07a9fbaf62035333479e	0	0
@@ -383,7 +384,7 @@ prebuilt/guest/lib64/arm64/libvulkan.so	binary	4f057c09c4c1b774fa9f3042f09aa96e9
 prebuilt/guest/lib64/arm64/libwebviewchromium_plat_support.so	binary	77b69a61bfc807fc07c750e881fad5082afd17ee	0	0
 prebuilt/guest/lib64/arm64/libz.so	binary	3542cc8e8510e6c0f5b329302153deef95f5552c	0	0
 prebuilt/guest/system_libraries.txt	packaging	3886d2a3345d032be87a249358080acd99e3d045	27	0
-prebuilt/libaotc.so	binary	027ec0c27494d07239906e904c97dbe2e7d71c21	0	0
+prebuilt/libaotc.so	binary	72213f2a05df83fd693c2c553510f97d46bc032a	0	0
 prebuilt/scripts/install.sh	source	018b0bb2f97d1c85af94d80561cd9a7fac65c789	111	111
 prebuilt/scripts/restore.sh	source	23273a67b84e0f4b0836678b38c909c87cfe89db	61	61
 prebuilt/scripts/verify.sh	source	3613a728c3183a80d1eb704d4829217438cc6c58	36	36
@@ -407,6 +408,7 @@ tests/device-fixture.sh	source	f6c00146ea25327885d3af91b370c197dc1d9011	86	86
 tests/dynamic_memory.c	source	aaccc4a94b5d797bcc0f28ee5d14a533ef388c04	209	0
 tests/dynamic_memory.sh	source	eefe86313ebd5a63b8475d31358a9f0dfede2c20	8	8
 tests/format_args.c	source	046c76a7502591890927a1107ec38c2542e87169	52	52
+tests/gles2_copy.c	source	3ef9dae468f20a14c68dadc2e49c27ef0ca257ca	33	0
 tests/java_stack.sh	source	96c730566b0a297d5abf7c078b84fb94bcd53c9d	55	55
 tests/jni_table.py	source	4ccae61e524ba1702d9a4dc6c8b15244517a8ebf	44	44
 tests/object_arenas.c	source	4bea820fdcd60fb76d216959ba85146ce2edc88c	80	80

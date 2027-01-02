@@ -24,6 +24,9 @@ jobs:
           "$RUNNER_TEMP/placement"
           clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined tests/packed_reloc.c -o "$RUNNER_TEMP/packed"
           "$RUNNER_TEMP/packed"
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -Iengine/src \
+            tests/gles2_copy.c -o "$RUNNER_TEMP/gles2_copy"
+          "$RUNNER_TEMP/gles2_copy"
           python3 scripts/test_review.py
           python3 tests/store/test_suite.py
           python3 tests/store/test_call_bench.py
