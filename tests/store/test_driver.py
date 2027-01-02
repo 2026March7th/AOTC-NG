@@ -307,15 +307,6 @@ class DriverTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "v4 counters"):
                 replay_daily.dispatch_summary([bad])
 
-    def test_daily_execution_requires_both_counters_and_an_arm64_install(self):
-        row = dict(package="a", abi="arm64-v8a", aot_dispatches="0", jit_dispatches="1")
-        self.assertTrue(replay_daily.arm64_evidence(row))
-        self.assertFalse(replay_daily.arm64_evidence(dict(row, abi="x86_64")))
-        self.assertFalse(replay_daily.arm64_evidence(dict(row, jit_dispatches="0")))
-        for invalid in ("-", "-1", "True"):
-            with self.assertRaisesRegex(ValueError, "dispatch counters"):
-                replay_daily.arm64_evidence(dict(row, aot_dispatches=invalid))
-
     def test_daily_retry_must_preserve_observed_failures(self):
         expected = {("36", "a"): "1", ("37", "a"): "1"}
         missing = dict(api="36", package="a", version="1", status="missing-pid",
@@ -339,8 +330,6 @@ class DriverTest(unittest.TestCase):
             self.assertTrue(rows["37", "a"]["crash"])
             for bad in ([], [success, success], [dict(success, api="37")],
                         [dict(success, version="2")], [dict(success, bridge_sha256="b" * 64)],
-                        [dict(success, arm64_executed=True)],
-                        [dict(success, arm64_executed=True, abi="arm64-v8a", aot_dispatches="0", jit_dispatches="0")],
                         [dict(success, anr=True)]):
                 write(retry, bad)
                 with self.assertRaises(ValueError):

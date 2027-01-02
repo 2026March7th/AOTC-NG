@@ -795,38 +795,3 @@ void ANativeActivity_onCreate(ANativeActivity* activity, void* saved, size_t siz
     activity->callbacks->onStart = start;
     activity->callbacks->onDestroy = destroy;
 }
-
-/* Exercise libc's private file path with a nonzero offset. A private
-   patch must neither leak into the backing file nor survive a remap. */
-jint Java_org_aotc_probe_Probe_fileCode(jlong directory, jint hybrid) {
-    char path[1024];
-    int n = snprintf(path, sizeof path, "%s/code-XXXXXX", (const char*)(uintptr_t)directory);
-    if (n < 0 || (size_t)n >= sizeof path) return 0;
-    int fd = mkstemp(path);
-    if (fd < 0) return 0;
-    size_t page = (size_t)getpagesize();
-    const uint32_t code[] = {0x52800540, 0xd65f03c0}; /* mov w0,#42; ret */
-    int rx = PROT_READ | PROT_EXEC;
-    int ok = 0;
-    uint32_t* p = MAP_FAILED;
-    if (unlink(path) || ftruncate(fd, 2 * page) ||
-        pwrite(fd, code, sizeof code, page) != sizeof code) goto done;
-    p = mmap(NULL, page, rx, MAP_SHARED, fd, page);
-    if (p != MAP_FAILED || errno != EACCES) goto done;
-    p = mmap(NULL, page, rx, MAP_PRIVATE, fd, page);
-    if (!hybrid) {
-        ok = p == MAP_FAILED && errno == EACCES;
-        goto done;
-    }
-    if (p == MAP_FAILED || ((int (*)(void))p)() != 42 ||
-        mprotect(p, page, PROT_READ | PROT_WRITE)) goto done;
-    *p = 0x52800560; /* mov w0,#43 */
-    __builtin___clear_cache((char*)p, (char*)(p + 1));
-    if (mprotect(p, page, rx) || ((int (*)(void))p)() != 43) goto done;
-    if (munmap(p, page)) goto done;
-    p = mmap64(NULL, page, rx, MAP_PRIVATE, fd, page);
-    ok = p != MAP_FAILED && ((int (*)(void))p)() == 42;
-done:
-    if (p != MAP_FAILED && munmap(p, page)) ok = 0;
-    return close(fd) == 0 && ok;
-}

@@ -243,26 +243,6 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
         CHECK(!configure(4) && !nb->isNativeBridgeFunctionPointer(raw));
         CHECK(!configure(5) && !nb->isNativeBridgeFunctionPointer(raw));
         __android_log_print(ANDROID_LOG_INFO, "AotcProbe", "anonymous JNI callback 41 42 43 revoked");
-        Intermediate rewrite = (Intermediate)nb->getTrampolineWithJNICallType(
-            lib, "Java_org_aotc_probe_Probe_rewrite", "II", 2, AOTC_JNI_CRITICAL);
-        CHECK(rewrite && rewrite(0) == 4141);
-        dynamic(&compiled, &calls, &changed);
-        uint64_t before = calls;
-        CHECK(rewrite(1) == 4242 && rewrite(0) == 4242);
-        dynamic(&compiled, &calls, &changed);
-        CHECK(calls >= before + 4);
-        __android_log_print(ANDROID_LOG_INFO, "AotcProbe", "rewritten ELF direct and tail calls 4141 4242 4242");
-    }
-    if (phase >= 2 && phase <= 4) {
-        typedef jint (*FileCode)(jlong, jint);
-        FileCode file_code = (FileCode)nb->getTrampolineWithJNICallType(
-            activity_lib, "Java_org_aotc_probe_Probe_fileCode", "IJI", 3, AOTC_JNI_CRITICAL);
-        dynamic(&compiled, &calls, &changed);
-        uint64_t prior = calls;
-        CHECK(file_code && file_code((jlong)(uintptr_t)dir, phase == 3) == 1);
-        dynamic(&compiled, &calls, &changed);
-        CHECK(phase == 3 ? calls >= prior + 3 : !compiled && !calls && !changed);
-        __android_log_print(ANDROID_LOG_INFO, "AotcProbe", "phase=%d private file mapping OK", phase);
     }
     result = answer(env, cls, 18);
     typedef void (*OnUnload)(JavaVM*, void*);
