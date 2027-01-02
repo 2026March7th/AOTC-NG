@@ -189,7 +189,7 @@ docs/review/README.en.md	documentation	178aeea6a167041463c334616f973a8ec7ed63a2	
 docs/review/README.md	documentation	36ca33027fa47d88284ac8d959ea6bfd0b0c5a94	41	0
 docs/review/activity-test.en.md	documentation	97316c54af34bb27a1611ebf714638840aed235a	68	0
 docs/review/activity-test.md	documentation	d2bc56d14af62af180052471369d50b366d0febd	68	0
-docs/review/ledger.tsv	data	c2b2287ce067f5d01f8f256b8b788be7d1b0efac	382	0
+docs/review/ledger.tsv	data	1a071c9ce69d4c8751df18f5f49e0cdd0e65437b	386	0
 docs/review/round-1.en.md	documentation	c84dee203ad8b6dccdcbada147e785ad8ae3e997	73	0
 docs/review/round-1.md	documentation	522cdba43cc9219cc244f5e3236e107565f005c3	73	0
 docs/review/round-2.en.md	documentation	606c87e8b354855f511f7ed939df2e824648d4a8	98	0
@@ -298,12 +298,12 @@ engine/src/android/nativebridge/native_bridge.h	source	3f45bc637a64d86ee19fd9a93
 engine/src/android/nativebridge/trampoline.c	source	4648ad759d833758768e6cc419653790cd3246ea	258	258
 engine/src/android/nativebridge/trampoline.h	source	93c8c73b820c559f655d6238835afb2e5131caf8	18	18
 engine/src/android/tests/apk/Probe.java	source	e7f9a4ac8c53d95f23caae61dd7b22604e2f0da9	72	72
-engine/src/android/tests/apk/activity.c	source	77d77f022ada3868eb812aedb8d88e897394effa	832	0
+engine/src/android/tests/apk/activity.c	source	77d77f022ada3868eb812aedb8d88e897394effa	832	111
 engine/src/android/tests/apk/call_bench.inc	source	9d2ce76a9bcd60ec9fbf4a8bba89ccb1b5f506a3	191	34
 engine/src/android/tests/apk/call_count.h	source	6e396753f6d6e9dbc8c1028531aa88666e35e468	5	5
 engine/src/android/tests/apk/dynamic.inc	source	edec896e45d556074b3af0a46cdbdcc5c4970379	51	51
 engine/src/android/tests/apk/pad_dynstr.py	source	16ac972886005b30eed048d68e1b55cd24d39719	34	34
-engine/src/android/tests/apk/probe.c	source	017b5ddc7dc49562aaedb123b4578ec0ce783948	281	0
+engine/src/android/tests/apk/probe.c	source	017b5ddc7dc49562aaedb123b4578ec0ce783948	281	281
 engine/src/android/tests/apk/run.sh	source	320576da1dbfcda3f63e64601b1b15ec4cb76636	412	62
 engine/src/android/tests/apk/thread_exit.c	source	ec0f3acca45e350bc12fc3a8c9207f0fd944d99e	112	112
 engine/src/android/tools/precompile.c	source	956fed4885f56cd3631e2c8c24ecac5d1bcc0140	55	55
@@ -444,7 +444,7 @@ tests/store/apps.tsv	data	3d256eb57502155757d698f1b822dd8a2f78e217	178	0
 tests/store/benchmark.sh	source	867835b78ec797b8f1e07e8869849e5c2a90cf50	114	114
 tests/store/cache_pair.py	source	3cacebb70548eaae80fa94f61cb2499cdfa70f78	103	103
 tests/store/cache_replay.py	source	66efd35afa51a9a25fce61028f131a3390eea61b	99	99
-tests/store/call_bench.py	source	1a507259fc8c6d49607f60bb1ccb9a721aeec872	223	0
+tests/store/call_bench.py	source	1a507259fc8c6d49607f60bb1ccb9a721aeec872	223	223
 tests/store/call_pair.sh	source	126852252e0599b5e998ce6459b4be949e7e606c	32	32
 tests/store/daily120.tsv	data	a6005772e82fa27519b1f1791332456764496fa5	121	0
 tests/store/daily_matrix.py	source	f45db96c605947f2778cb70e1efaa0c228a57361	117	117
@@ -471,7 +471,7 @@ tests/store/start-avd.sh	source	1cdf34c14e7d20b17274249727be8359ebcc0816	29	29
 tests/store/startup.tsv	data	fd7c560c41a8f55d85982ddceb4b47c8b1c57400	35	0
 tests/store/suite.py	source	f95002d13bc291ddead94dd868ea5b84b84d1ff9	239	239
 tests/store/test_anr.py	source	fea419ea96fa5d63138d34cc1a807037c4ebb1f9	38	38
-tests/store/test_call_bench.py	source	9bb44347b01b559478fae994ec80599f2830060f	165	0
+tests/store/test_call_bench.py	source	9bb44347b01b559478fae994ec80599f2830060f	165	165
 tests/store/test_document.py	source	10d0bdeb8cb8b456101c3daaab4cfc6fe20bfde7	175	60
 tests/store/test_driver.py	source	b71532d8a69497988f816711898bbf25387fc028	1123	80
 tests/store/test_suite.py	source	2927e1e41523dc199dc16d7585c84f8582d683fb	228	228
