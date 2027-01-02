@@ -71,6 +71,7 @@ class EvidenceTest(unittest.TestCase):
 
     def test_app_results_retain_absent_system_without_claiming_playback(self):
         folder, apps = self.app_inputs()
+        (folder / "store-0.verified").write_text("artifact digest")
         with contextlib.redirect_stdout(io.StringIO()):
             rows, errors = paired_apps.collect(folder, apps, self.digest)
         self.assertEqual(len(rows), 6)

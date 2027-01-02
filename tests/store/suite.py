@@ -179,6 +179,11 @@ def replay(source):
             raise ValueError(f"{api} " + ", ".join(errors))
 
 
+def shards(folder):
+    """Keep incomplete shards visible, but skip adjacent artifact checksum files."""
+    return sorted(p for p in folder.glob("store-*") if p.is_dir())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path, help="raw artifact directory or published TSV with --replay")
@@ -204,7 +209,7 @@ def main():
         writer = csv.writer(out, delimiter="\t", lineterminator="\n")
         writer.writerow(COLUMNS)
         print("api workload", *MODES, "(wall time in ms)")
-        for folder in sorted(args.folder.glob("store-*")):
+        for folder in shards(args.folder):
             try:
                 api, problems = compare(folder, writer.writerow, args.digest)
                 if api in seen:
