@@ -2138,13 +2138,13 @@ static void g_cmsg_nxthdr(CPU* c, void* data) {
         at = control;
     } else {
         uint64_t len = snx_ld_le64(cmsg);
-        if (len < 16) {
+        if (len < 16 || len > UINT64_MAX - 7) {
             X(0) = 0;
             return;
         }
         uint64_t step = (len + 7) & ~(uint64_t)7;
         at = (uint64_t)(uintptr_t)cmsg;
-        if (at > end || step > end - at) {
+        if (at < control || at > end || step > end - at) {
             X(0) = 0;
             return;
         }
