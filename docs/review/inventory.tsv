@@ -473,10 +473,10 @@ tests/store/suite.py	source	f95002d13bc291ddead94dd868ea5b84b84d1ff9	239	0
 tests/store/test_anr.py	source	fea419ea96fa5d63138d34cc1a807037c4ebb1f9	38	38
 tests/store/test_call_bench.py	source	7ffacda28696fc2f9f2860c6c54fb2ea8442a32a	148	59
 tests/store/test_document.py	source	10d0bdeb8cb8b456101c3daaab4cfc6fe20bfde7	175	60
-tests/store/test_driver.py	source	17d8706df9f53a905f5ff1d015c3b03cf9b32152	1098	33
+tests/store/test_driver.py	source	543cca5a2bfbf4ea98e689e138411dfc367da0d6	1112	0
 tests/store/test_suite.py	source	2927e1e41523dc199dc16d7585c84f8582d683fb	228	0
 tests/store/workloads.c	source	317d166b351a9cb15d2d736327cc1435176b7639	115	115
-tests/store/yingyongbao.py	source	05d60fe44d59fce482b2d539ba47b650aa26f74c	546	103
+tests/store/yingyongbao.py	source	293e665a5e9bf39bb9b73a167e72f19f1c473232	555	0
 tests/store/yingyongbao.tsv	data	c4997f949c5a1793fbd0e4b72e40100136bb7435	291	0
 tests/stubs/common/cpu/aarch64/cpu.h	source	ca275b38cd33b99514b88c6d322f4c4fdef99c8f	60	60
 tests/system_image.py	source	8b3f59c99adf419d783b736d72f171fec42552a2	60	60
