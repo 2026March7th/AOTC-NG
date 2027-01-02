@@ -224,7 +224,9 @@ def compile_core(item):
         if info["src"].endswith(suffix):
             cmd[-3] = os.path.join(out, os.path.basename(suffix))
     r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    return (name, r.stdout.strip().splitlines()[:4]) if r.returncode else None
+    # build.sh captures this stream in build.log. The first lines can be
+    # include stacks and unrelated warnings before the actual diagnostic.
+    return (name, r.stdout.splitlines()) if r.returncode else None
 generated = ("/x64/x64_codegen.c", "/loader/code_loader.c")
 for suffix in generated:
     if sum(b["src"].endswith(suffix) for b in builds.values()) != 1:
