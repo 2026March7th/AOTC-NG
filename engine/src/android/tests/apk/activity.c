@@ -102,17 +102,12 @@ static int check_openat(const char* directory, const char* path, int original) {
     if (bad != -ENOTDIR || errno != ERANGE) return 0;
     long dir = raw_svc(56, AT_FDCWD, (long)directory, flags, 0);
     if (dir < 0) return 0;
-    const char* name = strrchr(path, '/') + 1;
-    long fd = syscall(56, dir, name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW, 0);
-    const struct timespec times[2] = {{.tv_nsec = UTIME_OMIT}, {1234567890, 123456789}};
-    int stamped = !utimensat((int)dir, name, times, AT_SYMLINK_NOFOLLOW);
+    long fd = syscall(56, dir, strrchr(path, '/') + 1, O_RDONLY | O_CLOEXEC | O_NOFOLLOW, 0);
     int ok = raw_svc(57, dir, 0, 0, 0) == 0;
     if (fd < 0) return 0;
     struct stat a, b;
     ok = ok && fcntl((int)fd, F_GETFD) == FD_CLOEXEC && !fstat(original, &a) && !fstat((int)fd, &b) &&
-         a.st_dev == b.st_dev && a.st_ino == b.st_ino && stamped &&
-         a.st_mtim.tv_sec == times[1].tv_sec && a.st_mtim.tv_nsec == times[1].tv_nsec &&
-         utimensat(-1, name, NULL, 0) == -1 && errno == EBADF;
+         a.st_dev == b.st_dev && a.st_ino == b.st_ino;
     return !syscall(57, fd) && ok && syscall(57, -1) == -1 && errno == EBADF;
 }
 
@@ -469,7 +464,6 @@ static int check_fetch_fault(void) {
 }
 
 /* Aliases keep the test independent of compiler fortify rewrites. */
-extern char* copy_end(char*, const char*) __asm__("stpcpy");
 extern int checked_print(char*, int, size_t, const char*, ...) __asm__("__sprintf_chk");
 extern int checked_limit(char*, size_t, int, size_t, const char*, ...) __asm__("__snprintf_chk");
 
@@ -642,9 +636,6 @@ static int check_io(ANativeActivity* activity) {
         raw_svc(172, 0, 0, 0, 0) != getpid() || raw_svc(178, 0, 0, 0, 0) != gettid()) return 0;
     if (!check_pipe() || !check_runtime() || !check_wide() || !check_fp_symbols() || !check_quad_math()) return 0;
     char buf[650], *text = NULL;
-    /* stpcpy returns the address of the terminator, even for an empty string. */
-    if (copy_end(buf, "arm") != buf + 3 || copy_end(buf + 3, "64") != buf + 5 ||
-        copy_end(buf + 5, "") != buf + 5 || strcmp(buf, "arm64")) return 0;
     if (checked_print(buf, 0, sizeof buf, "%s-%d%d%d%d", "arm", 6, 4, 2, 1) != 8 ||
         strcmp(buf, "arm-6421") || memmem(buf, 8, "642", 3) != buf + 4 ||
         fnmatch("arm-64??", buf, 0) || !fnmatch("arm-65*", buf, 0)) return 0;

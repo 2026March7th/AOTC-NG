@@ -2730,8 +2730,6 @@ const HleSymbol hle_posix[] = {
 #if defined(__linux__)
     A(eventfd, g_eventfd), P(eventfd_read), P(eventfd_write), P(mlock), P(munlock),
 #ifdef __ANDROID__
-    /* Bionic uses identical AT_* flags and LP64 timespec layouts on both ABIs. */
-    P(utimensat),
     /* CLOCK_*, TFD_* and struct itimerspec match between the LP64 ABIs. */
     P(statvfs), P(fstatvfs), P(timerfd_create), P(timerfd_settime), P(timerfd_gettime), P(mkdirat), P(renameat), P(fdopendir),
     P(__sched_cpucount), P(getprogname), P(mkostemp), A(renameat2, g_renameat2),
