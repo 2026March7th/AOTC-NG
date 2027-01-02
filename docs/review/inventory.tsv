@@ -303,8 +303,8 @@ engine/src/android/tests/apk/call_bench.inc	source	9d2ce76a9bcd60ec9fbf4a8bba89c
 engine/src/android/tests/apk/call_count.h	source	6e396753f6d6e9dbc8c1028531aa88666e35e468	5	5
 engine/src/android/tests/apk/dynamic.inc	source	edec896e45d556074b3af0a46cdbdcc5c4970379	51	51
 engine/src/android/tests/apk/pad_dynstr.py	source	16ac972886005b30eed048d68e1b55cd24d39719	34	34
-engine/src/android/tests/apk/probe.c	source	6e6a59371da7319ae34bbc9b9706ce56e397b090	260	35
-engine/src/android/tests/apk/run.sh	source	dd6eb9b5440105f8c64babc37b76b683fa84ea72	386	52
+engine/src/android/tests/apk/probe.c	source	5628f05f66a200a76f9eea9417275db6ed028305	269	0
+engine/src/android/tests/apk/run.sh	source	320576da1dbfcda3f63e64601b1b15ec4cb76636	412	0
 engine/src/android/tests/apk/thread_exit.c	source	ec0f3acca45e350bc12fc3a8c9207f0fd944d99e	112	112
 engine/src/android/tools/precompile.c	source	956fed4885f56cd3631e2c8c24ecac5d1bcc0140	55	55
 prebuilt/SHA256SUMS	packaging	5cbe1436f80dba9377f247c58b8fe16520b345ef	102	0
