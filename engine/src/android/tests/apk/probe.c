@@ -264,7 +264,7 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
         CHECK(phase == 3 ? calls >= prior + 3 : !compiled && !calls && !changed);
         __android_log_print(ANDROID_LOG_INFO, "AotcProbe", "phase=%d private file mapping OK", phase);
     }
-    result = answer(env, cls, 18);
+    CHECK(answer(env, cls, 18) == 42);
     typedef void (*OnUnload)(JavaVM*, void*);
     OnUnload unload = (OnUnload)nb->getTrampolineWithJNICallType(
         lib, "JNI_OnUnload", NULL, 0, AOTC_JNI_CRITICAL);
@@ -272,7 +272,8 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     CHECK(unload);
     CHECK(nb->getTrampoline(lib, "JNI_OnUnload", NULL, 0) == (void*)unload);
     unload(vm, &marker);
-    if (marker != 42) result = -1;
+    CHECK(marker == 42);
+    result = marker;
 done:
     (*env)->ReleaseStringUTFChars(env, apk, path);
     (*env)->ReleaseStringUTFChars(env, cache, dir);
