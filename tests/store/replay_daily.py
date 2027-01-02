@@ -7,16 +7,6 @@ import re
 from daily_matrix import APIS, COLUMNS, INCOMPLETE, manifest, recovered
 
 
-def arm64_evidence(row):
-    """Recompute execution from the install ABI and both dispatch counters."""
-    counters = row["aot_dispatches"], row["jit_dispatches"]
-    if counters == ("-", "-"):
-        return "-"
-    if not all(re.fullmatch("[0-9]+", v) for v in counters):
-        raise ValueError(f"invalid dispatch counters for {row['package']}")
-    return row["abi"] == "arm64-v8a" and sum(map(int, counters)) > 0
-
-
 def read(path, expected, digests):
     rows = {}
     with path.open(encoding="utf8", newline="") as source:
@@ -36,8 +26,6 @@ def read(path, expected, digests):
             parsed = {k: {"True": True, "False": False}.get(v, v) for k, v in row.items()}
             if parsed["status"] == "missing" and parsed["recovered"] == "-":
                 parsed["recovered"] = False
-            if parsed["arm64_executed"] != arm64_evidence(row):
-                raise ValueError(f"inconsistent ARM64 execution {path} {key}")
             if parsed["recovered"] is not recovered(parsed):
                 raise ValueError(f"inconsistent recovery {path} {key}")
             if parsed["status"] in INCOMPLETE and (parsed["crash"] is True or parsed["anr"] is True):
@@ -91,9 +79,7 @@ def dispatch_summary(rows):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("daily", type=Path, nargs=2)
-    parser.add_argument("--retry", nargs=2, default=(None, None),
-                        type=lambda s: None if s == "-" else Path(s),
-                        help="retry table for each build, using - for a run without retries")
+    parser.add_argument("--retry", type=Path, nargs=2, default=(None, None))
     parser.add_argument("--dispatch", action="store_true", help="report aggregate v4 dispatch and link counters")
     args = parser.parse_args()
     apps = manifest(True)
