@@ -5,6 +5,7 @@
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <sys/mman.h>
 #include <unistd.h>
 
@@ -111,7 +112,23 @@ int main(void) {
     assert(!dynamic_fetch(pc, &a));
     assert(!dynamic_fetch(UINT64_MAX - 3, &a));
     assert(request(DYN_MAP, 0, page, RX, MAP_SHARED | MAP_ANONYMOUS, -1) == -EACCES);
-    assert(request(DYN_MAP, 0, page, RX, MAP_PRIVATE, -1) == -EACCES);
+    /* libc mmap may map a private file read-execute; raw SVCs stay denied. */
+    char path[] = "/tmp/aotc-dynamic-XXXXXX";
+    int file = mkstemp(path);
+    assert(file >= 0 && !unlink(path) && !ftruncate(file, (off_t)page));
+    uint32_t code = 0xd503201f;
+    assert(write(file, &code, sizeof code) == (ssize_t)sizeof code);
+    uint64_t raw_file[6] = {0, page, RX, MAP_PRIVATE, (uint64_t)file, 0};
+    long raw_result;
+    assert(dynamic_memory(DYN_MAP, raw_file, false, &raw_result) && raw_result == -EACCES);
+    uint64_t file_lo = (uint64_t)request(DYN_MAP, 0, page, RX, MAP_PRIVATE, (uint64_t)file);
+    assert(file_lo > 0 && !(file_lo % page) && dynamic_tracked(file_lo, page) && dynamic_executable(file_lo));
+    DynamicImage file_image;
+    assert(dynamic_fetch(file_lo, &file_image) && file_image.words[0] == code);
+    no_host_exec(file_lo);
+    release(file_lo, page);
+    assert(!dynamic_executable(file_lo));
+    assert(!close(file));
     assert(request(DYN_PROTECT, pc + 1, page, RX, 0, 0) == -EINVAL);
     assert(request(DYN_PROTECT, pc, UINT64_MAX, RX, 0, 0) == -EINVAL);
     assert(request(DYN_PROTECT, (uintptr_t)&a & ~(page - 1), page, RX, 0, 0) == -EACCES);
