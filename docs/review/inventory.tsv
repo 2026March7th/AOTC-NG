@@ -439,12 +439,12 @@ tests/packed_reloc.c	source	d31506f1a778054913dfe636353c0e8c6f2d9c2e	42	42
 tests/placement.c	source	9ee2175b2b112a770b0959e3d36aa383ac4f8866	30	30
 tests/source_map.c	source	ec789d3055c127ffc1a97e06b222411e45f33543	54	54
 tests/static_entries.c	source	13fe00dbe5748b03e957097affc83fb203b4d8a9	71	71
-tests/store/README.md	documentation	31626d8eb22d69f681eeb28b688012d01d6d443a	167	0
+tests/store/README.md	documentation	f604fde5168fa7c62026f3e9507bbecff5f6c1ae	171	0
 tests/store/apps.tsv	data	3d256eb57502155757d698f1b822dd8a2f78e217	178	0
 tests/store/benchmark.sh	source	867835b78ec797b8f1e07e8869849e5c2a90cf50	114	114
 tests/store/cache_pair.py	source	3cacebb70548eaae80fa94f61cb2499cdfa70f78	103	103
 tests/store/cache_replay.py	source	66efd35afa51a9a25fce61028f131a3390eea61b	99	99
-tests/store/call_bench.py	source	1abc30b8bc8b62e6a7725ec63cce7441b04b6496	206	169
+tests/store/call_bench.py	source	1a507259fc8c6d49607f60bb1ccb9a721aeec872	223	0
 tests/store/call_pair.sh	source	126852252e0599b5e998ce6459b4be949e7e606c	32	32
 tests/store/daily120.tsv	data	a6005772e82fa27519b1f1791332456764496fa5	121	0
 tests/store/daily_matrix.py	source	f45db96c605947f2778cb70e1efaa0c228a57361	117	117
@@ -471,7 +471,7 @@ tests/store/start-avd.sh	source	1cdf34c14e7d20b17274249727be8359ebcc0816	29	29
 tests/store/startup.tsv	data	fd7c560c41a8f55d85982ddceb4b47c8b1c57400	35	0
 tests/store/suite.py	source	f95002d13bc291ddead94dd868ea5b84b84d1ff9	239	239
 tests/store/test_anr.py	source	fea419ea96fa5d63138d34cc1a807037c4ebb1f9	38	38
-tests/store/test_call_bench.py	source	7ffacda28696fc2f9f2860c6c54fb2ea8442a32a	148	59
+tests/store/test_call_bench.py	source	9bb44347b01b559478fae994ec80599f2830060f	165	0
 tests/store/test_document.py	source	10d0bdeb8cb8b456101c3daaab4cfc6fe20bfde7	175	60
 tests/store/test_driver.py	source	b71532d8a69497988f816711898bbf25387fc028	1123	80
 tests/store/test_suite.py	source	2927e1e41523dc199dc16d7585c84f8582d683fb	228	228

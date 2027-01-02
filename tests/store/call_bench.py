@@ -7,6 +7,7 @@ import re
 from statistics import median
 
 FIELDS = "api host build order bridge_sha256 phase round slot pair count ns value".split()
+OBJECT_FIELDS = ("api", "build", "order", "bridge_sha256", "object", "sha256")
 PAIRS = ("aot-aot", "aot-jit", "jit-aot", "jit-jit")
 SAMPLE = re.compile(r"AotcProbe: CALL phase=(\d+) round=(\d+) slot=(\d+) pair=(\d+) "
                     r"count=(\d+) ns=(\d+) value=(\d+)(?: thread_ns=(\d+))?")
@@ -119,17 +120,29 @@ def extract(api, log, digests, mutable=False, balanced=False, objects=None, reus
             yield row
 
 
-def validate_objects(objects):
-    """Every run must produce the same object set, and each object the same digest."""
+def validate_objects(objects, rows):
+    """Match each measured run to four distinct objects with stable contents."""
+    expected = {(r["api"], r["build"], str(r["order"]), r["bridge_sha256"]) for r in rows}
     runs, digests = {}, {}
     for api, build, order, digest, name, sha in objects:
-        runs.setdefault((api, order), set()).add(name)
-        if digests.setdefault(name, sha) != sha:
+        run = api, build, str(order), digest
+        if run not in expected or not re.fullmatch(r"[0-9a-f]{32}\.x64\.objs", name):
+            raise ValueError(f"unexpected object or run {run}")
+        names = runs.setdefault(run, set())
+        if name in names:
+            raise ValueError(f"duplicate object {name} in {run}")
+        names.add(name)
+        if not re.fullmatch("[0-9a-f]{64}", sha) or digests.setdefault(name, sha) != sha:
             raise ValueError(f"object {name} has an inconsistent digest")
-    names = set().union(*runs.values()) if runs else set()
-    for run, present in runs.items():
-        if present != names:
-            raise ValueError(f"different object set in {run}")
+    if runs.keys() != expected or len(digests) != 4 or any(len(names) != 4 for names in runs.values()):
+        raise ValueError("missing run or different object set")
+
+
+def replay_objects(source, rows):
+    reader = csv.reader(source, delimiter="\t")
+    if tuple(next(reader, ())) != OBJECT_FIELDS:
+        raise ValueError("unexpected object header")
+    validate_objects(reader, rows)
 
 
 def summarize(rows, mutable=False, balanced=False, reuse=False):
@@ -169,12 +182,12 @@ def main():
     parser.add_argument("--mutable", action="store_true", help="require the 56 writable-page samples")
     parser.add_argument("--reuse", action="store_true", help="require the 1536-word working set in every run")
     parser.add_argument("--long", action="store_true", help="two pairs in reverse order, 2M calls per sample")
-    parser.add_argument("--objects", type=Path, help="also extract CLI object digests from long runs")
+    parser.add_argument("--objects", type=Path, help="write CLI object digests with --logs or verify them during replay")
     args = parser.parse_args()
     if args.long or args.reuse:
         args.mutable = True
-    if args.objects and (not args.long or not args.logs or args.objects.resolve() == args.table.resolve()):
-        parser.error("use --objects with --long --logs and a separate output path")
+    if args.objects and (not args.long or args.objects.resolve() == args.table.resolve()):
+        parser.error("use --objects with --long and a separate file")
     if bool(args.logs) != bool(args.sha256):
         parser.error("provide both --logs and --sha256, or neither to replay a table")
     if args.logs:
@@ -183,7 +196,7 @@ def main():
         rows = [r for api, path in zip(("36.1", "37.0"), args.logs)
                 for r in extract(api, path.read_text(encoding="utf8"), digests, args.mutable, args.long, objects, args.reuse)]
         if objects is not None:
-            validate_objects(objects)
+            validate_objects(objects, rows)
         summarize(rows, args.mutable, args.long, args.reuse)
         with args.table.open("w", newline="", encoding="utf8") as out:
             fields = FIELDS + ["words", "first_ns"] if args.mutable else FIELDS
@@ -195,11 +208,15 @@ def main():
         if args.objects:
             with args.objects.open("w", newline="", encoding="utf8") as out:
                 writer = csv.writer(out, delimiter="\t", lineterminator="\n")
-                writer.writerow(("api", "build", "order", "bridge_sha256", "object", "sha256"))
+                writer.writerow(OBJECT_FIELDS)
                 writer.writerows(objects)
     else:
         with args.table.open(encoding="utf8") as f:
-            summarize(list(csv.DictReader(f, delimiter="\t")), args.mutable, args.long, args.reuse)
+            rows = list(csv.DictReader(f, delimiter="\t"))
+        if args.objects:
+            with args.objects.open(encoding="utf8", newline="") as f:
+                replay_objects(f, rows)
+        summarize(rows, args.mutable, args.long, args.reuse)
 
 
 if __name__ == "__main__":
