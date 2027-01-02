@@ -13,47 +13,6 @@ def once(text, anchor, replacement):
     return text.replace(anchor, replacement)
 
 
-def cache_host_features(source):
-    """Memoize the expensive CPUID leaves, never the ABI or test masks."""
-    start = "    unsigned leaf0[4], leaf1[4], leaf7[4] = {0, 0, 0, 0}, leaf7_1[4] = {0, 0, 0, 0}, ext1[4], xcr0 = 0, f = 0;"
-    policy = "#if defined(_WIN32)\n    f |= SGX_F_WIN64;"
-    end = "    return f & ~atomic_load_explicit(&g_x64_codegen.without, memory_order_relaxed);"
-    source = once(source, "static unsigned host_features(void) {\n" + start + "\n" + policy,
-                  """#include <errno.h>
-#include <sched.h>
-static unsigned aotc_cpu_features(void) {
-""" + start)
-    # Retain the original platform-dependent ABI policy outside the cache.
-    source = once(source, """
-#else
-    if (atomic_load_explicit(&g_x64_codegen.win64, memory_order_relaxed)) f |= SGX_F_WIN64;
-#endif
-    /* leaf 7""", """
-    /* leaf 7""")
-    return once(source, end, """    return f;
-}
-
-/* Cache the last CPU's capabilities in this compiler thread. A migration
-   triggers another probe. No slot is published across a CPU change. */
-static unsigned host_features(void) {
-    static _Thread_local _Atomic uint64_t last;
-    int saved = errno;
-    int cpu = sched_getcpu();
-    uint64_t key = ((uint64_t)(unsigned)cpu + 1) << 32;
-    uint64_t old = atomic_load_explicit(&last, memory_order_relaxed);
-    unsigned f;
-    if (cpu >= 0 && (old >> 32) == (key >> 32)) {
-        f = (unsigned)old;
-    } else {
-        f = aotc_cpu_features();
-        if (cpu >= 0 && sched_getcpu() == cpu)
-            atomic_store_explicit(&last, key | f, memory_order_relaxed);
-    }
-    errno = saved;
-    if (atomic_load_explicit(&g_x64_codegen.win64, memory_order_relaxed)) f |= SGX_F_WIN64;
-""" + end)
-
-
 def instrument(header, source):
     # SgXIns.src survives packing and register allocation. Sample the writer
     # immediately around each live instruction, excluding glue and padding.
@@ -88,7 +47,7 @@ static void aotc_source(void* machine, int index, size_t first, size_t end) {
                       first - u->at0, end - u->at0);
 }
 """)
-    return header, cache_host_features(source)
+    return header, source
 
 
 if __name__ == "__main__":
