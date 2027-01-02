@@ -27,7 +27,7 @@ def collect(folder, apps, digest):
     expected = {(api, a["package"]): a for api in daily.APIS for a in apps}
     assigned = {}
     errors = []
-    for shard in sorted(folder.glob("store-*")):
+    for shard in suite.shards(folder):
         try:
             api, problems = suite.compare(shard, lambda row: None, digest)
         except FileNotFoundError as exc:
@@ -37,10 +37,7 @@ def collect(folder, apps, digest):
             problems = [f"missing {Path(exc.filename).name}"]
         errors.extend(f"{shard.name}: {msg}" for msg in problems)
         order = (shard / "order.txt").read_text().split()
-        before = (shard / "before-ndk.txt").read_text().split()
-        if len(before) != 2 or not re.fullmatch("[0-9a-f]{64}", before[0]) or before[1] != "/system/lib64/libndk_translation.so":
-            raise ValueError("unverified stock translator")
-        hashes = dict(ndk=before[0])
+        hashes = dict(ndk=suite.stock_digest((shard / "before-ndk.txt").read_text()))
         for mode, name, sha in (("aotc", "mount.txt", digest), ("houdini", "houdini-mount.txt", suite.HOUDINI)):
             if (shard / name).is_file():
                 if (shard / name).read_text().strip() != "Bridge mounted in emulator: " + sha:

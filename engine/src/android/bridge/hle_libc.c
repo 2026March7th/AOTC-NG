@@ -1828,10 +1828,7 @@ const HleSymbol hle_libc[] = {
 #endif
     /* strings */
 #ifdef __ANDROID__
-    P(memmem), P(fnmatch),
-#endif
-#if defined(__linux__)
-    P(stpcpy),
+    P(memmem), P(fnmatch), P(stpcpy),
 #endif
     P(memchr), P(memcmp), P(memcpy), P(memmove), P(memset), P(strcasecmp), P(strcat), P(strchr), P(strcmp),
     P(strcoll), P(strcpy), P(strcspn), P(strdup), P(strlen), P(strnlen), {"strerror", g_strerror, NULL}, P(strncasecmp), P(strncat), P(strncmp),
@@ -1858,7 +1855,7 @@ const HleSymbol hle_libc[] = {
     P(wcsspn), P(wcscspn), P(wcspbrk),
 #endif
     P(wcslen), P(wmemchr), P(wmemcmp), P(wmemcpy), P(mbrlen), P(mbrtowc), P(mbsnrtowcs), P(mbsrtowcs), P(mbtowc),
-    P(wcrtomb), P(wcsnrtombs), P(towlower), PH(iswlower_l, iswlower), P(mbstowcs), P(wcstombs), P(wcstol),
+    P(wcrtomb), P(wcsnrtombs), P(towlower), PH(iswlower_l, iswlower), P(mbstowcs), P(wcstombs),
 #else
     WIDE_FUNCTIONS(WIDE_ENTRY)
 #endif
