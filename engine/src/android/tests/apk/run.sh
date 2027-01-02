@@ -256,6 +256,32 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_answer(JNIEnv* env, jclass cls,
     }
     return twice(n);
 }
+/* Direct and tail calls must both observe a replacement on a different
+   ELF page. Use local branch labels to rule out a PLT or indirect call. */
+__asm__(".pushsection .text.probe_target,\"ax\",%progbits\n"
+        ".balign 16384,0\n"
+        ".global probe_value\n.protected probe_value\n.type probe_value,%function\n"
+        "probe_value:\n.Lvalue:\nmov w0,#41\nret\n.size probe_value,.-probe_value\n"
+        ".balign 16384,0\n"
+        ".global probe_direct\n.hidden probe_direct\n.type probe_direct,%function\n"
+        "probe_direct:\nstr x30,[sp,#-16]!\nbl .Lvalue\nldr x30,[sp],#16\nret\n"
+        ".size probe_direct,.-probe_direct\n"
+        ".global probe_tail\n.hidden probe_tail\n.type probe_tail,%function\n"
+        "probe_tail:\nb .Lvalue\n.size probe_tail,.-probe_tail\n.popsection\n");
+extern int probe_direct(void), probe_tail(void), probe_value(void);
+
+JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_rewrite(jint change) {
+    if (change) {
+        size_t page = (size_t)getpagesize();
+        void* target = (void*)(uintptr_t)probe_value;
+        if ((uintptr_t)target % page || mprotect(target, page, PROT_READ | PROT_WRITE)) return -1;
+        *(volatile uint32_t*)target = 0x52800540; /* mov w0,#42 */
+        __builtin___clear_cache(target, (char*)target + 4);
+        if (mprotect(target, page, PROT_READ | PROT_EXEC)) return -2;
+    }
+    int direct = probe_direct();
+    return direct * 100 + probe_tail();
+}
 /* An anonymous critical JNI callback with an address that survives changes
    of permissions and contents. Only the guest creates or modifies it. */
 JNIEXPORT jlong JNICALL Java_org_aotc_probe_Probe_callback(jint step) {

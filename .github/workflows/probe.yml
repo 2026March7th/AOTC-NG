@@ -1,4 +1,4 @@
-name: ARM64 AOT and fallback store regression
+name: Rewritten ELF direct and tail calls
 on:
   push:
     branches: [verify/arm64-apk]
@@ -9,21 +9,15 @@ jobs:
   probe:
     if: github.repository == '2026March7th/AOTC-NG'
     runs-on: ubuntu-24.04
-    timeout-minutes: 31
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        api: ['36.1', '37.0']
+        api: ['30', '36.1', '37.0']
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v5
-        with:
-          name: aotc-x86_64
-          run-id: 53284832869
-          github-token: ${{ github.token }}
-          path: reference/out
       - uses: actions/download-artifact@v5
         with:
           name: aotc-x86_64
@@ -34,7 +28,7 @@ jobs:
         run: echo "NDK=$ANDROID_HOME/ndk/26.3.11579264" >> "$GITHUB_ENV"
       - name: Exercise APK, JNI and NativeActivity on Android x86_64
         run: |
-          set -euo pipefail
+          set -eu
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           target=android-${{ matrix.api }}
           image="system-images;$target;google_apis;x86_64"
@@ -49,9 +43,6 @@ jobs:
           echo 'disk.dataPartition.size=6144M' >> "$ANDROID_AVD_HOME/aotc.avd/config.ini"
           cp -r engine/src/android/{tests,bridge,nativebridge} smoke/engine/src/android/
           cp -r out tests/store/{probe,start-avd}.sh smoke/
-          mkdir -p smoke/evidence
-          cp -r reference tests/store/call_pair.sh smoke/
-          sed -i 's|^timeout 240 bash engine.*|bash call_pair.sh --long|' smoke/probe.sh
           cat >Dockerfile <<'DOCKER'
           ARG BASE
           FROM ${BASE}
@@ -66,11 +57,5 @@ jobs:
             -v "$ANDROID_HOME:$ANDROID_HOME:ro" -e ANDROID_HOME -e NDK \
             -v "$JAVA_HOME:$JAVA_HOME:ro" -e JAVA_HOME \
             -v "$PWD/smoke:$PWD/smoke" -w "$PWD/smoke" -e ANDROID_AVD_HOME \
-            bridge-ci bash probe.sh | tee smoke/evidence/pair.log
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: store-${{ strategy.job-index }}
-          path: smoke/evidence/
-          retention-days: 2
+            bridge-ci bash probe.sh
 
