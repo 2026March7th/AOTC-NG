@@ -37,7 +37,7 @@ bool bridge_dynamic_memory(long nr, const uint64_t a[6], bool libc_call, long* r
 
 /* Start with one 4 KiB instruction page. Grow only when replacing a
    full arena. Never resize a live arena: callers can still refer to it. */
-enum { INITIAL_UNITS = 1024, MAX_UNITS = 8192, DYNAMIC_BUCKETS = 4096 };
+enum { INITIAL_UNITS = 1024, MAX_UNITS = 4096, DYNAMIC_BUCKETS = 2048 };
 typedef struct DynamicUnit {
     DynamicImage image;
     struct snx_recompiled* object;
