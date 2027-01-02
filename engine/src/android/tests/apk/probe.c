@@ -60,7 +60,7 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     CHECK(stats && fills && !fills());
     uint64_t builds, hits, misses, runs;
     if (phase == 3) unsetenv("AOTC_MODE");
-    else if (phase == 5 || phase == 6) setenv("AOTC_MODE", "hybrid", 1);
+    else if (phase == 5 || phase == 6 || phase == 7) setenv("AOTC_MODE", "hybrid", 1);
     else if (phase == 4) setenv("AOTC_MODE", "static", 1);
     else setenv("AOTC_MODE", phase == 1 ? "prepare" : "load-only", 1);
     static const struct NativeBridgeRuntimeCallbacks art_callbacks = {.getMethodShorty = method_shorty};
@@ -194,6 +194,9 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
         /* 14 timed sequences, twelve new ones, then revisit the first. */
         CHECK(calls == 96 * (14 * 501 + 13) && changed == 13);
         CHECK(compiled == 14 * 96 + 13);
+    } else if (phase == 7) {
+        /* Timed comparisons may include an older bridge with more churn. */
+        CHECK(calls == 14 * 1536 && compiled >= 1536 && compiled <= calls && !changed);
     } else CHECK(!compiled && !calls && !changed);
     stats(&builds, &hits, &misses, &runs);
     __android_log_print(ANDROID_LOG_INFO, "AotcProbe", "phase=%d builds=%" PRIu64 " hits=%" PRIu64
