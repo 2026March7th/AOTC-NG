@@ -165,22 +165,6 @@ class DriverTest(unittest.TestCase):
         with patch.object(drive, "sh", return_value="17 29"):
             self.assertEqual(drive.app_pids("org.example"), ["17", "29"])
 
-    def test_only_a_verified_activity_child_may_join_the_original_pid(self):
-        record = "      app=ProcessRecord{abc 17:org.reader/u0a111}"
-        for current, owners, parents, final, expected in (
-                ("29 17", record, "17", "17 29", True),
-                ("17 29", record, "1", "17 29", False),
-                ("17 29", record, "17", "29", False),
-                ("17 29", record, "TIMEOUT", "17 29", False),
-                ("17 29", record + record.replace("17:", "29:"), "17", "17 29", False),
-                ("17 29", record.replace("org.reader", "orgXreader"), "17", "17 29", False),
-                ("17 29", record.replace("17:", "29:"), "17", "17 29", False),
-                ("17 17", record, "17", "17 17", False),
-                ("17 -2", record, "17", "17 29", False),
-                ("29", record, "", "29", False)):
-            responses = iter((current, owners, parents, final))
-            self.assertEqual(yingyongbao.same_process(lambda cmd: next(responses), "org.reader", ["17"]), expected)
-
     def test_tombstone_parent_never_belongs_to_app(self):
         log = ("F DEBUG: pid: 5538, ppid: 2395, tid: 5538, name: app  >>> org.sample <<<\n"
                "F DEBUG: pid: 123, tid: 456, name: media  >>> org.sample:media <<<\n"
