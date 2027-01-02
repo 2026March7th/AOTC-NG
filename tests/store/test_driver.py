@@ -560,6 +560,20 @@ class DriverTest(unittest.TestCase):
                 reader.document_after_guide(reader.QUICKSTART, current)
             self.assertEqual(command.call_count, 2)
 
+    def test_reader_dismiss_requires_specific_close_button(self):
+        frame = Image.new("L", (720, 1100), 120)
+        # Two intersecting strokes in the 32x32 close button.
+        for y in range(7, 25):
+            for x in range(7, 25):
+                if abs(x - y) <= 1 or abs(x + y - 31) <= 1:
+                    frame.putpixel((565 + x, 279 + y - 80), 200)
+        labels = ["Close", "番茄畅听发来了一个红包"]
+        self.assertEqual(yingyongbao.reader_control(frame, labels), ("dismiss", "关闭红包弹窗", 581, 295))
+        for other in (labels[:1], labels[1:], labels + ["Close"], labels + ["付款"]):
+            self.assertIsNone(yingyongbao.reader_control(frame, other))
+        frame.putpixel((581, 295 - 80), 120)
+        self.assertIsNone(yingyongbao.reader_control(frame, labels))
+
     def test_reader_play_button(self):
         # White triangle on the pinned 720x1280 mini-player. Store the spans
         # of the binary mask only, without text or surrounding imagery.

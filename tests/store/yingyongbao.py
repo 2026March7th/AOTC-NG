@@ -87,11 +87,11 @@ def choose(xml, pkg, accepted, used):
 PERMISSION_FOCUS = re.compile(r" (com\.(?:google\.)?android\.permissioncontroller)/")
 
 
-def dump_ui(sh):
+def dump_ui(sh, seconds=8):
     # Android can report a null root, exit zero and leave the previous XML
     # in place. Clear only the driver's scratch file before each observation.
     path = "/data/local/tmp/aotc-ui.xml"
-    return sh(f": > {path} && uiautomator dump {path} >/dev/null && cat {path}", seconds=8)
+    return sh(f": > {path} && uiautomator dump {path} >/dev/null && cat {path}", seconds=seconds)
 
 
 def deny_optional_prompt(sh):
@@ -285,6 +285,11 @@ def reader_control(frame, labels):
             and match((32, 186, 427, 235), 128, "2db70ff4eedd1b30a7fa87dd")
             and match((650, 180, 699, 227), 128, "486a13de999d8d77b8ff5d63")):
         return "dismiss", "关闭兴趣选择", 674, 202
+    # A second layout moves the close glyph. Require its accessibility
+    # label, the overlay title and the complete X mask at the new location.
+    if (labels.count("Close") == 1 and "番茄畅听发来了一个红包" in labels
+            and match((565, 279, 597, 311), 170, "362d9318ea9919053eb98a3d")):
+        return "dismiss", "关闭红包弹窗", 581, 295
     if (match((580, 298, 628, 345), 100, "38d4e04f022ef8ab3bf88f59")
             and match((263, 692, 460, 742), 128, "2af926f397284c62d588e272")):
         return "dismiss", "关闭红包弹窗", 604, 321
@@ -382,7 +387,11 @@ def exercise(row, folder, component, pid):
 
     reader = pkg == "com.xs.fm" and row.get("version") == "6.8.6.32"
     translate = (pkg, row.get("version")) == TRANSLATE
-    route = navigation.ROUTES.get((pkg, row.get("version")))
+    identity = pkg, row.get("version")
+    route = navigation.ROUTES.get(identity)
+    # Video playback can keep the hierarchy busy beyond the normal timeout.
+    # Still require two independently observed controls and a selected tab.
+    ui_timeout = 14 if identity == navigation.BILIBILI else 8
 
     def selection(xml):
         choice, labels = choose(xml, pkg, not dialogs or row.get("privacy"), {a["label"] for a in actions})
@@ -399,7 +408,7 @@ def exercise(row, folder, component, pid):
     for step in range(15 if reader else 11 if route else 8):
         if dismiss_permission():
             continue
-        xml = dump_ui(sh)
+        xml = dump_ui(sh, ui_timeout)
         choice, labels = selection(xml)
         if not has_focus():
             # A permission request may arrive while uiautomator is waiting
@@ -459,7 +468,7 @@ def exercise(row, folder, component, pid):
         role, label, x, y = choice
         if route and role in {"dismiss", "feature"}:
             # A guide can cover the tab, or move its label, during startup.
-            confirm = dump_ui(sh)
+            confirm = dump_ui(sh, ui_timeout)
             if selection(confirm)[0] != choice:
                 continue
         focus = sh("dumpsys window | grep -m1 'mCurrentFocus='")
@@ -484,7 +493,7 @@ def exercise(row, folder, component, pid):
             if route:
                 index = sum(a["role"] == "feature" for a in actions)
                 for attempt in range(2):
-                    result = dump_ui(sh)
+                    result = dump_ui(sh, ui_timeout)
                     if not has_focus() or " " + pkg + "/" not in sh("dumpsys window | grep -m1 'mCurrentFocus='"):
                         break
                     nodes, _ = navigation.screen(result, pkg)
