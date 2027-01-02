@@ -1,4 +1,4 @@
-name: ARM64 AOT and fallback store regression
+name: Matched ARM64 application and runtime validation
 on:
   push:
     branches: [verify/arm64-apk]
@@ -9,50 +9,155 @@ jobs:
   apps:
     if: github.repository == '2026March7th/AOTC-NG'
     runs-on: ubuntu-24.04
-    timeout-minutes: 47
+    timeout-minutes: 54
     strategy:
       fail-fast: false
-      max-parallel: 12
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: [0]
     steps:
+      - name: Check host type before downloading packages
+        run: |
+          LC_ALL=C lscpu | grep -E '^(Architecture|Vendor ID|Model name|CPU.s.):'
+          if ! LC_ALL=C lscpu | grep -qE '^Vendor ID: +GenuineIntel'; then
+            echo 'Missing Intel host for this matched comparison'
+            exit 1
+          fi
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - uses: actions/download-artifact@v5
         with:
           name: aotc-x86_64
-          run-id: 53246127467
+          run-id: 53285161324
           github-token: ${{ github.token }}
           path: smoke
       - name: Prepare system bridge probe
         run: |
           mkdir -p smoke/evidence
-          cp tests/store/{*.py,*.sh,*.tsv} smoke/
+          LC_ALL=C lscpu | grep -E '^(Architecture|Vendor ID|Model name|CPU.s.):' > smoke/evidence/host.txt
+          cp tests/store/{*.py,*.sh,*.c,*.tsv} smoke/
+          (cd smoke && sha256sum -c SHA256SUMS)
           cd smoke
-          sha256sum -c SHA256SUMS
-          export AOTC_DAILY=1
+          export AOTC_DAILY=1 AOTC_PACKAGES="tv.danmaku.bili com.xs.fm com.gotokeep.keep com.growing.topwidgets"
           n=${{ matrix.shard }}
-          nproc > evidence/host-cpus.txt
-          sed -i 's/-cores 2 /-cores 4 /' start-avd.sh
-          sed -i '/^adb shell wm density 280/a adb shell nproc >evidence/guest-cpus.txt' run.sh
-          case "$n" in
-            0) export AOTC_PACKAGES="cn.wenyu.bodian com.baidu.searchcraft com.dragon.read com.eco.global.app com.eusoft.frhelper" ;;
-            1) export AOTC_PACKAGES="com.huodao.hdphone com.jim.qrcode com.kugou.android com.mygolbs.mybus com.newskyer.draw" ;;
-            2) export AOTC_PACKAGES="com.ss.android.article.news com.wuba.zhuanzhuan org.daai.netcheck" ;;
-            3) export AOTC_PACKAGES="com.dragon.read com.eco.global.app com.huodao.hdphone com.kugou.android com.newskyer.draw" ;;
-          esac
           SHARD=0 TOTAL=1 python3 -u fetch_qq.py | tee evidence/fetch.log
+          awk -F '\t' '$1!="com.microsoft.emmx" {print} $1=="com.microsoft.emmx" {edge=$0} END {if (edge) print edge}' selection.tsv >selection.tmp
+          mv selection.tmp selection.tsv
           cp selection.tsv evidence/
-          du -sh arm64-v8a
+      - name: Build timing probes on a matched sample
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-34" "build-tools;34.0.0" >bt.log 2>&1 || { tail -c 600 bt.log; exit 1; }
+          cd smoke
+          sed -i '/^  timeout 20 adb uninstall org.aotc.timing/i\  adb logcat -d > "evidence/all-$1.log"' run.sh
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/26.3.11579264"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;26.3.11579264' >ndk.log 2>&1 || { tail -c 600 ndk.log; exit 1; }
+          AOTC_EXTENDED=1 bash benchmark.sh
+          sha256sum bench-*.apk | tee evidence/probes.txt
+      - name: Fetch the pinned Houdini comparison build
+        run: |
+          git init -q vendor
+          git -C vendor fetch --depth=1 https://github.com/YHYxxc/vendor_intel_proprietary_houdini.git 95e26fc3b261e480761c5e3994467131cef0e2f4
+          test "$(git -C vendor rev-parse FETCH_HEAD)" = 95e26fc3b261e480761c5e3994467131cef0e2f4
+          git -C vendor checkout FETCH_HEAD -- lib64 etc
+          cp -a vendor/lib64 smoke/houdini
+          cp vendor/etc/houdini/cpuinfo.arm64.txt smoke/
+          find smoke/houdini -name '*linker*'
+          readelf -d smoke/houdini/libhoudini.so | grep NEEDED
+          cp smoke/houdini/libhoudini.so smoke/
+          cd smoke
+          sed -i 's/-avd aotc /-avd aotc -wipe-data -writable-system /' start-avd.sh
+          sed '/^# Use the same framework restart/,$d' run.sh >once.sh
+          sed -n '/^  # Only the private/,/^  test "$actual"/p; /^adb logcat -c$/,/^document_fixture() /{ /^document_fixture() /!p; }' run.sh >switch-aotc.sh
+          grep -q '^benchmark()' once.sh
+          grep -q 'Bridge mounted in emulator:' switch-aotc.sh
+          grep -q 'RUNNING_UNLOCKED' switch-aotc.sh
+          bash -n switch-aotc.sh
+          sed 's/libaotc.so/libhoudini.so/g;s/mount.txt/houdini-mount.txt/g;s/restart.log/restart-houdini.log/g' switch-aotc.sh >switch-houdini.sh
+          cat >setup-houdini.sh <<'SETUP'
+          label="$(adb shell ls -ZL "$so" | awk '{print $1}')"
+          adb shell 'ls -ldZ /system/bin/arm64* /system/lib64/libtcb* /system/lib64/arm64* /system/lib64/arm64/*linker*' || true
+          adb remount
+          adb reboot
+          sleep 10
+          timeout 100 adb wait-for-device
+          for _ in {1..75}; do
+            if timeout 6 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+            sleep 2
+          done
+          for _ in {1..5}; do
+            timeout 10 adb root || true
+            sleep 4
+            timeout 40 adb wait-for-device || continue
+            if [[ "$(adb shell id -u)" == 0 ]]; then break; fi
+          done
+          test "$(adb shell id -u)" = 0
+          adb remount
+          adb shell 'getprop ro.dalvik.vm.isa.arm64; getprop ro.build.version.sdk; getprop ro.product.cpu.abilist'
+          adb push houdini/libtcb.so /system/lib64/libtcb.so
+          adb shell chmod 644 /system/lib64/libtcb.so
+          adb shell chcon "$label" /system/lib64/libtcb.so
+          adb shell mkdir -p /system/etc/houdini && adb push cpuinfo.arm64.txt /system/etc/houdini/ && adb shell restorecon -R /system/etc/houdini || true
+          adb shell 'ls -lZ /system/bin/arm64/; ls -lZ /system/lib64/libtcb.so'
+          adb shell sha256sum /proc/1/root/system/lib64/libtcb.so
+          adb push houdini/arm64 /data/local/tmp/arm64
+          adb shell chcon -R "$label" /data/local/tmp/arm64
+          adb shell mount -o bind /data/local/tmp/arm64 /system/lib64/arm64
+          adb shell 'ls -lZ /proc/1/root/system/lib64/arm64/*linker*; ls -lZ /proc/1/root/system/lib64/libtcb.so'
+          adb shell sha256sum /proc/1/root/system/lib64/libtcb.so | tee evidence/tcb.txt
+          test "$(cut -d' ' -f1 evidence/tcb.txt)" = "$(sha256sum houdini/libtcb.so | cut -d' ' -f1)"
+          SETUP
+          cat >>once.sh <<'ONCE'
+          mode=$1
+          cp evidence/props.txt "evidence/props-$mode.txt"
+          adb shell sha256sum "$so" >"evidence/before-$mode.txt"
+          abi=arm64-v8a
+          case "$mode" in
+            native) abi=x86_64 ;;
+            ndk) ;;
+            aotc) source ./switch-aotc.sh ;;
+            houdini) source ./setup-houdini.sh; source ./switch-houdini.sh ;;
+            *) exit 1 ;;
+          esac
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb shell settings put global heads_up_notifications_enabled 0
+          adb shell settings put system screen_off_timeout 1800000
+          adb shell wm size 720x1280
+          adb shell wm density 280
+          benchmark "$mode" "$abi"
+          if [ "$mode" != native ]; then
+            if [ "$mode" = aotc ]; then
+              adb push aotc-prepare /data/local/tmp/aotc-prepare
+              adb shell chmod 755 /data/local/tmp/aotc-prepare
+              export AOTC_PROFILE=1 AOTC_PREPARE=1
+            fi
+            python3 -u drive.py "$mode"
+          fi
+          timeout 8 adb emu kill || true
+          if ! timeout 35 tail --pid="$pid" -f /dev/null; then exit 1; fi
+          wait "$pid" || true
+          ONCE
+          bash -n once.sh
+          cat >run.sh <<'SUITE'
+          set -eu
+          shuf -e native ndk aotc houdini | tee evidence/order.txt
+          result=0
+          for mode in $(cat evidence/order.txt); do
+            AOTC_EXTENDED=1 bash once.sh "$mode" || result=1
+            cp emulator.log "evidence/emulator-$mode.log"
+            if [[ $result != 0 ]]; then timeout 6 "$ANDROID_HOME/platform-tools/adb" emu kill || true; fi
+            sleep 4
+          done
+          exit "$result"
+          SUITE
       - name: Create a clean x86-64 AVD
         run: |
           set -eu
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           sdkmanager --list --channel=3 > packages.txt 2>sdkerr.log
           awk '$1 ~ /system-images;android-(3[67]|Cinn).*;x86_64$/ {print $1}' packages.txt | tee smoke/evidence/available.txt
-          systems=(0 0 0 1)
-          api="${systems[${{ matrix.shard }}]}"
+          api=${{ matrix.shard }}
           if [ "$((api%2))" = 0 ]; then image='system-images;android-36.1;google_apis;x86_64'; else image='system-images;android-37.0;google_apis;x86_64'; fi
           echo "Image: $image"
           test -n "$image"
@@ -70,9 +175,6 @@ jobs:
             printf 'AvdId=aotc\nabi.type=x86_64\nhw.cpu.arch=x86_64\nhw.lcd.width=1080\nhw.lcd.height=1920\nhw.lcd.density=420\nhw.gpu.enabled=yes\nimage.sysdir.1=system-images/%s/google_apis/x86_64/\ntag.id=google_apis\ndisk.dataPartition.size=6G\n' "$target" > "$ANDROID_AVD_HOME/aotc.avd/config.ini"
           }
           printf 'avd.ini.encoding=UTF-8\npath=%s/aotc.avd\ntarget=%s\n' "$ANDROID_AVD_HOME" "$target" > "$ANDROID_AVD_HOME/aotc.ini"
-          sed -i '/^disk.dataPartition.size/d' "$ANDROID_AVD_HOME/aotc.avd/config.ini"
-          echo 'disk.dataPartition.size=6144M' >> "$ANDROID_AVD_HOME/aotc.avd/config.ini"
-          df -h .
           cat >Dockerfile <<'DOCKER'
           ARG BASE
           FROM ${BASE}
@@ -83,30 +185,30 @@ jobs:
             timeout 190 docker build --build-arg "BASE=$base" -t bridge-ci empty-context -f Dockerfile && break
           done
           docker image inspect bridge-ci >/dev/null
-      - name: Exercise in an isolated AVD with public web access
+      - name: Run four modes with fresh data partitions and a restricted public network
         run: |
           docker network create avd-web
-          cat > smoke/web.sh <<'WEB'
-          # Apply rules inside the ephemeral container before starting the emulator.
-          set -eu
-          iptables -P OUTPUT DROP
-          iptables -A OUTPUT -o lo -j ACCEPT
-          for net in 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16 224.0.0.0/4; do
-            iptables -A OUTPUT -d "$net" -j REJECT
-          done
-          iptables -A OUTPUT -p udp --dport 53 -j ACCEPT
-          iptables -A OUTPUT -p tcp -m multiport --dports 53,80,443 -j ACCEPT
-          exec setpriv --no-new-privs --bounding-set=-net_admin,-net_raw bash -c 'python3 test_driver.py && bash run.sh'
-          WEB
-          docker run --rm --network avd-web --cap-add NET_ADMIN -e AOTC_QQ=1 -e AOTC_QQ_DIALOGS=1 -e AOTC_ONLY=1 -e AOTC_PROFILE=1 -e AOTC_PREPARE=1 --device=/dev/kvm --shm-size=1g \
+          docker run --rm --network avd-web --cap-add NET_ADMIN -e AOTC_DAILY=1 -e AOTC_QQ=1 -e AOTC_QQ_DIALOGS=1 --device=/dev/kvm --shm-size=1g \
             -v "$ANDROID_HOME:$ANDROID_HOME:ro" -e ANDROID_HOME \
             -v "$PWD/smoke:$PWD/smoke" -w "$PWD/smoke" -e ANDROID_AVD_HOME="$PWD/smoke/avd" \
-            bridge-ci bash web.sh
+            bridge-ci bash network.sh
+      - name: Check matching modes, samples, hashes and initialization
+        run: |
+          cd smoke
+          python3 - <<'PY'
+          import hashlib,suite
+          from pathlib import Path
+          api,errors=suite.compare(Path("evidence"),lambda row:None,hashlib.sha256(Path("libaotc.so").read_bytes()).hexdigest())
+          if errors:
+              raise SystemExit("\n".join(errors))
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: store-${{ matrix.shard }}
           path: smoke/evidence/
           if-no-files-found: warn
-          retention-days: 2
+          retention-days: 1
+
+
 
