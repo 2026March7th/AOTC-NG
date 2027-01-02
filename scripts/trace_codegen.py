@@ -1,4 +1,4 @@
-"""Add optional source ranges to scratch copies of the pinned x86 emitter.
+"""Instrument the pinned x86 emitter and cache hardware probes per thread.
 
 Only the NDK core object consumes these files. Generated machine code and
 object cache keys are unchanged. Fail the build on a mismatched upstream.
@@ -15,21 +15,16 @@ def once(text, anchor, replacement):
 
 def cache_host_features(source):
     """Memoize the expensive CPUID leaves, never the ABI or test masks."""
-    start = "    unsigned leaf0[4], leaf1[4], leaf7[4] = {0, 0, 0, 0}, leaf7_1[4] = {0, 0, 0, 0}, ext1[4], xcr0 = 0, f = 0;"
-    policy = "#if defined(_WIN32)\n    f |= SGX_F_WIN64;"
-    end = "    return f & ~atomic_load_explicit(&g_x64_codegen.without, memory_order_relaxed);"
-    source = once(source, "static unsigned host_features(void) {\n" + start + "\n" + policy,
-                  """#include <errno.h>
-#include <sched.h>
-static unsigned aotc_cpu_features(void) {
-""" + start)
-    # Retain the original platform-dependent ABI policy outside the cache.
-    source = once(source, """
+    abi = """#if defined(_WIN32)
+    f |= SGX_F_WIN64;
 #else
     if (atomic_load_explicit(&g_x64_codegen.win64, memory_order_relaxed)) f |= SGX_F_WIN64;
-#endif
-    /* leaf 7""", """
-    /* leaf 7""")
+#endif"""
+    end = "    return f & ~atomic_load_explicit(&g_x64_codegen.without, memory_order_relaxed);"
+    source = once(source, "static unsigned host_features(void) {", """#include <errno.h>
+#include <sched.h>
+static unsigned aotc_cpu_features(void) {""")
+    source = once(source, abi + "\n    /* leaf 7", "    /* leaf 7")
     source = "#ifndef _GNU_SOURCE\n#define _GNU_SOURCE\n#endif\n" + source
     return once(source, end, """    return f;
 }
@@ -51,8 +46,7 @@ static unsigned host_features(void) {
             atomic_store_explicit(&last, key | f, memory_order_relaxed);
     }
     errno = saved;
-    if (atomic_load_explicit(&g_x64_codegen.win64, memory_order_relaxed)) f |= SGX_F_WIN64;
-""" + end)
+""" + abi + "\n" + end)
 
 
 def instrument(header, source):
