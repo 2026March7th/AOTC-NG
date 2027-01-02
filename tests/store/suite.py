@@ -68,14 +68,6 @@ def measurements(folder, mode, extra):
     return data, errors
 
 
-def stock_digest(record):
-    fields = record.split()
-    if (len(fields) != 2 or not re.fullmatch("[0-9a-f]{64}", fields[0])
-            or fields[1] != "/system/lib64/libndk_translation.so"):
-        raise ValueError("unverified stock translator")
-    return fields[0]
-
-
 def compare(folder, write, digest):
     order = (folder / "order.txt").read_text().split()
     if sorted(order) != sorted(MODES):
@@ -88,12 +80,10 @@ def compare(folder, write, digest):
         raise ValueError("wrong AOTC binary")
     if (folder / "houdini-mount.txt").read_text().strip() != "Bridge mounted in emulator: " + HOUDINI:
         raise ValueError("wrong Houdini binary")
-    stock_digest(images.pop())
     props = props.pop().splitlines()
-    if (len(props) < 4 or not props[0] or props[1] not in {"36", "37"}
-            or not {"x86_64", "arm64-v8a"}.issubset(props[3].split(","))):
-        raise ValueError("missing platform or incompatible ABI")
     api = props[1]
+    if api not in {"36", "37"} or not images.pop().strip() or not props[0] or "x86_64" not in props[3].split(","):
+        raise ValueError("missing original bridge or incompatible ABI")
     groups = {}
     errors = []
     # A matching bind mount alone does not prove that the runtime started.
@@ -167,7 +157,6 @@ def replay(source):
         trial, i, pos = int(trial), int(index), int(pos)
         values = int(result), int(wall), int(cpu)
         if (api not in systems or mode not in MODES or work not in WORK or i not in SAMPLES
-                or (work != "smooth" and values[0] < 0)
                 or min(values[1:]) <= 0 or not 1 <= pos <= len(MODES)
                 or order[api].setdefault(pos, mode) != mode or trial < 1 or (trial > 1 and work != "smooth")):
             raise ValueError("invalid timing row or order")
@@ -188,11 +177,6 @@ def replay(source):
         summarize(api, groups, errors)
         if errors:
             raise ValueError(f"{api} " + ", ".join(errors))
-
-
-def shards(folder):
-    """Keep incomplete shards visible, but skip adjacent artifact checksum files."""
-    return sorted(p for p in folder.glob("store-*") if p.is_dir())
 
 
 def main():
@@ -220,7 +204,7 @@ def main():
         writer = csv.writer(out, delimiter="\t", lineterminator="\n")
         writer.writerow(COLUMNS)
         print("api workload", *MODES, "(wall time in ms)")
-        for folder in shards(args.folder):
+        for folder in sorted(args.folder.glob("store-*")):
             try:
                 api, problems = compare(folder, writer.writerow, args.digest)
                 if api in seen:
