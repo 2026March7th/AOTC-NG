@@ -55,6 +55,18 @@ benchmark() {
   fi
   timeout 20 adb uninstall org.aotc.timing
 }
+# Stock document tests exit before the bridge bind mount and device restart.
+document_fixture() {
+  python3 test_document.py
+  timeout 40 adb install --no-incremental document.apk | grep -Fx Success
+}
+if [[ ${AOTC_DOCUMENT:-0} == ndk ]]; then
+  adb shell sha256sum "$so" | tr -d '\r' > evidence/stock.txt
+  document_fixture
+  python3 -u drive.py ndk
+  python3 pdf_probe.py --verify-ndk evidence
+  exit 0
+fi
 benchmark native x86_64
 benchmark ndk arm64-v8a
 if [[ ${AOTC_READER:-0} != 1 ]]; then
@@ -107,8 +119,7 @@ if [[ ${AOTC_PREPARE:-0} == 1 ]]; then
   adb shell chmod 755 /data/local/tmp/aotc-prepare
 fi
 if [[ ${AOTC_DOCUMENT:-0} == 1 ]]; then
-  python3 test_document.py
-  timeout 40 adb install --no-incremental document.apk | grep -Fx Success
+  document_fixture
   python3 -u drive.py aotc
   python3 pdf_probe.py --verify evidence "$(sha256sum libaotc.so | cut -d ' ' -f1)"
   exit 0

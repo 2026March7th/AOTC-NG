@@ -93,6 +93,40 @@ class DocumentTest(unittest.TestCase):
             self.assertEqual(probe.exercise(row, None), "startup")
             sh.assert_not_called()
 
+    def test_stock_requires_unmodified_bridge_and_full_preview(self):
+        app, = manifest(True, probe.PACKAGE)
+        digest = "4" * 64
+        pages = [n for _, n in probe.STEPS]
+        doc = dict(pages=pages, fixture=hashlib.sha256(probe.fixture()).hexdigest(), background=True)
+        row = dict(mode="ndk", package=probe.PACKAGE, version=probe.VERSION, abi="arm64-v8a",
+                   status="feature-observed", opened=True, background=True, resumed=True, same_process=True,
+                   crash=False, anr=False, document=doc, document_status="complete")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = root / "ndk" / probe.PACKAGE
+            base.mkdir(parents=True)
+            lib = "/system/lib64/libndk_translation.so"
+            (root / "stock.txt").write_text(digest + "  " + lib)
+            (base / "stock-maps.txt").write_text(lib)
+            (root / "fetch.log").write_text(f"{probe.PACKAGE} {app['abis']} {app['sha256']}\n")
+            (base / "return.xml").write_text(
+                f'<node package="{probe.PACKAGE}" resource-id="{probe.PACKAGE}:id/imd7" text="aotc-pages" '
+                'bounds="[142,182][304,225]" enabled="true" clickable="false"/>')
+
+            def replay(**changes):
+                (root / "ndk/results.jsonl").write_text(json.dumps(dict(row, **changes)))
+                with patch.object(probe, "page_hash", side_effect=[probe.PAGES[i] for i in pages]):
+                    return probe.verify_ndk(root)
+
+            self.assertEqual(replay(), digest)
+            for change in (dict(crash=True), dict(anr=True), dict(status="missing-log"), dict(mode="aotc"),
+                           dict(same_process=False), dict(document=dict(doc, pages=[1]))):
+                with self.assertRaises(ValueError):
+                    replay(**change)
+            (root / "mount.txt").touch()
+            with self.assertRaisesRegex(ValueError, "stock bridge"):
+                replay()
+
     def test_full_chain(self):
         app, = manifest(True, probe.PACKAGE)
         digest = "3" * 64
