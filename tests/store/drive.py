@@ -622,7 +622,7 @@ def run(pkg, version, paired, attempt=0, repeats=0):
     row = dict(package=pkg, version=version, mode=MODE, paired=paired)
     try:
         row["status"] = exercise(row, folder, restart=bool(attempt))
-        if (MODE, os.getenv("AOTC_DOCUMENT")) in (("aotc", "1"), ("ndk", "ndk")):
+        if MODE == "aotc" and os.getenv("AOTC_DOCUMENT") == "1":
             import pdf_probe
             row["document_status"] = pdf_probe.exercise(row, folder)
     except Exception as exc:
