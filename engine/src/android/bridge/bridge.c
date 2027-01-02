@@ -444,7 +444,8 @@ static void undef(CPU* c, u64 pc, u32 word) {
     if (signals_fault(c, SNX_SIGILL, SNX_ILL_ILLOPC, pc)) return;
     char what[64];
     snx_a64_word_text(word, what, sizeof what);
-    bdiag("UNDEF_INST 0x%08x at 0x%llx: %s", (unsigned)word, (unsigned long long)pc, what);
+    bdiag("UNDEF_INST 0x%08x at 0x%llx LR=0x%llx: %s", (unsigned)word, (unsigned long long)pc,
+          (unsigned long long)c->x[30], what);
     abort();
 }
 static void guest_brk(CPU* c, u64 pc, u32 imm) {
@@ -633,6 +634,9 @@ bool bridge_init(const char* cache, char* error, size_t error_size) {
         return false;
     }
     aotc_sparse(recompiler);
+    /* Calls and tail branches between AOT functions go through the dispatch
+       table so withdrawing entries after mprotect takes effect for them too. */
+    snx_recompiler_set_hook_direct_calls(recompiler, 1);
     snx_recompiler_set_verbose(recompiler, b.verbose);
     b.recompiler = recompiler;
     b.window = w;

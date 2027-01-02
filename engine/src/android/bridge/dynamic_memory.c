@@ -188,12 +188,16 @@ static int host_prot(int prot) {
 static long map_guest(const uint64_t a[6], uint64_t size, bool libc_call) {
     int prot = (int)a[2], flags = (int)a[3];
     bool anon = (flags & MAP_ANONYMOUS) && (flags & (MAP_PRIVATE | MAP_SHARED)) == MAP_PRIVATE;
-    if ((prot & PROT_EXEC) && (!anon || (prot & ~(PROT_EXEC | PROT_READ | PROT_WRITE)))) return -EACCES;
+    /* V8 remaps file-backed code pages read-execute through libc mmap. */
+    bool file_exec = libc_call && !(flags & MAP_ANONYMOUS) &&
+                     (flags & (MAP_PRIVATE | MAP_SHARED)) == MAP_PRIVATE && (prot & PROT_EXEC);
+    if ((prot & PROT_EXEC) && (!(anon || file_exec) || (prot & ~(PROT_EXEC | PROT_READ | PROT_WRITE)))) return -EACCES;
     if ((flags & MAP_FIXED) && (!libc_call || (prot & PROT_EXEC)) && !owns(a[0], a[0] + size)) return -EACCES;
     void* p = mmap((void*)(uintptr_t)a[0], size, host_prot(prot), flags, (int)a[4], (off_t)a[5]);
     if (p == MAP_FAILED) return -errno;
     uint64_t lo = (uintptr_t)p;
-    if (anon || (flags & MAP_FIXED)) replace(lo, lo + size, anon ? prot : -1);
+    if (anon || file_exec || (flags & MAP_FIXED))
+        replace(lo, lo + size, anon || file_exec ? prot : -1);
     return (long)lo;
 }
 
