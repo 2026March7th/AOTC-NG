@@ -298,12 +298,12 @@ engine/src/android/nativebridge/native_bridge.h	source	3f45bc637a64d86ee19fd9a93
 engine/src/android/nativebridge/trampoline.c	source	4648ad759d833758768e6cc419653790cd3246ea	258	258
 engine/src/android/nativebridge/trampoline.h	source	93c8c73b820c559f655d6238835afb2e5131caf8	18	18
 engine/src/android/tests/apk/Probe.java	source	e7f9a4ac8c53d95f23caae61dd7b22604e2f0da9	72	72
-engine/src/android/tests/apk/activity.c	source	a48ea7398265316b70b545d4669cb92c539fec72	797	77
+engine/src/android/tests/apk/activity.c	source	77d77f022ada3868eb812aedb8d88e897394effa	832	0
 engine/src/android/tests/apk/call_bench.inc	source	9d2ce76a9bcd60ec9fbf4a8bba89ccb1b5f506a3	191	34
 engine/src/android/tests/apk/call_count.h	source	6e396753f6d6e9dbc8c1028531aa88666e35e468	5	5
 engine/src/android/tests/apk/dynamic.inc	source	edec896e45d556074b3af0a46cdbdcc5c4970379	51	51
 engine/src/android/tests/apk/pad_dynstr.py	source	16ac972886005b30eed048d68e1b55cd24d39719	34	34
-engine/src/android/tests/apk/probe.c	source	5628f05f66a200a76f9eea9417275db6ed028305	269	47
+engine/src/android/tests/apk/probe.c	source	49be1dcc224073416e433e2a3e7ffa7d091ff908	280	0
 engine/src/android/tests/apk/run.sh	source	320576da1dbfcda3f63e64601b1b15ec4cb76636	412	62
 engine/src/android/tests/apk/thread_exit.c	source	ec0f3acca45e350bc12fc3a8c9207f0fd944d99e	112	112
 engine/src/android/tools/precompile.c	source	956fed4885f56cd3631e2c8c24ecac5d1bcc0140	55	55
