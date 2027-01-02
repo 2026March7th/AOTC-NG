@@ -1,5 +1,27 @@
 # 商店应用测试 · Store app tests
 
+## 第八轮复算 · Round 8 replay
+
+`AOTC_DOCUMENT=1` 在安装 AOTC 后运行小白 PDF 检查。`AOTC_DOCUMENT=ndk` 使用相同的框架重启和文档，保留系统原有的 NDK Translation。两种模式均只用于一次性 x86-64 AVD。选择清单中的 `com.jujie.xbreader`，先按 `document/build.sh` 构建固定测试文档。运行前核对安装包摘要，测试后保留整个 evidence 目录。原厂组依赖启动时的进程映射和系统库摘要，不读取 AOTC 性能计数器。
+
+For a disposable x86-64 AVD, select only the pinned `com.jujie.xbreader` and build the document sender using `document/build.sh`. Use `AOTC_DOCUMENT=1` for AOTC or `AOTC_DOCUMENT=ndk` for a stock NDK control with the same framework restart. Preserve the complete evidence folder. The stock verifier checks process mappings and the original system library, with no AOTC dispatch counters.
+
+```sh
+python3 tests/store/pdf_probe.py --verify evidence "$BRIDGE_SHA256"
+# Run separately on the stock artifact.
+python3 tests/store/pdf_probe.py --verify-ndk evidence
+```
+
+新版调用探针增加 1,536 条指令的复用测试。使用 `--reuse` 检查完整性，旧版日志继续采用原参数。首轮耗时与去掉两轮预热后的中位数分开计算。性能范围及失败样本见[第八轮](../../docs/review/round-8.md)。
+
+The new call probe checks a 1,536-instruction working set. Add `--reuse` for new logs. Replay older logs with their original options. Compare the first pass separately from the steady median after two warmups. See [round 8](../../docs/review/round-8.en.md) for the sample scope and failures.
+
+```sh
+python3 tests/store/call_bench.py times.tsv --long --reuse --logs 16/pair.log 17/pair.log \
+    --sha256 "$REFERENCE_SHA256" "$CURRENT_SHA256" --objects objects.tsv
+python3 tests/store/call_bench.py times.tsv --long --reuse
+```
+
 ## 指南与三组应用对照 · Guide and matched applications
 
 KOReader 默认直接打开指定文档。如果首屏精确匹配 v2026.07.1 的英文快速指南，测试保留指南截图，向同一进程重新发送一次打开文档请求。设置 `AOTC_READER_GUIDE=1` 可单独验证从指南打开文档的流程。两种模式要求相同的文档、翻页、菜单和后台恢复结果。

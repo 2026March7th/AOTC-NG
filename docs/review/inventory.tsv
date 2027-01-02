@@ -7,8 +7,8 @@ path	kind	blob	lines	reviewed
 Android.mk	source	0875d1a2fcb624a47d5c2db230e582b841a1b65e	51	51
 CREDITS.md	documentation	0b80ae469141356d3c4f06aa2feb801bc0b05ffc	182	0
 LICENSE	documentation	f288702d2fa16d3cdf0035b15a9fcbc552cd88e7	674	0
-README.en.md	documentation	82950a990807a3492d19611a750622a64bc504d8	64	0
-README.md	documentation	b40333ccb915d84fe827dfd59b988f723d76dc1a	64	0
+README.en.md	documentation	0fd801ac7bda6956f8a712b043a8104c8bafd460	75	0
+README.md	documentation	cf7de16c47aaf9ffecf3f414784ecaac8da73d69	75	0
 aotc-ng.mk	source	091eb35841876f1036e609caaca79e2a69f8e8b0	6	6
 docs/ANDROID16-17.en.md	documentation	f9d1f7b314c404e0000091f875c32435ba30f413	52	0
 docs/ANDROID16-17.md	documentation	9e908f79ddfa6d842ff8c880625369195a1f14b7	52	0
@@ -23,6 +23,7 @@ docs/RESULTS.md	documentation	3b6842680cc2d35689cc87495d5a2292ba2c8658	68	0
 docs/STATIC-AOT.en.md	documentation	72fb585d390e7d8ed54ecb8618addb816b445110	176	0
 docs/STATIC-AOT.md	documentation	a2acb8bb38d7fc0ce0e58562082c3088e32a2813	176	0
 docs/measurements/actions-27df6ec.tsv	data	32958c4e690b70d3f55f688b070c8a388655d6f5	241	0
+docs/measurements/actions-d07253b.tsv	data	b6f5402268174f31c751ce3ae83916cadb58726f	241	0
 docs/measurements/api34.tsv	data	7c9ec1a00aa9ffec42ec84639e3ffbe9d5fdb020	37	0
 docs/measurements/arena-playback.tsv	data	5e55a3bf975a9adc2dadaf58dbe08a60248d327e	25	0
 docs/measurements/arena-timings.tsv	data	36337ad998c4fea7672a3d5aa0380414f0cf36da	121	0
@@ -55,6 +56,7 @@ docs/measurements/daily-7d54892.tsv	data	582eb92980878dfee1e1141bd8bce4bf333c990
 docs/measurements/daily-986dc07.tsv	data	5af001d1c09f553245d2e60a0a880798ce849d11	241	0
 docs/measurements/daily-98cd331.tsv	data	df81306c20540043c31720168f3ec9c314aaf164	241	0
 docs/measurements/daily-be06192.tsv	data	a5c8b9e4bc9fb9f8eaf831ea8bd490a00e4e11ba	241	0
+docs/measurements/daily-d07253b.tsv	data	9f7895d2ac4ad6d1be20fa87767cd866cc929cb8	241	0
 docs/measurements/exports-3dc6ce9.tsv	data	98d18d136585c1e0f914070c8da35999ab8097b2	21	0
 docs/measurements/exports-retry-3dc6ce9.tsv	data	b00dedf3dccd4635a6fc4d2ff2af6f52517ca390	7	0
 docs/measurements/fault-0xc.tsv	data	dc1b3ffca641485eb1bcf574fc923e06e754bac1	25	0
@@ -127,6 +129,19 @@ docs/measurements/round-7-cache-a.tsv	data	c6dbcc35f21176b75fdb6bc56b8a5bda602e0
 docs/measurements/round-7-cache-b.tsv	data	0b41ea8823d8a857c52b7bc4ea57bf4129903e90	157	0
 docs/measurements/round-7-pdf.tsv	data	3300b4a21c7aae51d7ed489bbb10fa647cd27ee4	21	0
 docs/measurements/round-7-reader.tsv	data	fc2130daf4f6f175ff48abd403ffc55ca7e1b390	3	0
+docs/measurements/round-8-ab-objects.tsv	data	e7897df648ad0e1aaf3b5b04f1aed9a5cd5a8c8d	33	0
+docs/measurements/round-8-ab.tsv	data	f8a7f84f56c1f62b54f71730bb9bff11d32e26b9	785	0
+docs/measurements/round-8-ac-objects.tsv	data	f6c302f2d2d7cf24912ec37e7ee76c18bc4875ef	33	0
+docs/measurements/round-8-ac.tsv	data	11b820aff8a948cddb9403a9b52f5549eec7abee	785	0
+docs/measurements/round-8-cd-objects.tsv	data	41ef2993314c78a4d5c9d4bbffdf48aaf3ce6cd5	33	0
+docs/measurements/round-8-cd.tsv	data	644c639eeb4a0f12c340b840264780026687be06	785	0
+docs/measurements/round-8-hot.tsv	data	d90ea09a647c7298f778a39d1e7dd71d69e1a3e3	9	0
+docs/measurements/round-8-pdf.tsv	data	00ecc69ccc311a8154e98e67d24176221d0fbf08	33	0
+docs/measurements/round-8-reader.tsv	data	2f050e1891f7e957e4b4f7f04bc2e71e09807d79	3	0
+docs/measurements/round-8-screen-a-actions.tsv	data	a9c9230808046af998a23a3d5c252a96d3e2dc7e	25	0
+docs/measurements/round-8-screen-a.tsv	data	3675a77c0ce3ed82d757cdd7733f18a780b49e8e	25	0
+docs/measurements/round-8-screen-upstream-actions.tsv	data	04eed3e3bfc8e4f380c3ba82fed94f2edd62697d	25	0
+docs/measurements/round-8-screen-upstream.tsv	data	6c3de466d0b4409acb373d4bb92d2594e4cabf13	25	0
 docs/measurements/static-50638656236.tsv	data	10472757bed1d15d09db4591685ffbdab5158fb9	121	0
 docs/measurements/static-baseline.tsv	data	64d2d0703c621c50d676513c86a57717596c176a	140	0
 docs/measurements/static-cache.tsv	data	89d3746fdb8db827a06c362bde8794c6afb8b6ea	10	0
@@ -169,8 +184,8 @@ docs/measurements/workloads-b2e0687-matched.tsv	data	6bfe3e5bc686ca54fe155f20bee
 docs/measurements/workloads-be06192.tsv	data	5687303e5aef944f3c4b659e20fdd7e92fe8ee98	865	0
 docs/measurements/xbreader-27df6ec.tsv	data	66ee85f67594b8d178a9b73d1283ad81e7bd95c9	9	0
 docs/measurements/yingyongbao.tsv	data	39096f03a4bb18f41f4133af50e7a1d6bf1feeb1	274	0
-docs/review/README.en.md	documentation	e6ec7c7c4f91b255ace92ad5ce40498518885fc2	32	0
-docs/review/README.md	documentation	bda8bd08b0c0527e03ac0166e2de4d98b7a66581	41	0
+docs/review/README.en.md	documentation	f57a8be4baba27d2bab197e4b647517e2adc604a	32	0
+docs/review/README.md	documentation	3114de166ad3f31e0dcdabfc7114cd8ec8db39a7	41	0
 docs/review/ledger.tsv	data	7a7bab60253dc9811f558ddfcc1ff2dc6efad2b2	363	0
 docs/review/round-1.en.md	documentation	c84dee203ad8b6dccdcbada147e785ad8ae3e997	73	0
 docs/review/round-1.md	documentation	522cdba43cc9219cc244f5e3236e107565f005c3	73	0
@@ -186,6 +201,8 @@ docs/review/round-6.en.md	documentation	c295b2c90c15c7aab645af450f9f0c3f4613a415
 docs/review/round-6.md	documentation	108c12d2950f6bb1e04718c6e0dd402ac193e09d	71	0
 docs/review/round-7.en.md	documentation	c0d58f12afeabd1bbffab8d370eba84c3c522cdd	70	0
 docs/review/round-7.md	documentation	f20f18ef49d9879684eb9b928c536f1b9f5774ed	70	0
+docs/review/round-8.en.md	documentation	70d24876148f82ee00ff16dcdeff2571448cf3ef	122	0
+docs/review/round-8.md	documentation	0f6122184443d5d484bf493358313428957269c5	122	0
 docs/review/unverified-history.tsv	data	9a1d69c6766d30c02dde52e4c10f98d2fbe783ff	2	0
 engine/src/android/bridge/activity.c	source	057af9c020d3ab059628ef189f15e1d4fe6e28c9	189	189
 engine/src/android/bridge/activity.h	source	852dfca9a6d8c3eed9d115511f0bc2978cf538c8	9	9
@@ -416,7 +433,7 @@ tests/packed_reloc.c	source	d31506f1a778054913dfe636353c0e8c6f2d9c2e	42	42
 tests/placement.c	source	9ee2175b2b112a770b0959e3d36aa383ac4f8866	30	30
 tests/source_map.c	source	ec789d3055c127ffc1a97e06b222411e45f33543	54	54
 tests/static_entries.c	source	13fe00dbe5748b03e957097affc83fb203b4d8a9	71	71
-tests/store/README.md	documentation	4d324e8c4a8c652968b7179e0209acf4f98ab2d0	145	0
+tests/store/README.md	documentation	31626d8eb22d69f681eeb28b688012d01d6d443a	167	0
 tests/store/apps.tsv	data	3d256eb57502155757d698f1b822dd8a2f78e217	178	0
 tests/store/benchmark.sh	source	867835b78ec797b8f1e07e8869849e5c2a90cf50	114	114
 tests/store/cache_pair.py	source	3cacebb70548eaae80fa94f61cb2499cdfa70f78	103	103
