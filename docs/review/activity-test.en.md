@@ -29,7 +29,7 @@ This is a separate component-level activity launch test, recorded apart from the
 
 - Launch success (`ok` + `finished`): 3106 against 3078, up 28.
 - Apps whose components all launched: 29 against 29. `com.qiyi.video.lite` joined (was 35 `ok` + 1 `anr`); `com.zhihu.android` left (`StageTwoSafeBootActivity` changed from `ok` to `died`).
-- Per-activity changes: 81 improved, 53 worsened, 38 `ok`/`finished` swaps; no added or missing components.
+- Per-activity changes: 81 improved, 53 worsened, 37 `ok`/`finished` swaps and one ANR that became a crash (`com.lemon.lv`, `DeeplinkActivity`); no added or missing components.
 - Improvements concentrate in `com.baidu.baidutranslate` (33: all 36 were `crash`, now 31 `ok` + 2 `finished` + 3 `crash`), `com.youku.phone` 8, `com.tudou.android` 7, `com.baidu.searchbox` 6.
 - The 53 regressions break down into 33 Java exceptions (22 `ClassNotFoundException`, 7 `NullPointerException`, the rest `Theme.AppCompat`, `IllegalStateException`, `ExceptionInInitializerError` and others), 10 `libsgmainso` `DaemonThread-6` crashes, 6 `died` without a Java exception, 3 ANR and 1 `timeout`.
 

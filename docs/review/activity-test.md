@@ -29,7 +29,7 @@
 
 - 启动成功（`ok` + `finished`）：3106 对 3078，增加 28 项。
 - 全部组件启动成功的应用：29 对 29。新增 `com.qiyi.video.lite`（原 35 `ok` + 1 `anr`）；`com.zhihu.android` 退出（`StageTwoSafeBootActivity` 从 `ok` 变为 `died`）。
-- 逐项变化：改善 81 项，变差 53 项，`ok` 与 `finished` 互换 38 项；无新增或缺失组件。
+- 逐项变化：改善 81 项，变差 53 项，`ok` 与 `finished` 互换 37 项，另 1 项由 ANR 变为崩溃（剪映的 `DeeplinkActivity`）；无新增或缺失组件。
 - 改善集中在 `com.baidu.baidutranslate`（33 项：原 36 个全部 `crash`，现 31 `ok` + 2 `finished` + 3 `crash`）、`com.youku.phone` 8 项、`com.tudou.android` 7 项、`com.baidu.searchbox` 6 项。
 - 变差 53 项分类：Java 异常 33 项（其中 `ClassNotFoundException` 22 项、`NullPointerException` 7 项，其余为 `Theme.AppCompat`、`IllegalStateException`、`ExceptionInInitializerError` 等）、`libsgmainso` 的 `DaemonThread-6` 崩溃 10 项、无 Java 异常的 `died` 6 项、ANR 3 项、`timeout` 1 项。
 

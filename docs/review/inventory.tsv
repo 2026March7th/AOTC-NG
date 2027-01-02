@@ -187,8 +187,8 @@ docs/measurements/xbreader-27df6ec.tsv	data	66ee85f67594b8d178a9b73d1283ad81e7bd
 docs/measurements/yingyongbao.tsv	data	39096f03a4bb18f41f4133af50e7a1d6bf1feeb1	274	0
 docs/review/README.en.md	documentation	178aeea6a167041463c334616f973a8ec7ed63a2	32	0
 docs/review/README.md	documentation	36ca33027fa47d88284ac8d959ea6bfd0b0c5a94	41	0
-docs/review/activity-test.en.md	documentation	a991550610bf008c558f40e45270419ca2024808	68	0
-docs/review/activity-test.md	documentation	26dbf6b85b5a309a068150f4f420cf013bf2ecc4	68	0
+docs/review/activity-test.en.md	documentation	97316c54af34bb27a1611ebf714638840aed235a	68	0
+docs/review/activity-test.md	documentation	d2bc56d14af62af180052471369d50b366d0febd	68	0
 docs/review/ledger.tsv	data	4818e44a4749516bfcc23ded4ab34122441f9b75	370	0
 docs/review/round-1.en.md	documentation	c84dee203ad8b6dccdcbada147e785ad8ae3e997	73	0
 docs/review/round-1.md	documentation	522cdba43cc9219cc244f5e3236e107565f005c3	73	0
@@ -206,8 +206,8 @@ docs/review/round-7.en.md	documentation	c0d58f12afeabd1bbffab8d370eba84c3c522cdd
 docs/review/round-7.md	documentation	f20f18ef49d9879684eb9b928c536f1b9f5774ed	70	0
 docs/review/round-8.en.md	documentation	70d24876148f82ee00ff16dcdeff2571448cf3ef	122	0
 docs/review/round-8.md	documentation	0f6122184443d5d484bf493358313428957269c5	122	0
-docs/review/round-9.en.md	documentation	68e71925cdf2ffb70d90cefbc01265b8518e70b3	31	0
-docs/review/round-9.md	documentation	85c475a512a2f64ad1cf72eed71bc974ad840903	31	0
+docs/review/round-9.en.md	documentation	ec68630eeb45bb0e52ad0902fa945282e1b4a303	31	0
+docs/review/round-9.md	documentation	2f999d5d5ba747e6814e08fe3a4eb76c3544d17b	31	0
 docs/review/unverified-history.tsv	data	9a1d69c6766d30c02dde52e4c10f98d2fbe783ff	2	0
 engine/src/android/bridge/activity.c	source	057af9c020d3ab059628ef189f15e1d4fe6e28c9	189	189
 engine/src/android/bridge/activity.h	source	852dfca9a6d8c3eed9d115511f0bc2978cf538c8	9	9

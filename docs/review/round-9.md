@@ -28,4 +28,4 @@
 
 本轮另做了一份组件级启动测试，方法与状态定义见[组件启动测试说明](activity-test.md)，逐项结果见 [activity-fa1e8cc4.tsv](../measurements/activity-fa1e8cc4.tsv)。它不属于仓库原有的 `tests/store` 应用回归，不能与第 1–8 轮的 120 款应用结果直接比较。
 
-摘要：API 30 x86-64 模拟器，桥 `fa1e8cc4` 对 119 款可安装应用（`com.microsoft.office.word` 在 API 30 安装报 `INSTALL_FAILED_OLDER_SDK`）共 4113 个组件与上一版 `28fccf09` 对比：启动成功（`ok` + `finished`）3106 对 3078，全通过应用 29 对 29；改善 81 项、变差 53 项、`ok`/`finished` 互换 38 项。失败分类（`libsgmainso` 的 `DaemonThread-6`、`com.le123.ysdq` 缺 `libjgdtc.so`、`cn.wps.moffice_eng` 缺 `libwlog.so` 等）与定向复测见该说明。
+摘要：API 30 x86-64 模拟器，桥 `fa1e8cc4` 对 119 款可安装应用（`com.microsoft.office.word` 在 API 30 安装报 `INSTALL_FAILED_OLDER_SDK`）共 4113 个组件与上一版 `28fccf09` 对比：启动成功（`ok` + `finished`）3106 对 3078，全通过应用 29 对 29；改善 81 项、变差 53 项、`ok`/`finished` 互换 37 项，另 1 项由 ANR 变为崩溃（剪映的 `DeeplinkActivity`）。失败分类（`libsgmainso` 的 `DaemonThread-6`、`com.le123.ysdq` 缺 `libjgdtc.so`、`cn.wps.moffice_eng` 缺 `libwlog.so` 等）与定向复测见该说明。
