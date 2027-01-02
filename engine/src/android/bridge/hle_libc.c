@@ -34,6 +34,7 @@
 #else
 #include <unistd.h>
 #endif
+#include <inttypes.h>
 #include <locale.h>
 #if defined(__APPLE__) || defined(__FreeBSD__)
 #include <xlocale.h> /* newlocale, uselocale, strtoll_l */
@@ -601,11 +602,15 @@ static void strncat_chk(CPU* c, void* data) {
 }
 static void strchr_chk(CPU* c, void* data) {
     (void)data;
-    X(0) = (uint64_t)(uintptr_t)strchr(STR(0), (int)X(1));
+    const char* s = STR(0);
+    if (!memchr(s, 0, (size_t)X(2))) fortify_fail("strchr");
+    X(0) = (uint64_t)(uintptr_t)strchr(s, (int)X(1));
 }
 static void strrchr_chk(CPU* c, void* data) {
     (void)data;
-    X(0) = (uint64_t)(uintptr_t)strrchr(STR(0), (int)X(1));
+    const char* s = STR(0);
+    if (!memchr(s, 0, (size_t)X(2))) fortify_fail("strrchr");
+    X(0) = (uint64_t)(uintptr_t)strrchr(s, (int)X(1));
 }
 /* __strlcpy_chk(dst, src, size, dst_length) */
 static void strlcpy_chk(CPU* c, void* data) {
@@ -1829,7 +1834,7 @@ const HleSymbol hle_libc[] = {
     P(strcoll), P(strcpy), P(strcspn), P(strdup), P(strlen), P(strnlen), {"strerror", g_strerror, NULL}, P(strncasecmp), P(strncat), P(strncmp),
     {"strerror_l", g_strerror, NULL}, {"__gnu_strerror_r", gnu_strerror_r, NULL},
     P(strncpy), P(strpbrk), P(strrchr), P(strspn), P(strstr), P(strtok),
-    P(strtoll), P(strtoull), P(atoi), P(atoll),
+    P(strtoll), P(strtoull), P(strtoimax), P(strtoumax), P(atoi), P(atoll),
     {"strlcpy", g_strlcpy, NULL}, {"strerror_r", g_strerror_r, NULL}, {"basename", g_basename, NULL},
     {"dirname", g_dirname, NULL},
     {"strsep", g_strsep, NULL}, {"strtok_r", g_strtok_r, NULL}, {"strndup", g_strndup, NULL},

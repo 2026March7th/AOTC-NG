@@ -230,6 +230,11 @@ def verify(folder, digest):
     for step, expected in STEPS:
         if not matches_page(page_hash(folder / "aotc" / PACKAGE / (step + "-page.png")), expected):
             raise ValueError("page mismatch: " + step)
+    # Older captures only recorded the live title check. When the hierarchy
+    # is present, replay must also confirm the return to the same shelf.
+    shelf = folder / "aotc" / PACKAGE / "return.xml"
+    if shelf.exists() and not control(shelf.read_text(encoding="utf-8"), "aotc-pages", PACKAGE + ":id/imd7"):
+        raise ValueError("bookshelf title mismatch")
     return dispatched
 
 

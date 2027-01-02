@@ -1406,15 +1406,27 @@ static void g_mprotect(CPU* c, void* data) {
     if (dynamic_request(c, DYN_PROTECT)) return;
 #endif
     int prot = (int)X(2);
+#ifdef __ANDROID__
+    /* Code pages inside the window may be rewritten and executed (packers). */
+    if ((prot & L_PROT_EXEC) && !bridge_in_window(X(0), X(1))) {
+        fail_errno(c, GNU_EACCES);
+        return;
+    }
+#else
     if ((prot & L_PROT_EXEC) && ((prot & 2) || !bridge_covers_code(X(0), X(1)))) {
         fail_errno(c, GNU_EACCES);
         return;
     }
+#endif
     int access = (prot & 1 || prot & L_PROT_EXEC ? HOST_READ : 0) | (prot & 2 ? HOST_READ | HOST_WRITE : 0);
     if (!plat_mem_protect(PTR(0), X(1), (unsigned)access)) {
+#ifdef __ANDROID__
+        bridge_code_protect(X(0), X(1), prot);
+#else
         if ((prot & 2) || !(prot & L_PROT_EXEC)) mapping_changed(c, X(0), X(1));
 #ifndef __linux__
         host_anon_protect(X(0), X(1), access);
+#endif
 #endif
         X(0) = 0;
     } else {
@@ -2427,12 +2439,39 @@ static void g_getpwuid(CPU* c, void* data) {
     (void)data;
     X(0) = app_passwd(X(0));
 }
-/* getpwuid_r(uid, pwd, buffer, size, result) */
+/* getpwuid_r(uid, pwd, buffer, size, result): the app's entry, with its strings in the caller's buffer */
 static void g_getpwuid_r(CPU* c, void* data) {
     (void)data;
-    memcpy(PTR(1), (const void*)(uintptr_t)app_passwd(X(0)), sizeof t_posix.passwd);
-    memcpy(PTR(4), &c->x[1], sizeof(uint64_t));
-    X(0) = 0;
+    static const char name[] = "u0_a100", none[] = "", dir[] = "/data", shell[] = "/system/bin/sh";
+    uint64_t pwd = PTR(1), buf = PTR(2), result = 0;
+    size_t room = (size_t)X(3);
+    if (pwd && buf && room >= sizeof name + sizeof none + sizeof none + sizeof dir + sizeof shell) {
+        char* at = (char*)(uintptr_t)buf;
+        struct {
+            uint64_t name, password;
+            uint32_t uid, gid;
+            uint64_t gecos, dir, shell;
+        } out;
+        memcpy(at, name, sizeof name);
+        out.name = (uint64_t)(uintptr_t)at;
+        at += sizeof name;
+        memcpy(at, none, sizeof none);
+        out.password = (uint64_t)(uintptr_t)at;
+        at += sizeof none;
+        memcpy(at, none, sizeof none);
+        out.gecos = (uint64_t)(uintptr_t)at;
+        at += sizeof none;
+        memcpy(at, dir, sizeof dir);
+        out.dir = (uint64_t)(uintptr_t)at;
+        at += sizeof dir;
+        memcpy(at, shell, sizeof shell);
+        out.shell = (uint64_t)(uintptr_t)at;
+        out.uid = out.gid = (uint32_t)X(0);
+        memcpy(PTR(1), &out, sizeof out);
+        result = pwd;
+    }
+    memcpy(PTR(4), &result, sizeof result);
+    X(0) = result ? 0 : GNU_ERANGE;
 }
 #endif
 
@@ -2742,6 +2781,8 @@ const HleSymbol hle_posix[] = {
     A(mmap, g_mmap), A(mprotect, g_mprotect), A(munmap, g_munmap), K(madvise, 233), A(msync, g_msync),
 #ifdef __ANDROID__
     K(mremap, 216),
+    /* The guest shares the process heap: bionic's own sbrk returns memory in the same address space. */
+    P(sbrk),
 #endif
     A(mincore, g_mincore), A(mallinfo, g_mallinfo),
     A(epoll_create, g_epoll_create), A(epoll_create1, g_epoll_create1), A(epoll_ctl, g_epoll_ctl),
@@ -2753,7 +2794,7 @@ const HleSymbol hle_posix[] = {
 #endif
 #if defined(__linux__)
     P(socket), P(socketpair), P(bind), P(listen), P(accept), P(accept4), P(shutdown), P(send), P(recv), P(recvfrom),
-    P(recvmsg), P(getsockname), P(getpeername), P(getsockopt), P(setsockopt), P(inet_ntop), P(inet_pton),
+    P(recvmsg), P(sendmmsg), P(recvmmsg), P(getsockname), P(getpeername), P(getsockopt), P(setsockopt), P(inet_ntop), P(inet_pton),
     P(inet_aton),
 #else
     A(socket, g_socket), A(socketpair, g_socketpair), A(bind, g_bind), A(listen, g_listen), A(accept, g_accept),

@@ -33,36 +33,11 @@
 -                if (resolve(loader, ld, i, ELF64_R_SYM(r[k].r_info), &t, error, error_size)) return -1;
 +                if (resolve(loader, ld, i, ELF64_R_SYM(r[k].r_info), type, &t, error, error_size)) return -1;
                  if (r[k].r_offset <= target->sh_size) {
-@@ -1111,2 +1117,4 @@
--
-+
-+#include "android/bridge/object_image.h"
-+
- /* snx_code_load, and snx_code_load_private when publish is 0 */
-@@ -1176,2 +1184,5 @@
+@@ -1176,3 +1182,6 @@
                       (unsigned long)(loader->region[i].size >> 10));
+-            goto done;
 +#if defined(__ANDROID__) && defined(__x86_64__)
 +            if (!publish) rc = -ENOSPC; /* private module can retry in a fresh arena */
 +#endif
-             goto done;
-@@ -1185,16 +1196,6 @@
-     snx_code_writable(1);
--    memset(at(loader, next_free(loader, CODE)), ld.machine == EM_AARCH64 || ld.machine == EM_PPC64 ? 0 : 0xCC,
--           (size_t)(end[CODE] - next_free(loader, CODE)));
--    memset(at(loader, next_free(loader, RODATA)), 0, (size_t)(end[RODATA] - next_free(loader, RODATA)));
--    memset(at(loader, next_free(loader, DATA)), 0, (size_t)(end[DATA] - next_free(loader, DATA)));
--    for (size_t i = 0; i < count; ++i) {
--        SnxElfObject* o = &ld.objs[i];
--        for (size_t j = 0; j < o->eh->e_shnum; ++j) {
--            if (o->kind[j] < 0) continue;
--            o->address[j] = kind_address[o->kind[j]] + o->position[j];
--            if (o->kind[j] != SNX_ELF_BSS && o->sh[j].sh_size)
--                memcpy(at(loader, o->address[j]), o->input->data + o->sh[j].sh_offset, o->sh[j].sh_size);
--        }
--    }
--    int failed = relocate(loader, &ld, error, error_size);
-+    int fill = ld.machine == EM_AARCH64 || ld.machine == EM_PPC64 ? 0 : 0xCC;
-+    int failed = aotc_copy_image(loader, ld.objs, count, kind_address, end, fill);
-+    if (failed) snprintf(error, error_size, "invalid ELF section layout");
-+    else failed = relocate(loader, &ld, error, error_size);
-     snx_code_writable(0);
++            goto done;
+         }

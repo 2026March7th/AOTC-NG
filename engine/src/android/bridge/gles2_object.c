@@ -1153,12 +1153,23 @@ static VkComponentSwizzle compose(VkComponentMapping a, VkComponentSwizzle s, Vk
     }
 }
 
+static unsigned swizzle_code(unsigned gl_swizzle) {
+    switch (gl_swizzle) {
+    case GL_ZERO_: return 0;
+    case GL_ONE_: return 1;
+    case GL_RED_COMP_: return 2;
+    case GL_GREEN_: return 3;
+    case GL_BLUE_: return 4;
+    case GL_ALPHA_: return 5;
+    default: return 6;
+    }
+}
 VkImageView gles2_texture_view(G2Texture* t, VkImageViewType type, int base, int levels, int layer, int layers,
                                bool swizzled, VkImageAspectFlags aspect) {
     uint64_t key = (uint64_t)type | (uint64_t)base << 3 | (uint64_t)levels << 8 | (uint64_t)layer << 13 |
                    (uint64_t)layers << 25 | (uint64_t)swizzled << 37 | (uint64_t)aspect << 38;
     if (swizzled)
-        for (int i = 0; i < 4; ++i) key ^= (uint64_t)(t->swizzles[i] & 0xffff) << (42 + 5 * i) ^ t->swizzles[i] >> 3;
+        for (int i = 0; i < 4; ++i) key |= (uint64_t)swizzle_code(t->swizzles[i]) << (42 + 3 * i);
     for (uint32_t i = 0; i < t->view_count; ++i)
         if (t->views[i].key == key) return t->views[i].view;
     VkComponentMapping m = {0};
@@ -1705,9 +1716,10 @@ static void g_get_synciv(CPU* c, Gles2Context* gl) {
 /* ---- transform feedback objects: names alone (no transform feedback is drawn yet) ---- */
 
 static void g_gen_transform_feedbacks(CPU* c, Gles2Context* gl) {
+    static uint32_t next = 1;
     int n = (int)X(0);
     for (int i = 0; i < n; ++i) {
-        uint32_t v = (uint32_t)i + 1;
+        uint32_t v = __atomic_fetch_add(&next, 1, __ATOMIC_RELAXED);
         memcpy((unsigned char*)PTR(1) + 4 * i, &v, 4);
     }
     (void)gl;

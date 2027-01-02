@@ -54,6 +54,22 @@ class DocumentTest(unittest.TestCase):
             self.assertEqual(shell.call_count, 2)
             self.assertEqual((Path(tmp) / "import.xml").read_text(encoding="utf-8"), xml)
 
+    def test_driver_does_not_retry_an_import_limit(self):
+        import drive
+
+        def launch(row, folder, restart=False):
+            row["abi"] = "arm64-v8a"
+            return "feature-observed"
+
+        with tempfile.TemporaryDirectory() as tmp, patch("drive.adb") as adb, patch("drive.sh"), \
+                patch.dict("os.environ", AOTC_DOCUMENT="1"), patch("drive.MODE", "aotc", create=True), \
+                patch("drive.OUT", Path(tmp) / "aotc", create=True), patch("drive.exercise", side_effect=launch), \
+                patch.object(probe, "exercise", return_value="import-limit"):
+            self.assertFalse(drive.run(probe.PACKAGE, probe.VERSION, False, repeats=2))
+            adb.assert_called_once_with("uninstall", probe.PACKAGE, seconds=22)
+            row = json.loads((drive.OUT / "results.jsonl").read_text(encoding="utf-8"))
+            self.assertEqual(row["document_status"], "import-limit")
+
     def test_shelf_return_requires_one_visible_title_not_a_click_target(self):
         view = probe.PACKAGE + ":id/imd7"
         title = (f'<node package="{probe.PACKAGE}" resource-id="{view}" text="aotc-pages" '
@@ -99,6 +115,15 @@ class DocumentTest(unittest.TestCase):
                 with patch.object(probe, "page_hash", side_effect=[probe.PAGES[i] for i in pages]):
                     return probe.verify(root, digest)
 
+            self.assertEqual(replay(doc["pages"]), 250)
+            shelf = root / "aotc" / probe.PACKAGE / "return.xml"
+            shelf.parent.mkdir()
+            title = (f'<node package="{probe.PACKAGE}" resource-id="{probe.PACKAGE}:id/imd7" text="aotc-pages" '
+                     'bounds="[142,182][304,225]" enabled="true" clickable="false"/>')
+            shelf.write_text(title.replace("aotc-pages", "other"), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "bookshelf"):
+                replay(doc["pages"])
+            shelf.write_text(title, encoding="utf-8")
             self.assertEqual(replay(doc["pages"]), 250)
             with self.assertRaises(ValueError):
                 replay([1, 2, 3, 2, 1, 3])

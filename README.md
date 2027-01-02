@@ -10,6 +10,12 @@ AOTC-NG（Ahead-Of-Time Compilation，Next Generation）是面向 Android x86-64
 
 ## 测试进展
 
+**[第七轮专项复测](docs/review/round-7.md)** 在 Android 16 QPR2 和 17 上验证了对象加载器候选版。主线保留 `85039f3` 预构建，更新了 ANR 主线程识别和 PDF 预览检查。本轮未重跑 120 款应用。
+
+- [哔哩哔哩](docs/measurements/round-7-bili.tsv)候选版 12 次均进入前台并执行 ARM64，9 次 ANR。3 次正常恢复，其中 1 次还验证了两个标签往返。未验证视频播放。
+- [小白 PDF](docs/measurements/round-7-pdf.tsv)最后用同一脚本各测一次。Android 17 上两版都完成预览、翻页、恢复和返回书架。16 QPR2 上主线出现半灰页，候选版触发 OpenCV 崩溃。
+- [KOReader](docs/measurements/round-7-reader.tsv)候选版在两套系统上各匹配 9 帧，均未记录到 JIT 分派或补编。
+
 **[第六轮专项复测](docs/review/round-6.md)** 使用 `85039f3` 的预构建，在 Android 16 QPR2 和 17 的 x86-64 模拟器上复测了三款 ARM64 应用。下表按测试次数统计，未重跑全部 120 款。
 
 | 应用与测试项目 | Android 16 QPR2 | Android 17 |

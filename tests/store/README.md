@@ -31,7 +31,7 @@ python3 tests/store/daily_matrix.py baseline 277bba41be4d217fb2579db95fdb9f4cd23
 - `profile` 默认关闭。驱动通过 `AOTC_PROFILE=1` 在测试应用私有目录放置开关，只读取 PID、格式版本与长度相符的记录。进程未留下记录时，执行证据为未知。完整匹配日志、ANR 线程栈和故障地址仅用于本地排查，公开表保留包名和相对偏移。
 - 如需定位原始指令，在干净的测试容器内设置 `AOTC_PROFILE=1 AOTC_TRACE_LIBRARY=libexample.so`。驱动创建 `code_cache/.aotc-profile/trace-libexample.so` 目录。仅在重新编译选定库时生成有上限的指令映射。缓存命中或映射缺失时，不用最近入口推测故障指令。
 - `fault_blocks` 记录最近的已登记入口。`fault_instructions` 仅记录宿主指令区间对应的 ARM64 来源。`jit_percent` 的分母仅含分派表计数，不含直连调用。`jit_fills` 为成功补编次数。编译、加载和锁等待时间按进程累计，不等同于冷启动延迟。
-- `prepare` 在新建的测试环境中按 [33 款应用的启动清单](startup.tsv)预编译指定的库。只发布准备成功且未执行来宾代码的私有目录，单列准备耗时和启动时缓存命中。其他应用保留 `no-recipe`。测试与性能对照要分别报告预编译、缓存和诊断开关。
+- `prepare` 在新建的测试环境中按 [34 款应用的启动清单](startup.tsv)预编译指定的库。只发布准备成功且未执行来宾代码的私有目录，单列准备耗时和启动时缓存命中。其他应用保留 `no-recipe`。测试与性能对照要分别报告预编译、缓存和诊断开关。
 - 对照启动时，在临时模拟器容器内设 `AOTC_ONLY=1 AOTC_PREPARE=1 AOTC_PREPARE_PAIR=1`，保持重复启动关闭。每个分片随机排列两次全新安装。未准备的记录在 `unprepared/aotc`，准备组在 `aotc`。用 `python tests/store/prepare_pair.py RESULTS SHA256 OUT.tsv --packages "包名列表"` 核对两端的 APK、桥文件、执行顺序与分片。准备失败仍归入准备组。
 - `tapped` 包含协议、引导、关闭与重试。用 [interactions.py](interactions.py) 按操作角色复算，详见[第五轮记录](../../docs/review/round-5.md)。`daily_matrix.py` 和 `interactions.py` 都接受 `--packages 包名1 包名2`，省略时检查全部 120 款。显式指定子集可以保留没有下载成功的样本。
 - [navigation.py](navigation.py) 为固定包名和版本定义目标页。脚本在点击前复核同一控件和窗口，随后核对选中状态或目标页特征。书法字典大全的楷书筛选还要求原列表包含至少两种书体，筛选后至少两条可见作品且全部为楷书。
@@ -72,6 +72,10 @@ Set `AOTC_QQ_RESTARTS` to 1 or 2 to restart each installed app after a force-sto
 在应用对照工作流选择 `document`，明确允许普通隐私提示后启用 `offline_dialogs`。复现实测还要勾选 `online`。该任务只取应用宝清单中的小白 PDF 阅读器 5.13.0，分别在 16 QPR2 和 17 上开启预编译及分派计数。仅向目标包临时授予一份程序生成的三页 PDF 的只读权限。测试取消云端重排，经书架菜单打开“切边设置”，在原文预览中验证 1 → 2 → 3 → 2 → Home → 2 → 3，再返回书架。此项不覆盖常规阅读、云服务或会员功能。
 
 Select `document` in **Isolated store APK comparison** and explicitly allow ordinary privacy prompts with `offline_dialogs`. Use `online` to reproduce the network conditions. This job prepares and profiles only the pinned Tencent Store reader on both images. A test provider grants the package read-only access to one generated PDF. The driver declines cloud reflow and opens the local crop preview. It checks the exact pixels of six page views including a backwards turn, Home, resume in the original process and a further turn. It then checks the bookshelf. This is a preview test, with ordinary reading and cloud features outside its scope.
+
+第一页有两种自动切边辅助线位置。对两种图像分别核对完整裁剪区的 SHA-256，保留辅助线像素，其他页仍各有唯一摘要。返回时保留 `return.xml`，检查唯一可见的书名。若设备出现非会员导入上限提示，记录 `import-limit`，不点击、不重试，也不计为通过。
+
+Page one has two observed positions for the automatic crop guides. Each has an exact hash of the whole crop, including the guides. The other pages each have one hash. The driver saves `return.xml` and checks for a unique visible shelf title. A device import limit ends the attempt as `import-limit`, without tapping the dialog, retrying or granting a pass.
 
 下载单个任务产物并解压到 `store-0-36.1` 后，可在仓库根目录用以下命令复核。请使用实测版本的桥接库。
 

@@ -10,6 +10,12 @@ By default compilation happens on first library load, before constructors run. T
 
 ## Test results
 
+**[Round 7 targeted tests](docs/review/round-7.en.md)** evaluated a loader candidate on Android 16 QPR2 and 17. Main retains the `85039f3` prebuilt and updates ANR thread attribution and PDF preview checks. This round did not repeat the 120-app suite.
+
+- [Bilibili](docs/measurements/round-7-bili.tsv) reached the foreground and ran ARM64 code in all 12 candidate trials. Nine hit ANRs. Three resumed cleanly, including one verified tab round trip. Video playback remains unverified.
+- [Xiaobai PDF](docs/measurements/round-7-pdf.tsv) passed preview, page turns, resume and shelf return on Android 17 in the final run of each build with the same driver. On 16 QPR2, main showed a partially gray page and the candidate crashed in OpenCV.
+- [KOReader](docs/measurements/round-7-reader.tsv) matched all nine frames on each image with the candidate. Neither run recorded JIT dispatches or fills.
+
 **[Round 6 targeted tests](docs/review/round-6.en.md)** used the `85039f3` prebuilt on Android 16 QPR2 and 17 x86-64 emulators. This round tested three ARM64 apps. Counts below refer to repeated runs or frames. The full 120-app suite was last run on an earlier build.
 
 | App and check | Android 16 QPR2 | Android 17 |

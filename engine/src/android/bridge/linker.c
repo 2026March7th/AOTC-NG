@@ -7,6 +7,9 @@
 #include "android/bridge/hle.h"
 #include "android/bridge/host.h"
 #include "android/bridge/packed_reloc.h"
+#ifdef __ANDROID__
+#include "android/bridge/dynamic_memory.h"
+#endif
 #include "common/cpu/recompiler/object/elf_defs.h" /* the ELF names on every host, whose own may have none */
 #include "common/cpu/recompiler/object/elf_hash.h"
 #include "common/utilities/common.h"
@@ -18,9 +21,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#ifdef __ANDROID__
-#include <sys/mman.h>
-#endif
 #ifdef _WIN32
 #include <io.h>
 #define LIBRARY_OPEN_FLAGS (O_RDONLY | O_BINARY | O_NOINHERIT)
@@ -73,7 +73,10 @@ typedef struct {
     Elf64_Phdr ph[];
 } LoadInfo;
 
+#define GUEST_LIBRARY_MAGIC UINT64_C(0x534e58474c494231) /* "SNXGLIB1" */
+
 struct GuestLibrary {
+    uint64_t magic;
     char* name; /* its soname, or its file's name */
     char* path;
     uint64_t base, start, size; /* load bias, mapped start and mapped length */
@@ -93,10 +96,100 @@ struct GuestLibrary {
     uint64_t phdr; /* its program headers, in guest memory */
     unsigned phnum;
     unsigned tls_module; /* its PT_TLS's module (1 on), 0 for none */
+    uint64_t handle; /* guest-visible handle page, laid out as bionic's soinfo */
 };
+
+static GuestLibrary* library_alloc(void) { return snx_alloc(sizeof(GuestLibrary)); }
+static void library_free(GuestLibrary* l) { free(l); }
+
+/* The guest's dlopen handle is a page laid out as bionic's soinfo, separate
+   from this loader's own node: packers rewrite the handle (mprotect then
+   store) to point lookups at a decrypted image, and must not touch our
+   bookkeeping. */
+static uint64_t handle_alloc(void) {
+    void* p = plat_mem_alloc((uint64_t)plat_mem_page());
+    return p ? (uint64_t)(uintptr_t)p : 0;
+}
+
+static void handle_free(uint64_t handle) {
+    if (handle) plat_mem_release((void*)(uintptr_t)handle, (uint64_t)plat_mem_page());
+}
+
+static uint64_t handle_read64(uint64_t handle, size_t offset) {
+    uint64_t v = 0;
+    if (handle) memcpy(&v, (const void*)(uintptr_t)(handle + offset), sizeof v);
+    return v;
+}
+
+static void handle_write64(uint64_t handle, size_t offset, uint64_t v) {
+    if (handle) memcpy((void*)(uintptr_t)(handle + offset), &v, sizeof v);
+}
+
+static void handle_write32(uint64_t handle, size_t offset, uint32_t v) {
+    if (handle) memcpy((void*)(uintptr_t)(handle + offset), &v, sizeof v);
+}
+
+/* bionic's soinfo for this object, as its linker fills it after prelinking. */
+static void handle_mirror(GuestLibrary* l, const Elf64_Rela* rela, size_t rela_size,
+                          const Elf64_Rela* jmprel, size_t jmprel_size, uint64_t init,
+                          uint64_t init_array, size_t init_size, uint64_t preinit_array,
+                          size_t preinit_size) {
+    uint64_t h = l->handle;
+    if (!h) return;
+    memset((void*)(uintptr_t)h, 0, plat_mem_page());
+    handle_write64(h, 0x00, l->phdr);
+    handle_write64(h, 0x08, l->phnum);
+    handle_write64(h, 0x10, l->base);
+    handle_write64(h, 0x18, l->size);
+    handle_write64(h, 0x20, (uint64_t)(uintptr_t)l->dynamic);
+    handle_write32(h, 0x30, 0x40000000u | (l->gnu_hash ? 0x40u : 0u));
+    handle_write64(h, 0x38, (uint64_t)(uintptr_t)l->strings);
+    handle_write64(h, 0x40, (uint64_t)(uintptr_t)l->symbols);
+    if (l->hash) {
+        handle_write64(h, 0x48, l->hash[0]);
+        handle_write64(h, 0x50, l->hash[1]);
+        handle_write64(h, 0x58, (uint64_t)(uintptr_t)(l->hash + 2));
+        handle_write64(h, 0x60, (uint64_t)(uintptr_t)(l->hash + 2 + l->hash[0]));
+    }
+    if (jmprel) {
+        handle_write64(h, 0x68, (uint64_t)(uintptr_t)jmprel);
+        handle_write64(h, 0x70, jmprel_size / sizeof(Elf64_Rela));
+    }
+    if (rela) {
+        handle_write64(h, 0x78, (uint64_t)(uintptr_t)rela);
+        handle_write64(h, 0x80, rela_size / sizeof(Elf64_Rela));
+    }
+    if (preinit_array) {
+        handle_write64(h, 0x88, preinit_array);
+        handle_write64(h, 0x90, preinit_size / 8);
+    }
+    if (init_array) {
+        handle_write64(h, 0x98, init_array);
+        handle_write64(h, 0xa0, init_size / 8);
+    }
+    handle_write64(h, 0xb8, init);
+    handle_write64(h, 0x100, l->base);
+    handle_write64(h, 0x150, l->strings_size);
+    if (l->gnu_hash) {
+        const uint32_t* g = l->gnu_hash;
+        const uint64_t* bloom = (const uint64_t*)(g + 4);
+        const uint32_t* buckets = (const uint32_t*)(bloom + g[2]);
+        handle_write64(h, 0x158, g[0]);
+        handle_write64(h, 0x160, (uint64_t)(uintptr_t)buckets);
+        handle_write64(h, 0x168, (uint64_t)(uintptr_t)buckets + ((uint64_t)g[0] - (uint64_t)g[1]) * 4);
+        handle_write32(h, 0x170, g[2] ? g[2] - 1 : 0);
+        handle_write32(h, 0x174, g[3]);
+        handle_write64(h, 0x178, (uint64_t)(uintptr_t)bloom);
+    }
+}
 
 static struct {
     GuestLibrary* first; /* registry in load order, including RTLD_LOCAL objects */
+    GuestLibrary* last;
+    /* Every loaded object, independent of the nodes' next links, so a
+       corrupted link cannot steer symbol lookups into foreign memory. */
+    GuestLibrary** list;
+    size_t list_count, list_capacity;
     Scope globals;
     char* library_dir;
     char* extra_dir; /* AOTC-NG: guest library root (Google-official translated .so); system libs still go to HLE */
@@ -151,8 +244,14 @@ void linker_set_extra_dir(const char* dir) {
     group_unlock();
 }
 
+static GuestLibrary* node_of_handle(const GuestLibrary* handle);
+
 const char* linker_name(const GuestLibrary* library) {
-    return library->name;
+    group_lock();
+    GuestLibrary* l = node_of_handle(library);
+    const char* name = l ? l->name : NULL;
+    group_unlock();
+    return name;
 }
 
 static const char* base_name(const char* path) {
@@ -174,8 +273,175 @@ static bool binds_locally(const GuestLibrary* l, const Elf64_Sym* s) {
            (l->symbolic || ELF64_ST_BIND(s->st_info) == STB_LOCAL || (s->st_other & 3) != STV_DEFAULT);
 }
 
+static bool inside_image(const GuestLibrary* l, uintptr_t at, size_t size) {
+    return at >= l->start && at - l->start <= l->size && size <= l->size - (at - l->start);
+}
+
+static bool library_valid(const GuestLibrary* l) {
+    if (!l || l->magic != GUEST_LIBRARY_MAGIC) return false;
+    if (!l->name || !l->path || !l->size || l->start > UINT64_MAX - l->size) return false;
+    if (l->gnu_hash && !inside_image(l, (uintptr_t)l->gnu_hash, 16)) return false;
+    if (l->hash && !inside_image(l, (uintptr_t)l->hash, 8)) return false;
+    if (l->symbols && (l->symbol_count > l->size / sizeof(Elf64_Sym) ||
+                       !inside_image(l, (uintptr_t)l->symbols, l->symbol_count * sizeof(Elf64_Sym))))
+        return false;
+    if (l->strings && !inside_image(l, (uintptr_t)l->strings, l->strings_size)) return false;
+    return true;
+}
+
+static GuestLibrary* node_of_handle(const GuestLibrary* handle) {
+    uint64_t h = (uint64_t)(uintptr_t)handle;
+    if (!h) return NULL;
+    for (size_t i = 0; i < g.list_count; ++i) {
+        GuestLibrary* l = g.list[i];
+        if (l->handle == h && library_valid(l)) return l;
+    }
+    return NULL;
+}
+
+/* Whether the guest rewrote its handle page (bionic soinfo) since we made it. */
+static bool handle_changed(const GuestLibrary* l) {
+    uint64_t h = l->handle;
+    if (!h) return false;
+    if (handle_read64(h, 0x10) != l->base || handle_read64(h, 0x18) != l->size ||
+        handle_read64(h, 0x38) != (uint64_t)(uintptr_t)l->strings ||
+        handle_read64(h, 0x40) != (uint64_t)(uintptr_t)l->symbols ||
+        handle_read64(h, 0x100) != l->base)
+        return true;
+    uint64_t nb = l->hash ? l->hash[0] : 0, nc = l->hash ? l->hash[1] : 0;
+    uint64_t bucket = l->hash ? (uint64_t)(uintptr_t)(l->hash + 2) : 0;
+    uint64_t chain = l->hash ? (uint64_t)(uintptr_t)(l->hash + 2 + l->hash[0]) : 0;
+    return handle_read64(h, 0x48) != nb || handle_read64(h, 0x50) != nc ||
+           handle_read64(h, 0x58) != bucket || handle_read64(h, 0x60) != chain;
+}
+
+/* A mapped, readable region known to hold guest memory. */
+static bool guest_region(uint64_t address, uint64_t* lo, uint64_t* hi) {
+#ifdef __ANDROID__
+    if (dynamic_region(address, lo, hi)) return true;
+#endif
+    for (size_t i = 0; i < g.list_count; ++i) {
+        GuestLibrary* l = g.list[i];
+        if (!library_valid(l)) continue;
+        if (address >= l->start && address - l->start < l->size) {
+            *lo = l->start;
+            *hi = l->start + l->size;
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool guest_readable(uint64_t address, uint64_t size) {
+    uint64_t lo, hi;
+    if (!size) return true;
+    if (!address || address > UINT64_MAX - size) return false;
+    if (!guest_region(address, &lo, &hi)) return false;
+    return address + size <= hi;
+}
+
+static bool guest_name_equals(uint64_t address, const char* name) {
+    uint64_t lo, hi;
+    if (!address || !guest_region(address, &lo, &hi)) return false;
+    size_t remaining = (size_t)(hi - address);
+    size_t n = strlen(name);
+    if (n + 1 > remaining) return false;
+    const char* p = (const char*)(uintptr_t)address;
+    const char* zero = memchr(p, 0, remaining);
+    return zero && (size_t)(zero - p) == n && !memcmp(p, name, n);
+}
+
+/* Symbol lookup through the handle's bionic soinfo tables. Pointers come from
+   guest-writable memory, so every table and string is range-checked against
+   regions known to be mapped before being read. */
+static bool sysv_lookup(uint64_t symtab, uint64_t strtab, uint64_t nb, uint64_t nc,
+                        uint64_t bucket, uint64_t chain, uint64_t load_bias, const char* name,
+                        uint64_t* out) {
+    if (!nb || !nc || nb > (1u << 20) || nc > (1u << 20)) return false;
+    if (!guest_readable(bucket, nb * 4) || !guest_readable(chain, nc * 4) ||
+        !guest_readable(symtab, nc * sizeof(Elf64_Sym)) || !guest_readable(strtab, 1))
+        return false;
+    const uint32_t* b = (const uint32_t*)(uintptr_t)bucket;
+    const uint32_t* c = (const uint32_t*)(uintptr_t)chain;
+    const Elf64_Sym* syms = (const Elf64_Sym*)(uintptr_t)symtab;
+    uint32_t i = b[snx_elf_sysv_hash(name) % (uint32_t)nb];
+    for (size_t left = (size_t)nc; i && i < nc && left; --left) {
+        const Elf64_Sym* s = &syms[i];
+        uint64_t at = strtab + (uint64_t)s->st_name;
+        if (at >= strtab && guest_name_equals(at, name) && exported_symbol(s)) {
+            uint64_t a = (s->st_shndx == SHN_ABS ? 0 : load_bias) + s->st_value;
+            if (s->st_shndx != SHN_ABS && !guest_readable(a, 1)) return false;
+            *out = a;
+            return true;
+        }
+        uint32_t next = c[i];
+        if (next == i) break;
+        i = next;
+    }
+    return false;
+}
+
+static bool gnu_lookup_fields(uint64_t symtab, uint64_t strtab, uint64_t load_bias, uint64_t nb,
+                              uint64_t symoffset, uint64_t buckets, const char* name, uint64_t* out) {
+    if (!nb || !buckets || nb > (1u << 20) || !guest_readable(buckets, nb * 4)) return false;
+    uint64_t h = snx_elf_gnu_hash(name);
+    uint32_t idx;
+    memcpy(&idx, (const void*)(uintptr_t)(buckets + (h % nb) * 4), 4);
+    if (idx < symoffset) return false;
+    uint64_t chain = buckets + nb * 4;
+    for (size_t n = 0; n < (1u << 20); ++n, ++idx) {
+        uint64_t at = chain + (uint64_t)(idx - symoffset) * 4;
+        if (!guest_readable(at, 4)) return false;
+        uint32_t c;
+        memcpy(&c, (const void*)(uintptr_t)at, 4);
+        if ((c | 1) == ((uint32_t)h | 1)) {
+            uint64_t sym_at = symtab + (uint64_t)idx * sizeof(Elf64_Sym);
+            if (!guest_readable(sym_at, sizeof(Elf64_Sym))) return false;
+            Elf64_Sym sym;
+            memcpy(&sym, (const void*)(uintptr_t)sym_at, sizeof sym);
+            uint64_t name_at = strtab + (uint64_t)sym.st_name;
+            if (name_at >= strtab && guest_name_equals(name_at, name) && exported_symbol(&sym)) {
+                uint64_t a = (sym.st_shndx == SHN_ABS ? 0 : load_bias) + sym.st_value;
+                if (sym.st_shndx != SHN_ABS && !guest_readable(a, 1)) return false;
+                *out = a;
+                return true;
+            }
+        }
+        if (c & 1) break;
+    }
+    return false;
+}
+
+static bool handle_lookup(const GuestLibrary* l, const char* name, uint64_t* out) {
+    uint64_t h = l->handle;
+    if (!h) return false;
+    uint64_t strtab = handle_read64(h, 0x38), symtab = handle_read64(h, 0x40);
+    uint64_t load_bias = handle_read64(h, 0x100);
+    if (!strtab || !symtab) return false;
+    uint64_t nb = handle_read64(h, 0x48), nc = handle_read64(h, 0x50);
+    uint64_t bucket = handle_read64(h, 0x58), chain = handle_read64(h, 0x60);
+    if (nb && nc && bucket && chain)
+        return sysv_lookup(symtab, strtab, nb, nc, bucket, chain, load_bias, name, out);
+    uint64_t gnb = handle_read64(h, 0x158), gbuckets = handle_read64(h, 0x160);
+    if (gnb && gbuckets) {
+        uint64_t gchain = handle_read64(h, 0x168);
+        uint64_t symoffset = (uint64_t)(((int64_t)(gbuckets + gnb * 4) - (int64_t)gchain) / 4);
+        return gnu_lookup_fields(symtab, strtab, load_bias, gnb, symoffset, gbuckets, name, out);
+    }
+    return false;
+}
+
+static void list_add(GuestLibrary* l) {
+    if (g.list_count == g.list_capacity) {
+        g.list_capacity = g.list_capacity ? g.list_capacity * 2 : 16;
+        g.list = snx_realloc(g.list, g.list_capacity * sizeof *g.list);
+    }
+    g.list[g.list_count++] = l;
+}
+
 /* a symbol the library defines, NULL for none */
 static const Elf64_Sym* defined(const GuestLibrary* l, const char* name) {
+    if (!library_valid(l)) return NULL;
     if (l->gnu_hash) {
         const uint32_t* h = l->gnu_hash;
         uint32_t buckets = h[0], offset = h[1], bloom_size = h[2], shift = h[3];
@@ -240,6 +506,7 @@ static const Elf64_Sym* lookup(const Scope* scope, const char* name, const Guest
                                const GuestLibrary** after, bool skip_global) {
     for (size_t i = 0; i < scope->count; ++i) {
         const GuestLibrary* l = scope->libs[i];
+        if (!library_valid(l)) continue;
         if (skip_global && l->global) continue;
         if (*after) {
             if (l == *after) *after = NULL;
@@ -262,17 +529,9 @@ static const Elf64_Sym* scoped_symbol(const GuestLibrary* caller, const char* na
     return s;
 }
 
-/* Guest libdl handles are opaque. Check membership before using a pointer
-   as a library, even when the symbol would also resolve through HLE. */
-static bool has_handle(const GuestLibrary* library) {
-    for (const GuestLibrary* l = g.first; l; l = l->next)
-        if (l == library) return true;
-    return false;
-}
-
 bool linker_has_handle(const GuestLibrary* library) {
     group_lock();
-    bool present = has_handle(library);
+    bool present = node_of_handle(library) != NULL;
     group_unlock();
     return present;
 }
@@ -281,19 +540,41 @@ uint64_t linker_symbol(GuestLibrary* library, const char* name) {
     uint64_t a = 0;
     group_lock();
     if (library) {
-        if (!has_handle(library)) {
+        GuestLibrary* l = node_of_handle(library);
+        if (!l) {
             group_unlock();
             return 0;
         }
-        const GuestLibrary *owner = NULL, *after = NULL;
-        const Elf64_Sym* s = lookup(dependency_tree(library), name, &owner, &after, false);
-        if (s) a = symbol_address(owner, s);
+        if (handle_changed(l)) {
+            /* The guest rewrote its soinfo (a packer's decrypted image): its
+               rewritten tables replace the object's original ones. */
+            if (!handle_lookup(l, name, &a)) {
+                const Scope* tree = dependency_tree(l);
+                for (size_t i = 0; i < tree->count && !a; ++i) {
+                    GuestLibrary* d = tree->libs[i];
+                    if (d == l) continue;
+                    const Elf64_Sym* s = defined(d, name);
+                    if (s) a = symbol_address(d, s);
+                }
+            }
+        } else {
+            const GuestLibrary *owner = NULL, *after = NULL;
+            const Elf64_Sym* s = lookup(dependency_tree(l), name, &owner, &after, false);
+            if (s) a = symbol_address(owner, s);
+        }
     } else {
         /* ART can search all loaded JNI implementations. This is separate
            from a guest relocation or dlsym(RTLD_DEFAULT, ...). */
-        for (GuestLibrary* l = g.first; l && !a; l = l->next) {
-            const Elf64_Sym* s = defined(l, name);
-            if (s) a = symbol_address(l, s);
+        for (size_t i = 0; i < g.list_count && !a; ++i) {
+            GuestLibrary* l = g.list[i];
+            if (!library_valid(l)) continue;
+            if (handle_changed(l)) {
+                uint64_t found = 0;
+                if (handle_lookup(l, name, &found)) a = found;
+            } else {
+                const Elf64_Sym* s = defined(l, name);
+                if (s) a = symbol_address(l, s);
+            }
         }
     }
     group_unlock();
@@ -672,8 +953,11 @@ static bool apply_relr(Relocating* r, const uint64_t* relr, size_t count) {
 
 static GuestLibrary* find_loaded(const char* path) {
     const char* name = base_name(path);
-    for (GuestLibrary* l = g.first; l; l = l->next)
+    for (size_t i = 0; i < g.list_count; ++i) {
+        GuestLibrary* l = g.list[i];
+        if (!library_valid(l)) continue;
         if (!strcmp(l->path, path) || !strcmp(l->name, name) || !strcmp(base_name(l->path), name)) return l;
+    }
     return NULL;
 }
 
@@ -892,8 +1176,13 @@ static GuestLibrary* load_file(const char* path, const LibraryFile* file, char* 
         snprintf(error, error_size, "\"%s\": no room in the code window", path);
         return NULL;
     }
-    GuestLibrary* l = snx_alloc(sizeof *l);
+    GuestLibrary* l = library_alloc();
+    if (!l) {
+        snprintf(error, error_size, "\"%s\": out of memory", path);
+        return NULL;
+    }
     memset(l, 0, sizeof *l);
+    l->magic = GUEST_LIBRARY_MAGIC;
     l->base = at - lo;
     l->start = at;
     l->size = span;
@@ -911,7 +1200,7 @@ static GuestLibrary* load_file(const char* path, const LibraryFile* file, char* 
         if (!load_segment(file, l, &ph[i])) {
             snprintf(error, error_size, "\"%s\": cannot read its segments", path);
             free(l->path);
-            free(l);
+            library_free(l);
             return NULL;
         }
     }
@@ -924,7 +1213,7 @@ static GuestLibrary* load_file(const char* path, const LibraryFile* file, char* 
         if (i == entries) {
             snprintf(error, error_size, "unterminated dynamic section in %s", path);
             free(l->path);
-            free(l);
+            library_free(l);
             return NULL;
         }
     }
@@ -971,17 +1260,27 @@ static GuestLibrary* load_file(const char* path, const LibraryFile* file, char* 
         (preinit_size && (preinit_size % 8 || !contains(l, preinit_array, preinit_size)))) {
         snprintf(error, error_size, "invalid relocation or constructor table in %s", path);
         free(l->path);
-        free(l);
+        library_free(l);
         return NULL;
     }
     if (!symbol_tables(l) || soname >= l->strings_size) {
         snprintf(error, error_size, "\"%s\": invalid dynamic symbol or string table", path);
         free(l->path);
-        free(l);
+        library_free(l);
         return NULL;
     }
 
     l->name = copy(soname ? l->strings + soname : base_name(path));
+    l->handle = handle_alloc();
+    if (!l->handle) {
+        snprintf(error, error_size, "\"%s\": out of memory", path);
+        free(l->name);
+        free(l->path);
+        library_free(l);
+        return NULL;
+    }
+    handle_mirror(l, rela, rela_size, jmprel, jmprel_size, init, init_array, init_size, preinit_array,
+                  preinit_size);
 
     l->load = snx_alloc(sizeof *l->load + eh.e_phnum * sizeof *ph);
     *l->load = (LoadInfo){
@@ -1014,6 +1313,7 @@ static bool register_tls(GuestLibrary* l) {
 static bool map_dependencies(GuestLibrary* root, char* error, size_t error_size) {
     GuestLibrary** tail = &root->next;
     root->root = root;
+    list_add(root);
     for (GuestLibrary* l = root; l; l = l->next) {
         for (const Elf64_Dyn* d = l->dynamic; d->d_tag != DT_NULL; ++d) {
             if (d->d_tag != DT_NEEDED) continue;
@@ -1029,6 +1329,7 @@ static bool map_dependencies(GuestLibrary* root, char* error, size_t error_size)
                 n->root = root;
                 *tail = n;
                 tail = &n->next;
+                list_add(n);
             }
             l->needed = snx_realloc(l->needed, (l->needed_count + 1) * sizeof *l->needed);
             l->needed[l->needed_count++] = n;
@@ -1099,13 +1400,19 @@ static void initialize_library(GuestLibrary* l) {
     for (size_t i = 0; i < p->preinit_size / 8; ++i) {
         uint64_t f;
         memcpy(&f, (const void*)(uintptr_t)(p->preinit_array + 8 * i), 8);
-        if (f && f != UINT64_MAX) bridge_call(f, args, 3);
+        if (f && f != UINT64_MAX) {
+            bridge_call(f, args, 3);
+        }
     }
-    if (p->init) bridge_call(p->init, args, 3);
+    if (p->init) {
+        bridge_call(p->init, args, 3);
+    }
     for (size_t i = 0; i < p->init_size / 8; ++i) {
         uint64_t f;
         memcpy(&f, (const void*)(uintptr_t)(p->init_array + 8 * i), 8);
-        if (f && f != UINT64_MAX) bridge_call(f, args, 3);
+        if (f && f != UINT64_MAX) {
+            bridge_call(f, args, 3);
+        }
     }
     if (linker_verbose)
         fprintf(stderr, "scarletnx-android: loaded %s at 0x%llx\n", l->name, (unsigned long long)l->base);
@@ -1115,6 +1422,7 @@ static void initialize_library(GuestLibrary* l) {
 static void discard_group(GuestLibrary* l) {
     while (l) {
         GuestLibrary* next = l->next;
+        l->magic = 0;
         bridge_invalidate(l->start, l->size);
         free(l->load->resolvers);
         free(l->load);
@@ -1122,7 +1430,8 @@ static void discard_group(GuestLibrary* l) {
         free(l->needed);
         free(l->name);
         free(l->path);
-        free(l);
+        handle_free(l->handle);
+        library_free(l);
         l = next;
     }
 }
@@ -1147,12 +1456,14 @@ static GuestLibrary* open_group(const char* path, bool global, bool no_load, cha
         }
         return root;
     }
-    GuestLibrary** tail = &g.first;
-    while (*tail) tail = &(*tail)->next;
-    *tail = root;
+    GuestLibrary* previous_last = g.last;
+    size_t previous_list = g.list_count;
+    if (g.last) g.last->next = root;
+    else g.first = root;
     size_t previous = g.globals.count;
     unsigned previous_tls = atomic_load_explicit(&tls_count, memory_order_relaxed);
     if (!map_dependencies(root, error, error_size)) goto fail;
+    for (GuestLibrary* l = root; l; l = l->next) g.last = l;
     root->global |= global;
     for (GuestLibrary* l = root; l; l = l->next) {
         if (l->global) append_library(&g.globals, l);
@@ -1161,8 +1472,9 @@ static GuestLibrary* open_group(const char* path, bool global, bool no_load, cha
             goto fail;
         }
     }
-    for (GuestLibrary* l = root; l; l = l->next)
+    for (GuestLibrary* l = root; l; l = l->next) {
         if (!relocate(l, error, error_size)) goto fail;
+    }
     for (size_t i = root->tree.count; i; --i) {
         GuestLibrary* l = root->tree.libs[i - 1];
         if (l->root == root) finish_relocations(l);
@@ -1170,7 +1482,10 @@ static GuestLibrary* open_group(const char* path, bool global, bool no_load, cha
     initialize_library(root);
     return root;
 fail:
-    *tail = NULL;
+    if (previous_last) previous_last->next = NULL;
+    else g.first = NULL;
+    g.last = previous_last;
+    g.list_count = previous_list;
     g.globals.count = previous;
     atomic_store_explicit(&tls_count, previous_tls, memory_order_release);
     discard_group(root);
@@ -1180,8 +1495,9 @@ fail:
 GuestLibrary* linker_open(const char* path, bool global, bool no_load, char* error, size_t error_size) {
     group_lock();
     GuestLibrary* l = open_group(path, global, no_load, error, error_size);
+    GuestLibrary* handle = l ? (GuestLibrary*)(uintptr_t)l->handle : NULL;
     group_unlock();
-    return l;
+    return handle;
 }
 
 GuestLibrary* linker_load(const char* path, char* error, size_t error_size) {
@@ -1202,14 +1518,18 @@ GuestLibrary* linker_load_app(const char* path, bool global, char* error, size_t
         g.library_dir = previous;
     }
     group_unlock();
-    return l;
+    return l ? (GuestLibrary*)(uintptr_t)l->handle : NULL;
 }
 
 int linker_each(int (*fn)(void* context, uint64_t base, const char* name, uint64_t phdr, unsigned count),
                 void* context) {
     int r = 0;
     group_lock();
-    for (GuestLibrary* l = g.first; l && !r; l = l->next) r = fn(context, l->base, l->path, l->phdr, l->phnum);
+    for (size_t i = 0; i < g.list_count && !r; ++i) {
+        GuestLibrary* l = g.list[i];
+        if (!library_valid(l)) continue;
+        r = fn(context, l->base, l->path, l->phdr, l->phnum);
+    }
     group_unlock();
     return r;
 }
@@ -1217,8 +1537,23 @@ int linker_each(int (*fn)(void* context, uint64_t base, const char* name, uint64
 GuestLibrary* linker_owner(uint64_t address) {
     GuestLibrary* owner = NULL;
     group_lock();
-    for (GuestLibrary* l = g.first; l && !owner; l = l->next)
+    for (size_t i = 0; i < g.list_count && !owner; ++i) {
+        GuestLibrary* l = g.list[i];
+        if (!library_valid(l)) continue;
         if (address - l->start < l->size) owner = l;
+    }
+#ifdef __ANDROID__
+    /* A packed library's rewritten handle may declare its decrypted image
+       (a guest mapping) as the object's base and size. */
+    for (size_t i = 0; i < g.list_count && !owner; ++i) {
+        GuestLibrary* l = g.list[i];
+        if (!library_valid(l) || !handle_changed(l)) continue;
+        uint64_t lo = handle_read64(l->handle, 0x10);
+        uint64_t size = handle_read64(l->handle, 0x18);
+        if (!size || address < lo || address - lo >= size) continue;
+        if (dynamic_contains(lo, size)) owner = l;
+    }
+#endif
     group_unlock();
     return owner;
 }
@@ -1234,20 +1569,51 @@ uint64_t linker_caller_symbol(uint64_t caller, const char* name, bool next) {
 
 bool linker_address(uint64_t address, const char** library, uint64_t* base, const char** symbol,
                     uint64_t* symbol_at) {
-    const GuestLibrary* l = linker_owner(address); /* its own tables stay as its load left them */
-    if (!l) return false;
+    group_lock();
+    const GuestLibrary* l = linker_owner(address);
+    if (!l) {
+        group_unlock();
+        return false;
+    }
     *library = l->name;
     *base = l->base;
     *symbol = NULL;
     *symbol_at = 0;
-    for (size_t i = 1; i < l->symbol_count; ++i) {
-        const Elf64_Sym* s = &l->symbols[i];
-        uint64_t a = symbol_address(l, s);
-        uint64_t size = s->st_size ? s->st_size : 1;
-        if (s->st_name < l->strings_size && s->st_shndx != SHN_UNDEF && a <= address && a > *symbol_at && address - a < size) {
-            *symbol = l->strings + s->st_name;
-            *symbol_at = a;
+    if (handle_changed(l)) {
+        uint64_t h = l->handle;
+        *base = handle_read64(h, 0x10);
+        uint64_t load_bias = handle_read64(h, 0x100);
+        uint64_t symtab = handle_read64(h, 0x40), strtab = handle_read64(h, 0x38);
+        uint64_t nc = handle_read64(h, 0x50);
+        if (nc > (1u << 20)) nc = 0;
+        if (symtab && strtab && guest_readable(symtab, nc * sizeof(Elf64_Sym))) {
+            const Elf64_Sym* syms = (const Elf64_Sym*)(uintptr_t)symtab;
+            for (size_t i = 1; i < nc; ++i) {
+                const Elf64_Sym* s = &syms[i];
+                if (s->st_shndx == SHN_UNDEF) continue;
+                uint64_t a = (s->st_shndx == SHN_ABS ? 0 : load_bias) + s->st_value;
+                uint64_t size = s->st_size ? s->st_size : 1;
+                if (!(a <= address && address - a < size && a > *symbol_at)) continue;
+                uint64_t at = strtab + (uint64_t)s->st_name;
+                if (at < strtab || !guest_readable(at, 1)) continue;
+                uint64_t lo, hi;
+                if (!guest_region(at, &lo, &hi) || !memchr((const void*)(uintptr_t)at, 0, (size_t)(hi - at)))
+                    continue;
+                *symbol = (const char*)(uintptr_t)at;
+                *symbol_at = a;
+            }
+        }
+    } else {
+        for (size_t i = 1; i < l->symbol_count; ++i) {
+            const Elf64_Sym* s = &l->symbols[i];
+            uint64_t a = symbol_address(l, s);
+            uint64_t size = s->st_size ? s->st_size : 1;
+            if (s->st_name < l->strings_size && s->st_shndx != SHN_UNDEF && a <= address && a > *symbol_at && address - a < size) {
+                *symbol = l->strings + s->st_name;
+                *symbol_at = a;
+            }
         }
     }
+    group_unlock();
     return true;
 }
