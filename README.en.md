@@ -10,6 +10,8 @@ By default compilation happens on first library load, before constructors run. T
 
 ## Test results
 
+**[Round 9 activity launch test](docs/review/activity-test.en.md)** launched each of 4113 components across 119 installable pinned YingYongBao ARM64 apps on an Android 11 (API 30) x86-64 emulator and compared them with the previous `28fccf09` bridge (launch success 3106 against 3078). This is a new test separate from the [tests/store](tests/store/README.md) application regression and cannot be compared directly with rounds 1–8. Branch changes and validation are in the [Round 9 record](docs/review/round-9.en.md).
+
 **[Round 8 on two Android releases](docs/review/round-8.en.md)** tested the `d07253b` prebuilt with 120 pinned YingYongBao apps per release. The [240 assignments](docs/measurements/daily-d07253b.tsv) include 13 incomplete results. [Action records](docs/measurements/actions-d07253b.tsv) distinguish consent, feature taps and verified navigation.
 
 | Out of 120 | Android 16 QPR2 | Android 17 | Both |
