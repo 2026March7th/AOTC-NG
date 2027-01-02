@@ -27,7 +27,7 @@ def collect(folder, apps, digest):
     expected = {(api, a["package"]): a for api in daily.APIS for a in apps}
     assigned = {}
     errors = []
-    for shard in sorted(folder.glob("store-*")):
+    for shard in suite.shards(folder):
         try:
             api, problems = suite.compare(shard, lambda row: None, digest)
         except FileNotFoundError as exc:
