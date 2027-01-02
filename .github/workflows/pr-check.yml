@@ -95,7 +95,7 @@ jobs:
       - *checkout
       - name: Test bridge helpers under ASan and UBSan
         run: |
-          for test in static_entries source_map placement packed_reloc object_arenas; do
+          for test in static_entries source_map placement packed_reloc object_arenas gles2_copy; do
             echo "Testing $test"
             clang -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -Iengine/src \
               "tests/$test.c" -o "$RUNNER_TEMP/$test"
