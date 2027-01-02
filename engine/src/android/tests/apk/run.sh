@@ -345,7 +345,7 @@ timeout 10 adb shell pm path org.aotc.probe | grep -F base.apk
 trap 'timeout 15 adb uninstall org.aotc.probe >/dev/null || true; rm -rf "$tmp"' EXIT
 if [[ $mode == --smoke ]]; then printf '冒烟测试：检查功能，不采集基准计时。\n'; fi
 phase=0
-for pass in missing prepare load-only default static hybrid-bench mutable-bench; do
+for pass in missing prepare load-only default static hybrid-bench mutable-bench reuse-bench; do
     # When comparing different releases, diagnostic counters in the default
     # probe are version-specific. Run that check in each release's own CI.
     if [[ $pass == default && ( $mode == --benchmark || $mode == --long-benchmark ) ]]; then
@@ -371,11 +371,16 @@ for pass in missing prepare load-only default static hybrid-bench mutable-bench;
     awk -v phase="$phase" '
         /AotcProbe: CALL phase=/ && !index($0, "CALL phase=" phase " ") { next }
         /AotcProbe: MUTABLE / && phase != 6 { next }
+        /AotcProbe: REUSE / && phase != 7 { next }
         { print }
     ' run.log
     expected="arm64 result=42"
     if ((phase < 2)); then expected="phase=$phase"; fi
     grep -q "AotcProbe.*PASS $expected run=$marker" run.log
+    if [[ $mode == --smoke && $phase == 7 ]]; then
+        # The first 1024 entries retire. The next arena holds the full set.
+        grep -F 'AotcProbe: phase=7 dynamic=2560 calls=21504 changes=0' run.log
+    fi
     phase=$((phase + 1))
     if grep -Fq '[missing]' run.log; then exit 1; fi
 done

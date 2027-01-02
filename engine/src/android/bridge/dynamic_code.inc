@@ -35,8 +35,9 @@ bool bridge_dynamic_memory(long nr, const uint64_t a[6], bool libc_call, long* r
     return dynamic_memory(nr, a, libc_call, result);
 }
 
-/* Keep a full 4 KiB ARM64 instruction page before arena turnover. */
-enum { DYNAMIC_UNITS = 1024, DYNAMIC_BUCKETS = 2048 };
+/* Start with one 4 KiB instruction page. Grow only when replacing a
+   full arena. Never resize a live arena: callers can still refer to it. */
+enum { INITIAL_UNITS = 1024, MAX_UNITS = 4096, DYNAMIC_BUCKETS = 2048 };
 typedef struct DynamicUnit {
     DynamicImage image;
     struct snx_recompiled* object;
@@ -47,8 +48,8 @@ typedef struct DynamicUnit {
 typedef struct {
     struct snx_recompiler* compiler;
     DynamicUnit* buckets[DYNAMIC_BUCKETS];
-    size_t count, users;
-    DynamicUnit units[DYNAMIC_UNITS];
+    size_t count, capacity, users;
+    DynamicUnit units[];
 } DynamicArena;
 
 static struct {
@@ -78,7 +79,7 @@ static void release_arena(DynamicArena* arena) {
 
 /* One reference per thread with active links. On a nested miss the old
    arena can still contain the return address of a linked call. */
-enum { LINK_COUNT = 128 };
+enum { LINK_COUNT = 1024 };
 typedef struct {
     uint64_t pc, epoch;
     GuestFn fn;
@@ -162,15 +163,23 @@ static void hybrid_miss(CPU* c, u64 pc) {
 }
 
 static DynamicArena* new_arena(void) {
-    DynamicArena* arena = calloc(1, sizeof *arena);
-    if (!arena) return NULL;
+    DynamicArena* old = dynamic.arena;
+    size_t capacity = old ? old->capacity * 2 : INITIAL_UNITS;
+    if (capacity > MAX_UNITS) capacity = MAX_UNITS;
+    DynamicArena* arena;
+    for (;;) {
+        arena = calloc(1, sizeof *arena + capacity * sizeof(DynamicUnit));
+        if (arena) break;
+        if (capacity == INITIAL_UNITS) return NULL;
+        capacity /= 2;
+    }
+    arena->capacity = capacity;
     arena->compiler = snx_recompiler_new(SNX_RECOMPILER_FLAG_NATIVE);
     if (!arena->compiler || snx_recompiler_set_a64_target(arena->compiler, SNX_RECOMPILER_A64_ANDROID)) {
         release_arena(arena);
         return NULL;
     }
     aotc_sparse(arena->compiler);
-    DynamicArena* old = dynamic.arena;
     dynamic.arena = arena;
     if (old) release_arena(old);
     return arena;
@@ -191,7 +200,7 @@ static DynamicUnit* latest(DynamicArena* arena, uint64_t pc) {
    before speculating past a store). An existing PC is never recompiled
    just because its neighbour changed. */
 static size_t candidate_words(DynamicArena* arena, const DynamicImage* image, uint32_t words[16]) {
-    size_t limit = DYNAMIC_UNITS - arena->count;
+    size_t limit = arena->capacity - arena->count;
     if (limit > 16) limit = 16;
     size_t n = dynamic_words(image->pc, image->link_epoch, words, limit);
     if (!n || words[0] != image->words[0]) return 1;
@@ -224,7 +233,7 @@ static GuestFn resolve_dynamic(const DynamicImage* image) {
         ++dynamic.changes;
         if (profile) profile_count(&profile->dynamic_changes, 1);
     }
-    if (!arena || arena->count == DYNAMIC_UNITS) arena = new_arena();
+    if (!arena || arena->count == arena->capacity) arena = new_arena();
     if (!arena) return NULL;
     struct snx_code_range range = {pc, image->words, image->count * sizeof(uint32_t)};
     uint32_t words[16];

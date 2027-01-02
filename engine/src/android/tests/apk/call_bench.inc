@@ -155,3 +155,37 @@ static int mutable_benchmark(void) {
 done:
     return munmap(code, bytes) ? -28 : result;
 }
+
+/* A working set larger than the initial translation arena. The different
+   first instructions also check that an entry cannot alias another PC. */
+static int reuse_benchmark(void) {
+    enum { WORDS = 64, COPIES = 24, ROUNDS = 14 };
+    size_t bytes = WORDS * COPIES * sizeof(uint32_t);
+    uint32_t* code = mmap(NULL, bytes, PROT_READ | PROT_WRITE | PROT_EXEC,
+                          MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (code == MAP_FAILED) return -30;
+    for (unsigned i = 0; i < COPIES; ++i) {
+        uint32_t* entry = code + i * WORDS;
+        entry[0] = add_w0(i + 1);
+        for (unsigned j = 1; j < WORDS - 1; ++j) entry[j] = add_w0(1);
+        entry[WORDS - 1] = 0xd65f03c0; /* ret */
+    }
+    int result = -31;
+    for (unsigned round = 0; round < ROUNDS; ++round) {
+        uint32_t value = round;
+        uint64_t before = AOTC_PROBE_TIMED ? call_time(CLOCK_MONOTONIC) : 0;
+        for (unsigned i = 0; i < COPIES; ++i) {
+            value = ((LeafFn)(code + i * WORDS))(value);
+            if (value != round + (i + 1) * (WORDS - 1) + i * (i + 1) / 2) goto done;
+        }
+        if (!AOTC_PROBE_TIMED) continue;
+        uint64_t after = call_time(CLOCK_MONOTONIC);
+        if (!before || after <= before) goto done;
+        __android_log_print(ANDROID_LOG_INFO, "AotcProbe",
+                            "REUSE round=%u words=%d ns=%llu value=%u",
+                            round, WORDS * COPIES, (unsigned long long)(after - before), value);
+    }
+    result = 2;
+done:
+    return munmap(code, bytes) ? -32 : result;
+}
