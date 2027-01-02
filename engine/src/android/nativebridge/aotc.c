@@ -167,8 +167,11 @@ static bool host_elf(int fd, off_t offset) {
    pin the archive and hand bionic the validated member's offset. */
 static int host_file(const char* path, uint64_t* offset) {
     *offset = 0;
-    if (strncmp(path, "/data/", 6) || strstr(path, "/../") || geteuid() % 100000 < 10000) return -1;
-    const char* sep = strstr(path, "!/");
+    bool system = !strncmp(path, "/system/lib64/", 14) || !strncmp(path, "/system/lib/", 12);
+    if ((system ? strstr(path, "/..") != NULL : strncmp(path, "/data/", 6)) || strstr(path, "/../") ||
+        geteuid() % 100000 < 10000)
+        return -1;
+    const char* sep = system ? NULL : strstr(path, "!/");
     char archive[512];
     const char* file = path;
     if (sep) {
@@ -183,7 +186,7 @@ static int host_file(const char* path, uint64_t* offset) {
     struct stat st;
     bool installed = !strncmp(file, "/data/app/", 10);
     if (fstat(fd, &st) || !S_ISREG(st.st_mode) || (st.st_mode & (S_IWGRP | S_IWOTH)) ||
-        (installed ? st.st_uid != 1000 && st.st_uid != 0 : st.st_uid != geteuid())) {
+        (system ? st.st_uid != 0 : installed ? st.st_uid != 1000 && st.st_uid != 0 : st.st_uid != geteuid())) {
         close(fd);
         return -1;
     }

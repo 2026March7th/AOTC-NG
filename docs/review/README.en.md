@@ -2,7 +2,7 @@
 
 [中文](README.md) · [Inventory](inventory.tsv) · [Review ledger](ledger.tsv) · [0xc cases](../measurements/fault-0xc.tsv)
 
-[Round 8 apps, code pages and hybrid cache](round-8.en.md) · [Round 7 ANR threads, PDF preview and cache comparisons](round-7.en.md) · [Round 6 ART diagnostics, startup stalls and PDF preview](round-6.en.md) · [Round 5 taps, feature assertions and preparation](round-5.en.md) · [Round 4 apps, four-way timings and candidate rollback](round-4.en.md) · [Round 3 file calls and app results](round-3.en.md) · [Second round and cache measurements](round-2.en.md) · [First review, application regression and four-way benchmarks](round-1.en.md)
+[Round 9 dispatch for direct calls, system libraries and activity launch tests](round-9.en.md) · [Activity launch test notes](activity-test.en.md) · [Round 8 apps, code pages and hybrid cache](round-8.en.md) · [Round 7 ANR threads, PDF preview and cache comparisons](round-7.en.md) · [Round 6 ART diagnostics, startup stalls and PDF preview](round-6.en.md) · [Round 5 taps, feature assertions and preparation](round-5.en.md) · [Round 4 apps, four-way timings and candidate rollback](round-4.en.md) · [Round 3 file calls and app results](round-3.en.md) · [Second round and cache measurements](round-2.en.md) · [First review, application regression and four-way benchmarks](round-1.en.md)
 
 The inventory covers every staged path except itself. The source denominator includes the engine, scripts, tests and workflows. Data, packaging, binaries and documentation have separate totals. Deleted files receive no credit. Upstream ScarletNX files fetched at build time need a separate review.
 
