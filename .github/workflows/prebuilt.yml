@@ -55,6 +55,7 @@ jobs:
           cmake --version
           bash scripts/prepare_gfx.sh
           if ! bash scripts/build.sh; then
+            grep -E '(^FAIL |(fatal )?error:)' scripts/build.log || true
             tail -90 scripts/build.log
             for err in official/nb/full_objs/*.o.err official/nb/out/*.o.err; do
               if [ -s "$err" ]; then echo "$err"; head -10 "$err"; fi
