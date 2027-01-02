@@ -2,7 +2,7 @@
 
 [English](README.en.md) · [全仓清单](inventory.tsv) · [审查记录](ledger.tsv) · [0xc 样本](../measurements/fault-0xc.tsv)
 
-[第九轮分派直调、系统库与组件启动测试](round-9.md) · [组件启动测试说明](activity-test.md) · [第八轮双系统应用、代码页与混合缓存](round-8.md) · [第七轮 ANR 线程归属、PDF 预览与缓存对照](round-7.md) · [第六轮 ART 诊断、启动等待与 PDF 原文预览](round-6.md) · [第五轮点击核实、功能断言与预编译](round-5.md) · [第四轮应用、四方计时与候选版回退](round-4.md) · [第三轮文件调用与应用回归](round-3.md) · [第二轮回归与缓存对照](round-2.md) · [首轮审查、应用回归与四组性能对照](round-1.md)
+[第八轮双系统应用、代码页与混合缓存](round-8.md) · [第七轮 ANR 线程归属、PDF 预览与缓存对照](round-7.md) · [第六轮 ART 诊断、启动等待与 PDF 原文预览](round-6.md) · [第五轮点击核实、功能断言与预编译](round-5.md) · [第四轮应用、四方计时与候选版回退](round-4.md) · [第三轮文件调用与应用回归](round-3.md) · [第二轮回归与缓存对照](round-2.md) · [首轮审查、应用回归与四组性能对照](round-1.md)
 
 ## 如何核对
 

@@ -1,4 +1,4 @@
-"""Instrument the pinned x86 emitter and cache hardware probes per thread.
+"""Add optional source ranges to scratch copies of the pinned x86 emitter.
 
 Only the NDK core object consumes these files. Generated machine code and
 object cache keys are unchanged. Fail the build on a mismatched upstream.
@@ -11,42 +11,6 @@ def once(text, anchor, replacement):
     if text.count(anchor) != 1:
         raise ValueError(f"unexpected ScarletNX emitter around {anchor!r}")
     return text.replace(anchor, replacement)
-
-
-def cache_host_features(source):
-    """Memoize the expensive CPUID leaves, never the ABI or test masks."""
-    abi = """#if defined(_WIN32)
-    f |= SGX_F_WIN64;
-#else
-    if (atomic_load_explicit(&g_x64_codegen.win64, memory_order_relaxed)) f |= SGX_F_WIN64;
-#endif"""
-    end = "    return f & ~atomic_load_explicit(&g_x64_codegen.without, memory_order_relaxed);"
-    source = once(source, "static unsigned host_features(void) {", """#include <errno.h>
-#include <sched.h>
-static unsigned aotc_cpu_features(void) {""")
-    source = once(source, abi + "\n    /* leaf 7", "    /* leaf 7")
-    source = "#ifndef _GNU_SOURCE\n#define _GNU_SOURCE\n#endif\n" + source
-    return once(source, end, """    return f;
-}
-
-/* Cache the last CPU's capabilities in this compiler thread. A migration
-   triggers another probe. No slot is published across a CPU change. */
-static unsigned host_features(void) {
-    static _Thread_local _Atomic uint64_t last;
-    int saved = errno;
-    int cpu = sched_getcpu();
-    uint64_t key = ((uint64_t)(unsigned)cpu + 1) << 32;
-    uint64_t old = atomic_load_explicit(&last, memory_order_relaxed);
-    unsigned f;
-    if (cpu >= 0 && (old >> 32) == (key >> 32)) {
-        f = (unsigned)old;
-    } else {
-        f = aotc_cpu_features();
-        if (cpu >= 0 && sched_getcpu() == cpu)
-            atomic_store_explicit(&last, key | f, memory_order_relaxed);
-    }
-    errno = saved;
-""" + abi + "\n" + end)
 
 
 def instrument(header, source):
@@ -83,7 +47,7 @@ static void aotc_source(void* machine, int index, size_t first, size_t end) {
                       first - u->at0, end - u->at0);
 }
 """)
-    return header, cache_host_features(source)
+    return header, source
 
 
 if __name__ == "__main__":
