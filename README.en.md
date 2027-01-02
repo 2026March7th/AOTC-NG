@@ -10,7 +10,18 @@ By default compilation happens on first library load, before constructors run. T
 
 ## Test results
 
-**[Round 7 targeted tests](docs/review/round-7.en.md)** evaluated a loader candidate on Android 16 QPR2 and 17. Main retains the `85039f3` prebuilt and updates ANR thread attribution and PDF preview checks. This round did not repeat the 120-app suite.
+**[Round 8 on two Android releases](docs/review/round-8.en.md)** tested the `d07253b` prebuilt with 120 pinned YingYongBao apps per release. The [240 assignments](docs/measurements/daily-d07253b.tsv) include 13 incomplete results. [Action records](docs/measurements/actions-d07253b.tsv) distinguish consent, feature taps and verified navigation.
+
+| Out of 120 | Android 16 QPR2 | Android 17 | Both |
+|---|---:|---:|---:|
+| Reached the foreground | 95 | 96 | 95 |
+| Ran ARM64 and resumed in the same process without a crash or ANR | 66 | 64 | 58 |
+| Feature tap changed the screen and met the recovery criteria above | 10 | 9 | 7 |
+| Completed the defined navigation route and met the recovery criteria | 3 | 4 | 2 |
+
+Among complete records shared with round 4, ARM64 recoveries increased by 9 on 16 QPR2 and fell by 3 on 17. ANRs on 17 rose from 7 to 11. Fanqie Listening passed the playback test on 16 QPR2 only. Bilibili video playback remains unverified. Repeated translations decreased on a large working set, with a slower first pass. See the report for conditions and raw samples.
+
+**[Round 7 targeted tests](docs/review/round-7.en.md)** evaluated a loader candidate on Android 16 QPR2 and 17. That round retained the `85039f3` prebuilt and updated ANR thread attribution and PDF preview checks. This round did not repeat the 120-app suite.
 
 - [Bilibili](docs/measurements/round-7-bili.tsv) reached the foreground and ran ARM64 code in all 12 candidate trials. Nine hit ANRs. Three resumed cleanly, including one verified tab round trip. Video playback remains unverified.
 - [Xiaobai PDF](docs/measurements/round-7-pdf.tsv) passed preview, page turns, resume and shelf return on Android 17 in the final run of each build with the same driver. On 16 QPR2, main showed a partially gray page and the candidate crashed in OpenCV.

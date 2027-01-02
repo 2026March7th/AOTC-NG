@@ -39,6 +39,24 @@ class PairedCalls(unittest.TestCase):
             with self.assertRaises(ValueError):
                 bench.validate(self.extract(bad, True, True), True, True)
 
+    def test_cache_turnover_needs_all_samples_and_checksums(self):
+        times = "".join(f"AotcProbe: REUSE round={n} words=1536 ns=9 value={n + 1788}\n" for n in range(14))
+        passed = "AotcProbe: PASS arm64 result=42 run=1-2-reuse-bench"
+        logs = log(True).replace("CALL_END", times + passed + "\nCALL_END")
+        digests = dict(zip(bench.ROLES, ("a" * 64, "b" * 64)))
+
+        def parse(text):
+            rows = [r for api in ("36.1", "37.0") for r in bench.extract(api, text, digests, True, reuse=True)]
+            bench.validate(rows, True, reuse=True)
+
+        parse(logs)
+        for bad in (logs.replace(passed, "", 1), logs.replace(times, "", 1), logs.replace(times, times * 2, 1),
+                    logs.replace("value=1788", "value=0", 1), logs.replace("words=1536", "words=3", 1)):
+            with self.assertRaises(ValueError):
+                parse(bad)
+        with self.assertRaisesRegex(ValueError, "--reuse"):
+            self.extract(logs, True)
+
     def test_complete(self):
         rows = self.extract(log())
         bench.validate(rows)

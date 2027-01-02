@@ -303,16 +303,38 @@ def reader_control(frame, labels):
     return None
 
 
+def activity_owners(sh, pkg):
+    text = sh("dumpsys activity activities | grep -F 'app=ProcessRecord{' | grep -F ':" + pkg + "/'")
+    return set(re.findall(r"app=ProcessRecord\{[0-9a-f]+ ([1-9][0-9]*):" + re.escape(pkg) + r"/", text))
+
+
+def same_process(sh, pkg, pid):
+    """A fork can retain its parent's argv. Require the original activity owner."""
+    current = sh("pidof " + pkg).split()
+    if not pid or not all(re.fullmatch(r"[1-9][0-9]{0,8}", p) for p in current):
+        return False
+    if current == pid:
+        return True
+    if (len(pid) != 1 or pid[0] not in current or not 2 <= len(current) <= 8
+            or len(set(current)) != len(current) or activity_owners(sh, pkg) != set(pid)):
+        return False
+    # Never ignore another app process or accept a replacement PID. Each
+    # extra process must be a direct child of the activity's original PID.
+    files = " ".join("/proc/" + p + "/status" for p in current if p != pid[0])
+    parents = sh("awk '/^PPid:/ {print $2}' " + files).split()
+    return parents == pid * (len(current) - 1) and sorted(sh("pidof " + pkg).split()) == sorted(current)
+
+
 def resume_state(row, sh, foreground, pid, output):
     """Handle a late permission prompt without treating am start as a resume."""
     pkg = row["package"]
     row["resumed"] = False
     for attempt in range(2):
-        row["same_process"] = bool(pid) and sh("pidof " + pkg).split() == pid
+        row["same_process"] = bool(pid) and same_process(sh, pkg, pid)
         if not row["same_process"] or "Status: ok" not in output:
             return
         if foreground(pkg):
-            row["same_process"] = sh("pidof " + pkg).split() == pid
+            row["same_process"] = same_process(sh, pkg, pid)
             row["resumed"] = row["same_process"]
             return
         if attempt or not deny_optional_prompt(sh):
@@ -325,12 +347,12 @@ def return_after_tap(sh, foreground, pkg, pid, dismiss, privacy):
     """Wait through a bounded permission handoff, never a switch to another app."""
     attempts = 4 if privacy else 1
     for attempt in range(attempts + 1):
-        if not pid or sh("pidof " + pkg).split() != pid:
+        if not pid or not same_process(sh, pkg, pid):
             return False
         focus = sh("dumpsys window | grep -m1 'mCurrentFocus='")
         if " " + pkg + "/" in focus:
             if foreground(pkg):
-                return sh("pidof " + pkg).split() == pid
+                return same_process(sh, pkg, pid)
         elif PERMISSION_FOCUS.search(focus):
             if attempt < attempts and dismiss():
                 continue
@@ -349,14 +371,14 @@ def exercise(row, folder, component, pid):
     actions = row["actions"] = []
 
     def dismiss_permission():
-        if not pid or sh("pidof " + pkg).split() != pid or not deny_optional_prompt(sh):
+        if not pid or not same_process(sh, pkg, pid) or not deny_optional_prompt(sh):
             return False
         row["denied_permission"] = True
         time.sleep(1)
         return True
 
     def has_focus():
-        return bool(pid) and sh("pidof " + pkg).split() == pid and foreground(pkg)
+        return bool(pid) and same_process(sh, pkg, pid) and foreground(pkg)
 
     reader = pkg == "com.xs.fm" and row.get("version") == "6.8.6.32"
     translate = (pkg, row.get("version")) == TRANSLATE
@@ -387,7 +409,7 @@ def exercise(row, folder, component, pid):
             # A launcher handoff or a pending permission dialog can span
             # several dumps. Wait only in the original process, and always
             # take a new hierarchy before selecting any coordinates.
-            if deferred < 3 and pid and sh("pidof " + pkg).split() == pid:
+            if deferred < 3 and pid and same_process(sh, pkg, pid):
                 window = sh("dumpsys window | grep -m1 'mCurrentFocus='")
                 if ("mCurrentFocus=null" in window or " " + pkg + "/" in window
                         or PERMISSION_FOCUS.search(window)):
@@ -441,7 +463,7 @@ def exercise(row, folder, component, pid):
             if selection(confirm)[0] != choice:
                 continue
         focus = sh("dumpsys window | grep -m1 'mCurrentFocus='")
-        if " " + pkg + "/" not in focus or not foreground(pkg) or sh("pidof " + pkg).split() != pid:
+        if " " + pkg + "/" not in focus or not foreground(pkg) or not same_process(sh, pkg, pid):
             if dismiss_permission():
                 continue
             return "overlay"
@@ -505,7 +527,7 @@ def exercise(row, folder, component, pid):
     focused = sh("dumpsys window | grep -m1 'mCurrentFocus='")
     row["background"] = bool(re.search(r"mCurrentFocus=Window\{[^}]+ [\w.]+/", focused)) and (
         " " + pkg + "/" not in focused and not foreground(pkg)
-        and bool(pid) and pid == sh("pidof " + pkg).split())
+        and bool(pid) and same_process(sh, pkg, pid))
     if reader and row["background"] and row.get("played_again"):
         session = sh("dumpsys media_session")
         (folder / "background-media.txt").write_text(session)

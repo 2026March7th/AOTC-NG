@@ -117,10 +117,10 @@ STEPS = (("first", 1), ("second", 2), ("third", 3), ("previous", 2), ("resume", 
 
 
 def exercise(row, folder):
-    from drive import app_pids, foreground, profiles, sh, shot
-    from yingyongbao import dump_ui
+    from drive import foreground, profiles, sh, shot
+    from yingyongbao import dump_ui, same_process
 
-    if row["package"] != PACKAGE or row["version"] != VERSION or row["mode"] != "aotc":
+    if row["package"] != PACKAGE or row["version"] != VERSION or row["mode"] not in ("aotc", "ndk"):
         return
     record = row["document"] = {"pages": [], "fixture": hashlib.sha256(fixture()).hexdigest()}
     pids = row.get("pids", [])
@@ -130,7 +130,7 @@ def exercise(row, folder):
 
     def focused(popup=False):
         owner = " u0 PopupWindow:" if popup else " " + PACKAGE + "/"
-        return len(pids) == 1 and foreground(PACKAGE) and owner in window() and app_pids(PACKAGE) == pids
+        return len(pids) == 1 and foreground(PACKAGE) and owner in window() and same_process(sh, PACKAGE, pids)
 
     def hierarchy(name):
         xml = dump_ui(sh)
@@ -144,10 +144,11 @@ def exercise(row, folder):
     if not row.get("resumed") or not row.get("same_process") or not focused():
         return "startup"
     pid = record["pid"] = pids[0]
-    before = profiles(PACKAGE, pids).get(pid)
-    if not before:
-        return "profile"
-    record["before"] = before["aot"] + before["jit"]
+    if row["mode"] == "aotc":
+        before = profiles(PACKAGE, pids).get(pid)
+        if not before:
+            return "profile"
+        record["before"] = before["aot"] + before["jit"]
     if "Status: ok" not in sh(SENDER, seconds=24):
         return "sender"
     time.sleep(4)
@@ -171,7 +172,7 @@ def exercise(row, folder):
             time.sleep(2)
             focus = window()
             if (not re.search(r"mCurrentFocus=Window\{[^}]+ [\w.]+/", focus)
-                    or " " + PACKAGE + "/" in focus or foreground(PACKAGE) or app_pids(PACKAGE) != pids):
+                    or " " + PACKAGE + "/" in focus or foreground(PACKAGE) or not same_process(sh, PACKAGE, pids)):
                 return "background"
             record["background"] = True
             result = sh("am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "
@@ -219,27 +220,64 @@ def verify(folder, digest):
     records = {("aotc", PACKAGE, api): row}
     result, = (r for r in matrix(folder.parent, records, manifest(True, PACKAGE), digest) if r["api"] == api)
     doc = row.get("document", {})
-    if not (result["recovered"] and result.get("arm64_executed") and row.get("document_status") == "complete"
-            and doc.get("fixture") == hashlib.sha256(fixture()).hexdigest() and doc.get("background") is True
-            and doc.get("pages") == [number for _, number in STEPS]):
+    if not (result["recovered"] and result.get("arm64_executed")):
         raise ValueError(f"document preview failed on {api}: {row['status']} / {row.get('document_status')}")
+    verify_pages(folder / "aotc" / PACKAGE, row)
     current = row["profiles"][doc["pid"]]
     dispatched = current["aot"] + current["jit"] - doc["before"]
     if current.get("fault") or doc["before"] < 0 or dispatched <= 0:
         raise ValueError("no new ARM64 dispatch in the reader process")
-    for step, expected in STEPS:
-        if not matches_page(page_hash(folder / "aotc" / PACKAGE / (step + "-page.png")), expected):
-            raise ValueError("page mismatch: " + step)
-    # Older captures only recorded the live title check. When the hierarchy
-    # is present, replay must also confirm the return to the same shelf.
-    shelf = folder / "aotc" / PACKAGE / "return.xml"
-    if shelf.exists() and not control(shelf.read_text(encoding="utf-8"), "aotc-pages", PACKAGE + ":id/imd7"):
-        raise ValueError("bookshelf title mismatch")
     return dispatched
 
 
+def verify_ndk(folder):
+    """Verify a stock NDK Translation control independently of AOTC dispatches."""
+    from fetch_qq import manifest
+
+    row = json.loads((folder / "ndk/results.jsonl").read_text(encoding="utf-8"))
+    app, = manifest(True, PACKAGE)
+    digest = (folder / "stock.txt").read_text().strip()
+    base = folder / "ndk" / PACKAGE
+    if row.get("document_status") == "startup":
+        raise ValueError(f"stock reader failed before preview: {row['status']}")
+    if (not re.fullmatch(r"[a-f0-9]{64}\s+/system/lib64/libndk_translation\.so", digest)
+            or (folder / "mount.txt").exists()
+            or not (base / "libraries.txt").is_file()
+            or "/system/lib64/libndk_translation.so" not in (base / "libraries.txt").read_text().splitlines()):
+        raise ValueError("missing stock bridge evidence")
+    if ((row["package"], row["version"], row["mode"], row["abi"]) != (PACKAGE, VERSION, "ndk", "arm64-v8a")
+            or f"{PACKAGE} {app['abis']} {app['sha256']}" not in (folder / "fetch.log").read_text().splitlines()):
+        raise ValueError("unexpected stock APK")
+    if (not all(row.get(k) is True for k in ("opened", "background", "resumed", "same_process"))
+            or not all(row.get(k) is False for k in ("crash", "anr"))
+            or row["status"] not in ("tap-only", "feature-observed", "no-control")):
+        raise ValueError("stock reader failed to recover cleanly")
+    verify_pages(base, row)
+    return digest.split()[0]
+
+
+def verify_pages(base, row):
+    doc = row.get("document", {})
+    if not (row.get("document_status") == "complete" and doc.get("background") is True
+            and doc.get("fixture") == hashlib.sha256(fixture()).hexdigest()
+            and doc.get("pages") == [number for _, number in STEPS]):
+        raise ValueError(f"document preview failed: {row['status']} / {row.get('document_status')}")
+    for step, expected in STEPS:
+        if not matches_page(page_hash(base / (step + "-page.png")), expected):
+            raise ValueError("page mismatch: " + step)
+    # Older captures only recorded the live title check. When the hierarchy
+    # is present, replay must also confirm the return to the same shelf.
+    shelf = base / "return.xml"
+    if row["mode"] == "ndk" and not shelf.is_file():
+        raise ValueError("missing stock bookshelf")
+    if shelf.exists() and not control(shelf.read_text(encoding="utf-8"), "aotc-pages", PACKAGE + ":id/imd7"):
+        raise ValueError("bookshelf title mismatch")
+
+
 if __name__ == "__main__":
-    if sys.argv[1] == "--verify":
+    if sys.argv[1] == "--verify-ndk":
+        print("Verified stock PDF preview:", verify_ndk(Path(sys.argv[2])))
+    elif sys.argv[1] == "--verify":
         print("ARM64 dispatches during preview test:", verify(Path(sys.argv[2]), sys.argv[3]))
     else:
         Path(sys.argv[1]).write_bytes(fixture())
