@@ -28,7 +28,7 @@ class EvidenceTest(unittest.TestCase):
             (self.path / f"crash-{mode}.txt").touch()
             (self.path / f"suite-crash-{mode}.log").touch()
             (self.path / f"props-{mode}.txt").write_text("fingerprint\n37\n17\nx86_64,arm64-v8a\n")
-            (self.path / f"before-{mode}.txt").write_text("stock\n")
+            (self.path / f"before-{mode}.txt").write_text("2" * 64 + "  /system/lib64/libndk_translation.so\n")
             for name in ("cpu", "timing"):
                 (self.path / f"{name}-{mode}.txt").write_text("".join(
                     f"{i} {-i} {30000 if i < 2 else 900}\n" for i in suite.SAMPLES))
@@ -55,8 +55,6 @@ class EvidenceTest(unittest.TestCase):
         for path in self.path.iterdir():
             if path.is_file():
                 shutil.copyfile(path, shard / path.name)
-        for mode in suite.MODES:
-            (shard / f"before-{mode}.txt").write_text("2" * 64 + "  /system/lib64/libndk_translation.so\n")
         shutil.copyfile(shard / "props-aotc.txt", shard / "props.txt")
         app = paired_apps.daily.manifest(True, "com.xs.fm")[0]
         (shard / "fetch.log").write_text(f"com.xs.fm {app['abis']} {app['sha256']}\n")
@@ -204,6 +202,22 @@ class EvidenceTest(unittest.TestCase):
         path = self.path / "suite-native.txt"
         path.write_text(path.read_text() + "complete\n")
         self.assertRaisesRegex(ValueError, "multiple trials", self.collect)
+
+    def test_invalid_stock_snapshot_across_all_modes(self):
+        for record in ("stock", "2" * 64 + "  /tmp/other.so"):
+            for mode in suite.MODES:
+                (self.path / f"before-{mode}.txt").write_text(record)
+            self.assertRaisesRegex(ValueError, "stock translator", self.collect)
+
+    def test_both_abis_required(self):
+        for abi in ("x86_64", "arm64-v8a"):
+            for mode in suite.MODES:
+                (self.path / f"props-{mode}.txt").write_text(f"fingerprint\n37\n17\n{abi}\n")
+            self.assertRaisesRegex(ValueError, "incompatible ABI", self.collect)
+
+    def test_replay_rejects_impossible_extended_results(self):
+        rows = [(*r[:6], -1, *r[7:]) if r[3] == "fp64" else r for r in self.published()]
+        self.assertRaisesRegex(ValueError, "invalid", self.replay, rows)
 
     def test_unmatched_image(self):
         (self.path / "before-aotc.txt").write_text("wrong")
