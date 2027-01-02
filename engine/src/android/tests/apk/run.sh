@@ -246,7 +246,16 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_critical(int a, int b, int c, i
                                                             int g, int h, int i) {
     return a + b + c + d + e + f + g + h + i;
 }
-JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_answer(JNIEnv* env, jclass cls, jint n) { return twice(n); }
+JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_answer(JNIEnv* env, jclass cls, jint n) {
+    /* Reasserting RX on existing immutable ELF text must leave the AOT
+       entry callable, including when no JIT compiler is present. */
+    if (n == 3) {
+        size_t page = (size_t)getpagesize();
+        uintptr_t base = (uintptr_t)&Java_org_aotc_probe_Probe_answer & ~(uintptr_t)(page - 1);
+        if (mprotect((void*)base, page, PROT_READ | PROT_EXEC)) return -1;
+    }
+    return twice(n);
+}
 /* An anonymous critical JNI callback with an address that survives changes
    of permissions and contents. Only the guest creates or modifies it. */
 JNIEXPORT jlong JNICALL Java_org_aotc_probe_Probe_callback(jint step) {

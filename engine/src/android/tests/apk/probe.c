@@ -139,6 +139,7 @@ JNIEXPORT jint JNICALL Java_org_aotc_probe_Probe_run(JNIEnv* env, jclass cls, js
     CHECK(!nb->getTrampolineWithJNICallType(
         lib, "Java_org_aotc_probe_Probe_answer", NULL, 0, AOTC_JNI_CRITICAL));
     CHECK(answer(env, cls, 3) == 12);
+    CHECK(answer(env, cls, 3) == 12); /* the same AOT entry after mprotect */
     typedef jint (*Platform)(jlong);
     Platform platform = (Platform)nb->getTrampolineWithJNICallType(
         lib, "Java_org_aotc_probe_Probe_platform", "IJ", 2, AOTC_JNI_CRITICAL);

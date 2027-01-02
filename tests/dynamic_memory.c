@@ -60,8 +60,46 @@ static void* observer(void* arg) {
     return NULL;
 }
 
+/* Changing protections on loaded guest text uses the same interval map
+   as anonymous code. Forgetting a subrange may split an existing span. */
+static void tracked_pages(void) {
+    enum { pages = 257 };
+    size_t length = pages * page;
+    void* mapping = mmap(NULL, length, RW, ANON, -1, 0);
+    assert(mapping != MAP_FAILED);
+    uint64_t base = (uintptr_t)mapping, end = base + length;
+    errno = EBUSY;
+    dynamic_untrack(base, page); /* no mappings have been registered yet */
+    assert(errno == EBUSY && !dynamic_tracked(base));
+    assert(!dynamic_track(base + 1, page, RX));
+    assert(!dynamic_track(base, 1, RX));
+    assert(dynamic_track(base, length, RX));
+    uint64_t epoch = atomic_load(&dynamic_epoch);
+    dynamic_untrack(base + 1, 0);
+    assert(dynamic_executable(base) && atomic_load(&dynamic_epoch) == epoch);
+    for (unsigned i = 1; i < pages; i += 2) {
+        uint64_t pc = base + i * page;
+        dynamic_untrack(pc + 4, 1);
+        assert(!dynamic_tracked(pc));
+        assert(dynamic_executable(pc - 4) && dynamic_executable(pc + page));
+    }
+    assert(atomic_load(&dynamic_epoch) != epoch);
+    uint64_t lo, hi;
+    for (unsigned i = 0; i < pages; i += 2) {
+        uint64_t pc = base + i * page;
+        assert(dynamic_region(pc, &lo, &hi) && lo == pc && hi == pc + page);
+        assert(dynamic_contains(pc, page) && !dynamic_contains(pc, page + 1));
+        if (hi != end) assert(!dynamic_region(hi, &lo, &hi));
+    }
+    dynamic_untrack(base, length);
+    assert(!dynamic_tracked(base) && !dynamic_tracked(end - 4));
+    assert(errno == EBUSY);
+    assert(!munmap(mapping, length));
+}
+
 int main(void) {
     page = (size_t)getpagesize();
+    tracked_pages();
     DynamicImage a, b, end;
     uint64_t lo = allocate(3 * page, RW);
     uint64_t pc = lo + page;
