@@ -805,6 +805,41 @@ static void g_readdir(CPU* c, void* data) {
 }
 #endif
 
+/* readdir_r: bionic's struct dirent into the caller's buffer; returns the error number itself */
+static void g_readdir_r(CPU* c, void* data) {
+    (void)data;
+    DIR* dir = PTR(0);
+    unsigned char* out = PTR(1);
+    uint64_t* result = PTR(2);
+    if (!dir || !out || !result) {
+        X(0) = GNU_EINVAL;
+        return;
+    }
+    errno = 0;
+    struct dirent* d = readdir(dir);
+    int error = d ? 0 : errno;
+    if (!d) {
+        *result = 0;
+        X(0) = (uint64_t)error;
+        return;
+    }
+    memset(out, 0, 280);
+    snx_st_le64(out, (uint64_t)d->d_ino);
+#if !defined(_WIN32)
+    snx_st_le64(out + 8, (uint64_t)d->d_off);
+#endif
+    snx_st_le16(out + 16, 280);
+#if defined(_WIN32)
+    out[18] = 0; /* DT_UNKNOWN: the reader stats it */
+#else
+    out[18] = d->d_type;
+#endif
+    size_t n = strlen(d->d_name);
+    memcpy(out + 19, d->d_name, n < 255 ? n : 255);
+    *result = (uint64_t)(uintptr_t)out;
+    X(0) = 0;
+}
+
 #ifdef _WIN32
 /* ---- Windows: the POSIX file functions its CRT has in other forms ---- */
 
@@ -2082,6 +2117,42 @@ static void g_sendmsg(CPU* c, void* data) {
 }
 #endif
 
+/* __cmsg_nxthdr: bionic's cmsghdr chain in its msghdr (LP64: control at 32, controllen at 40) */
+static void g_cmsg_nxthdr(CPU* c, void* data) {
+    (void)data;
+    const unsigned char* msg = PTR(0);
+    unsigned char* cmsg = PTR(1);
+    if (!msg) {
+        X(0) = 0;
+        return;
+    }
+    uint64_t control = snx_ld_le64(msg + 32);
+    uint64_t controllen = snx_ld_le64(msg + 40);
+    if (!control || control > UINT64_MAX - controllen) {
+        X(0) = 0;
+        return;
+    }
+    uint64_t end = control + controllen;
+    uint64_t at;
+    if (!cmsg) {
+        at = control;
+    } else {
+        uint64_t len = snx_ld_le64(cmsg);
+        if (len < 16 || len > UINT64_MAX - 7) {
+            X(0) = 0;
+            return;
+        }
+        uint64_t step = (len + 7) & ~(uint64_t)7;
+        at = (uint64_t)(uintptr_t)cmsg;
+        if (at < control || at > end || step > end - at) {
+            X(0) = 0;
+            return;
+        }
+        at += step;
+    }
+    X(0) = at <= end && end - at >= 16 ? at : 0;
+}
+
 /* ---- names: through the network stack (net.h), whose flags and errors are bionic's (BSD's values) ---- */
 
 /* bionic's addrinfo: flags, family, socktype, protocol, addrlen, canonname, addr, next */
@@ -2730,8 +2801,6 @@ const HleSymbol hle_posix[] = {
 #if defined(__linux__)
     A(eventfd, g_eventfd), P(eventfd_read), P(eventfd_write), P(mlock), P(munlock),
 #ifdef __ANDROID__
-    /* Bionic uses identical AT_* flags and LP64 timespec layouts on both ABIs. */
-    P(utimensat),
     /* CLOCK_*, TFD_* and struct itimerspec match between the LP64 ABIs. */
     P(statvfs), P(fstatvfs), P(timerfd_create), P(timerfd_settime), P(timerfd_gettime), P(mkdirat), P(renameat), P(fdopendir),
     P(__sched_cpucount), P(getprogname), P(mkostemp), A(renameat2, g_renameat2),
@@ -2810,6 +2879,7 @@ const HleSymbol hle_posix[] = {
 #endif
 #endif
     A(connect, g_connect), A(sendto, g_sendto), A(sendmsg, g_sendmsg), A(gethostbyname, g_gethostbyname),
+    A(__cmsg_nxthdr, g_cmsg_nxthdr), A(readdir_r, g_readdir_r),
     A(__sendto_chk, g_sendto_chk), A(__recvfrom_chk, g_recvfrom_chk), A(__readlink_chk, g_readlink_chk),
     A(getaddrinfo, g_getaddrinfo), A(freeaddrinfo, g_freeaddrinfo), A(getifaddrs, g_getifaddrs),
     A(freeifaddrs, g_freeifaddrs), A(gai_strerror, g_gai_strerror),

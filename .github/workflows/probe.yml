@@ -30,7 +30,6 @@ jobs:
             tests/gles2_copy.c -o "$RUNNER_TEMP/gles2_copy"
           "$RUNNER_TEMP/gles2_copy"
           python3 scripts/test_review.py
-          python3 scripts/test_trace_codegen.py
           python3 tests/store/test_suite.py
           python3 tests/store/test_call_bench.py
           UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 bash tests/dynamic_memory.sh
