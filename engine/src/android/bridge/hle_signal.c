@@ -547,7 +547,7 @@ static long raw_memory_syscall(CPU* c, long number, const uint64_t a[6]) {
                 uint64_t lo = (uint64_t)(uintptr_t)p;
                 result = (long)lo;
                 if (bridge_in_window(lo, a[1])) {
-                    if (prot & PROT_EXEC) bridge_code_protect(lo, a[1], prot);
+                    if (prot & PROT_EXEC) bridge_code_protect(lo, a[1], prot, true);
                     else bridge_invalidate(lo, a[1]);
                 } else raw_mapping_changed(c, lo, a[1]);
             }
@@ -566,7 +566,7 @@ static long raw_memory_syscall(CPU* c, long number, const uint64_t a[6]) {
             result = 0;
             /* Packers decrypt ELF text in place after mprotect: withdraw its
                static entries and let the dynamic path validate the words. */
-            if (bridge_in_window(a[0], a[1])) bridge_code_protect(a[0], a[1], prot);
+            if (bridge_in_window(a[0], a[1])) bridge_code_protect(a[0], a[1], prot, false);
             else if ((prot & PROT_WRITE) || !(prot & PROT_EXEC)) raw_mapping_changed(c, a[0], a[1]);
         }
     } else {

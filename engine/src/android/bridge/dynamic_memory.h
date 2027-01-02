@@ -25,7 +25,8 @@ bool dynamic_executable(uint64_t pc);
    its bytes may be rewritten and executed (packers decrypt in place). */
 bool dynamic_track(uint64_t address, uint64_t length, int prot);
 void dynamic_untrack(uint64_t address, uint64_t length);
-bool dynamic_tracked(uint64_t pc);
+/* True if any byte intersects a tracked range, including non-executable pages. */
+bool dynamic_tracked(uint64_t address, uint64_t size);
 bool dynamic_same(const DynamicImage* a, const DynamicImage* b);
 
 /* RX links need the epoch alone. Mutable links must additionally check

@@ -70,7 +70,7 @@ static void tracked_pages(void) {
     uint64_t base = (uintptr_t)mapping, end = base + length;
     errno = EBUSY;
     dynamic_untrack(base, page); /* no mappings have been registered yet */
-    assert(errno == EBUSY && !dynamic_tracked(base));
+    assert(errno == EBUSY && !dynamic_tracked(base, length));
     assert(!dynamic_track(base + 1, page, RX));
     assert(!dynamic_track(base, 1, RX));
     assert(dynamic_track(base, length, RX));
@@ -80,7 +80,9 @@ static void tracked_pages(void) {
     for (unsigned i = 1; i < pages; i += 2) {
         uint64_t pc = base + i * page;
         dynamic_untrack(pc + 4, 1);
-        assert(!dynamic_tracked(pc));
+        assert(!dynamic_tracked(pc, page));
+        assert(dynamic_tracked(pc, page + 1) && dynamic_tracked(pc - 1, 2));
+        assert(!dynamic_tracked(pc - 1, 0));
         assert(dynamic_executable(pc - 4) && dynamic_executable(pc + page));
     }
     assert(atomic_load(&dynamic_epoch) != epoch);
@@ -92,7 +94,7 @@ static void tracked_pages(void) {
         if (hi != end) assert(!dynamic_region(hi, &lo, &hi));
     }
     dynamic_untrack(base, length);
-    assert(!dynamic_tracked(base) && !dynamic_tracked(end - 4));
+    assert(!dynamic_tracked(base, length) && !dynamic_tracked(end - 4, 4));
     assert(errno == EBUSY);
     assert(!munmap(mapping, length));
 }

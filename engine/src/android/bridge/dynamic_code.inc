@@ -9,7 +9,16 @@ static bool touches_window(uint64_t addr, uint64_t size) {
 }
 
 bool bridge_dynamic_memory(long nr, const uint64_t a[6], bool libc_call, long* result) {
-    if (!b.hybrid) return false;
+    if (!b.hybrid) {
+        /* Static and cache-only modes cannot serve new executable memory.
+           Reasserting RX on existing ELF text is still valid. */
+        if ((a[2] & PROT_EXEC) && (nr == DYN_MAP ||
+            (nr == DYN_PROTECT && ((a[2] & PROT_WRITE) || !bridge_covers_code(a[0], a[1]))))) {
+            *result = -EACCES;
+            return true;
+        }
+        return false;
+    }
     if (nr == DYN_REMAP && (a[3] & MREMAP_FIXED) && touches_window(a[4], a[2])) {
         *result = -EACCES;
         return true;
