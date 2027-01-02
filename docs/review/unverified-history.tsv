@@ -1,0 +1,2 @@
+path	blob	revision	lines	finding	fix	regression
+tests/store/drive.py	138df59eb4f86b474b745c184bc6c6cb3d3a38ae	0545961aad4371623e8bb9c9ff1ba84b1b093c60	1-690	The 120-app baseline needs per-package consent controls and secure activities without screenshots.	0545961	62 offline driver tests OK; batch6b-11b device runs

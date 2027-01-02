@@ -76,6 +76,12 @@ def ranges(value, limit):
 def verify_history(entries):
     if not entries:
         return
+    # An old branch or an orphaned object in a local clone may still
+    # resolve with cat-file, even if a fresh checkout cannot find it.
+    history = set(git("rev-list", "HEAD").decode("ascii").splitlines())
+    missing = sorted({r["revision"] for r in entries} - history)
+    if missing:
+        raise ValueError("review commits outside HEAD history: " + ", ".join(missing))
     specs = [f"{r['revision']}:{r['path']}" for r in entries]
     response = git("cat-file", "--batch-check", data=("\n".join(specs) + "\n").encode())
     results = response.decode().splitlines()
@@ -118,7 +124,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--write", action="store_true", help="regenerate the tracked inventory")
     parser.add_argument("--check", action="store_true", help="require the staged inventory to match")
-    parser.add_argument("--verify-history", action="store_true", help="require all cited commits locally")
+    parser.add_argument("--verify-history", action="store_true", help="check cited blobs against commits reachable from HEAD")
     args = parser.parse_args()
     if args.write and args.check:
         parser.error("choose one of --check or --write")

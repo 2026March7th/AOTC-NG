@@ -8,6 +8,10 @@ The inventory covers every staged path except itself. The source denominator inc
 
 Each ledger row identifies the exact Git blob and commit, inclusive line intervals, a finding, a fix if any and regression evidence. Overlapping intervals count once. An edit invalidates credit for the entire file until re-reviewed. The checker verifies the accounting. Review quality still depends on the reviewer.
 
+History verification requires a commit reachable from HEAD and a matching blob at the recorded path. Objects available only on another branch or in a local object database do not qualify. The PR package job verifies history and reports a stale inventory separately as a warning.
+
+We linked 76 records to identical files in the main history. [Unverified records](unverified-history.tsv) retain the original data outside the count. The 690-line driver snapshot could not be located on main. The 695-line version has its own record.
+
 Stage the changes and ledger before regenerating the inventory. Omit `--verify-history` in shallow clones that lack the cited revisions.
 
 ```sh
