@@ -815,6 +815,12 @@ static void g_readdir_r(CPU* c, void* data) {
         X(0) = GNU_EINVAL;
         return;
     }
+#ifdef __ANDROID__
+    /* Bionic owns the DIR lock until it has copied the entry. Calling
+       readdir() then copying its borrowed buffer races a second reader. */
+    _Static_assert(sizeof(struct dirent) == 280, "unexpected bionic dirent layout");
+    X(0) = wide_int(readdir_r(dir, (struct dirent*)out, (struct dirent**)result));
+#else
     errno = 0;
     struct dirent* d = readdir(dir);
     int error = d ? 0 : errno;
@@ -838,6 +844,7 @@ static void g_readdir_r(CPU* c, void* data) {
     memcpy(out + 19, d->d_name, n < 255 ? n : 255);
     *result = (uint64_t)(uintptr_t)out;
     X(0) = 0;
+#endif
 }
 
 #ifdef _WIN32
@@ -2137,14 +2144,18 @@ static void g_cmsg_nxthdr(CPU* c, void* data) {
     if (!cmsg) {
         at = control;
     } else {
+        at = (uint64_t)(uintptr_t)cmsg;
+        if (at < control || at > end || end - at < 16) {
+            X(0) = 0;
+            return;
+        }
         uint64_t len = snx_ld_le64(cmsg);
         if (len < 16 || len > UINT64_MAX - 7) {
             X(0) = 0;
             return;
         }
         uint64_t step = (len + 7) & ~(uint64_t)7;
-        at = (uint64_t)(uintptr_t)cmsg;
-        if (at < control || at > end || step > end - at) {
+        if (step > end - at) {
             X(0) = 0;
             return;
         }
@@ -2801,6 +2812,8 @@ const HleSymbol hle_posix[] = {
 #if defined(__linux__)
     A(eventfd, g_eventfd), P(eventfd_read), P(eventfd_write), P(mlock), P(munlock),
 #ifdef __ANDROID__
+    /* Bionic uses identical AT_* flags and LP64 timespec layouts on both ABIs. */
+    P(utimensat),
     /* CLOCK_*, TFD_* and struct itimerspec match between the LP64 ABIs. */
     P(statvfs), P(fstatvfs), P(timerfd_create), P(timerfd_settime), P(timerfd_gettime), P(mkdirat), P(renameat), P(fdopendir),
     P(__sched_cpucount), P(getprogname), P(mkostemp), A(renameat2, g_renameat2),

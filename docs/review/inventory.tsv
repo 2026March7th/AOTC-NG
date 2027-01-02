@@ -255,7 +255,7 @@ engine/src/android/bridge/hle_impl.h	source	40e798a7609800688dfd05a09118e921b1f8
 engine/src/android/bridge/hle_libc.c	source	33d6e2f293aa22f2fc8461f505af40b865a131d3	1883	1883
 engine/src/android/bridge/hle_libm.c	source	b7923298007a508b7162832653267113e6fea2d3	865	865
 engine/src/android/bridge/hle_media.c	source	26721e48bbef2bc2a90a23588d7b0cda427a3882	103	103
-engine/src/android/bridge/hle_posix.c	source	e86e99ae275b1d456a9d3a8db17a12f3838f8309	2941	2941
+engine/src/android/bridge/hle_posix.c	source	c1b135f00456202adf35d9e98a706f2449653dc3	2954	0
 engine/src/android/bridge/hle_proc.c	source	41d2658ab653c10ae6c70ada27b14c89a8f59c69	269	269
 engine/src/android/bridge/hle_proc.h	source	de3f790a626c4a5332128093b6ef45969d35f4b9	22	22
 engine/src/android/bridge/hle_signal.c	source	7981869f383261ef671278698317446157613fd2	894	29
@@ -298,7 +298,7 @@ engine/src/android/nativebridge/native_bridge.h	source	3f45bc637a64d86ee19fd9a93
 engine/src/android/nativebridge/trampoline.c	source	4648ad759d833758768e6cc419653790cd3246ea	258	258
 engine/src/android/nativebridge/trampoline.h	source	93c8c73b820c559f655d6238835afb2e5131caf8	18	18
 engine/src/android/tests/apk/Probe.java	source	e7f9a4ac8c53d95f23caae61dd7b22604e2f0da9	72	72
-engine/src/android/tests/apk/activity.c	source	9cba5985dfb654843e01d1636092cb6aad9ffbc1	757	21
+engine/src/android/tests/apk/activity.c	source	a48ea7398265316b70b545d4669cb92c539fec72	797	0
 engine/src/android/tests/apk/call_bench.inc	source	9d2ce76a9bcd60ec9fbf4a8bba89ccb1b5f506a3	191	34
 engine/src/android/tests/apk/call_count.h	source	6e396753f6d6e9dbc8c1028531aa88666e35e468	5	5
 engine/src/android/tests/apk/dynamic.inc	source	edec896e45d556074b3af0a46cdbdcc5c4970379	51	51
@@ -307,7 +307,7 @@ engine/src/android/tests/apk/probe.c	source	6e6a59371da7319ae34bbc9b9706ce56e397
 engine/src/android/tests/apk/run.sh	source	dd6eb9b5440105f8c64babc37b76b683fa84ea72	386	52
 engine/src/android/tests/apk/thread_exit.c	source	ec0f3acca45e350bc12fc3a8c9207f0fd944d99e	112	112
 engine/src/android/tools/precompile.c	source	956fed4885f56cd3631e2c8c24ecac5d1bcc0140	55	55
-prebuilt/SHA256SUMS	packaging	c0d04648efe8673bd38d062d7d3030e51fb44466	102	0
+prebuilt/SHA256SUMS	packaging	5cbe1436f80dba9377f247c58b8fe16520b345ef	102	0
 prebuilt/bin/aotc-prepare	binary	ef856a26bf2eb8ab9c633987dc39154167da00bd	0	0
 prebuilt/guest/bin/arm64/app_process64	binary	c748ccfa586081a2daac50d78bae5e3879575580	0	0
 prebuilt/guest/bin/arm64/linker64	binary	a1b5d621d2266ec07e8d07a9fbaf62035333479e	0	0
@@ -406,7 +406,7 @@ prebuilt/guest/lib64/arm64/libvulkan.so	binary	4f057c09c4c1b774fa9f3042f09aa96e9
 prebuilt/guest/lib64/arm64/libwebviewchromium_plat_support.so	binary	77b69a61bfc807fc07c750e881fad5082afd17ee	0	0
 prebuilt/guest/lib64/arm64/libz.so	binary	3542cc8e8510e6c0f5b329302153deef95f5552c	0	0
 prebuilt/guest/system_libraries.txt	packaging	3886d2a3345d032be87a249358080acd99e3d045	27	0
-prebuilt/libaotc.so	binary	0d8d1435fccda3336c10c12a8c099b376c16b565	0	0
+prebuilt/libaotc.so	binary	e56974ee0d220ebca2d928cd0631ebe01ae7f5f7	0	0
 prebuilt/scripts/install.sh	source	018b0bb2f97d1c85af94d80561cd9a7fac65c789	111	111
 prebuilt/scripts/restore.sh	source	23273a67b84e0f4b0836678b38c909c87cfe89db	61	61
 prebuilt/scripts/verify.sh	source	3613a728c3183a80d1eb704d4829217438cc6c58	36	36
@@ -424,7 +424,8 @@ scripts/rebuild_official_engine.sh	source	00038abe50ab62e9c305abcc38181d3503d5d9
 scripts/recompiler.patch	source	355ca1523e2d4de307b8c2f5ce1efa877a229262	367	367
 scripts/review.py	source	6ce81ca63bd53f53162cb2a9c37bfdf451c37d4c	149	149
 scripts/test_review.py	source	7c4fae35b2cea2833e63582cc3ca6ce672935434	60	60
-scripts/trace_codegen.py	source	646b914c1ca172c366d2b60af145ff6d90787afd	59	59
+scripts/test_trace_codegen.py	source	cce95000bbb047d37a90efa91b850cbc613eaa4e	88	0
+scripts/trace_codegen.py	source	516965dfcbd152a7b9d5345d183f9960977c4cc0	95	0
 scripts/verify_logic.py	source	0526e45270f1629e340cd6cd3ad5ace840678240	48	48
 tests/device-fixture.sh	source	f6c00146ea25327885d3af91b370c197dc1d9011	86	86
 tests/dynamic_memory.c	source	c8fae9c71a9402293afce52e3e00e8634e60dcc0	226	226
