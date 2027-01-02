@@ -96,6 +96,22 @@ static bool span_size(uint64_t length, uint64_t* size) {
     return true;
 }
 
+/* Removing the middle of a span adds one record. Reserve before
+   splitting even when the caller did not allocate a new mapping.
+   If allocation fails, retire that whole span rather than leaving a
+   removed page reachable. Caller holds memory.lock. */
+static void forget(uint64_t lo, uint64_t hi) {
+    size_t i = find(lo);
+    if (i == memory.count || memory.spans[i].lo >= hi) return;
+    if (memory.spans[i].lo < lo && memory.spans[i].hi > hi && !reserve()) {
+        lo = memory.spans[i].lo;
+        hi = memory.spans[i].hi;
+    }
+    if (executable(lo, hi))
+        atomic_fetch_add_explicit(&dynamic_epoch, 1, memory_order_release);
+    replace(lo, hi, -1);
+}
+
 /* Track an existing page range whose protection the guest changed. */
 bool dynamic_track(uint64_t address, uint64_t length, int prot) {
     if (!address || !length) return false;
@@ -103,7 +119,12 @@ bool dynamic_track(uint64_t address, uint64_t length, int prot) {
     pthread_mutex_lock(&memory.lock);
     if (!memory.page) memory.page = (uint64_t)getpagesize();
     uint64_t mask = memory.page - 1;
-    bool ok = !(address & mask) && !(length & mask) && length <= UINT64_MAX - address && reserve();
+    bool ok = !(address & mask) && !(length & mask) && length <= UINT64_MAX - address;
+    if (ok && !reserve()) {
+        /* The kernel may already have removed read or execute access. */
+        forget(address, address + length);
+        ok = false;
+    }
     if (ok) {
         if (executable(address, address + length))
             atomic_fetch_add_explicit(&dynamic_epoch, 1, memory_order_release);
@@ -115,25 +136,23 @@ bool dynamic_track(uint64_t address, uint64_t length, int prot) {
 }
 
 void dynamic_untrack(uint64_t address, uint64_t length) {
+    if (!length || length > UINT64_MAX - address) return;
     int saved = errno;
     pthread_mutex_lock(&memory.lock);
     if (!memory.page) memory.page = (uint64_t)getpagesize();
     uint64_t mask = memory.page - 1;
     uint64_t lo = address & ~mask;
-    uint64_t hi = length > UINT64_MAX - address - mask ? 0 : (address + length + mask) & ~mask;
-    if (hi > lo) {
-        if (executable(lo, hi))
-            atomic_fetch_add_explicit(&dynamic_epoch, 1, memory_order_release);
-        replace(lo, hi, -1);
-    }
+    uint64_t end = address + length;
+    uint64_t hi = end > UINT64_MAX - mask ? UINT64_MAX : (end + mask) & ~mask;
+    forget(lo, hi);
     pthread_mutex_unlock(&memory.lock);
     errno = saved;
 }
 
-bool dynamic_tracked(uint64_t pc) {
+bool dynamic_tracked(uint64_t address, uint64_t size) {
+    if (!size || size > UINT64_MAX - address) return false;
     pthread_mutex_lock(&memory.lock);
-    size_t i = find(pc);
-    bool tracked = i < memory.count && memory.spans[i].lo <= pc && pc < memory.spans[i].hi;
+    bool tracked = overlaps(address, size);
     pthread_mutex_unlock(&memory.lock);
     return tracked;
 }

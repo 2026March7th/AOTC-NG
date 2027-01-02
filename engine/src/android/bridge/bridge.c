@@ -292,12 +292,12 @@ done:
    The compiler is shared. Recheck the slot after a competing thread wins. */
 static GuestFn recover_entry(uint64_t pc) {
     if (!b.hybrid || (pc & 3) || pc < b.lo || pc >= b.exports_base) return NULL;
-#ifdef __ANDROID__
-    /* A tracked page runs through the dynamic path, which validates its words. */
-    if (dynamic_tracked(pc)) return NULL;
-#endif
     compiler_lock();
     CodeRange* r = range_of(pc);
+#ifdef __ANDROID__
+    /* A protection change may have won the race to the compiler lock. */
+    if (r && dynamic_tracked(pc, 4)) r = NULL;
+#endif
     _Atomic GuestFn* slot = &b.table[(pc - b.lo) >> 2];
     GuestFn entry = atomic_load_explicit(slot, memory_order_acquire);
     if (!entry && r && r->immutable_text && r->module && r->size - (pc - r->address) >= 4) {
@@ -383,7 +383,7 @@ static void miss(CPU* c, u64 pc) {
         entry = atomic_load_explicit(&b.table[(pc - b.lo) >> 2], memory_order_acquire);
 #ifdef __ANDROID__
     /* Modified ELF pages inside the window are tracked dynamic code too. */
-    if (!entry && b.hybrid) {
+    if (!entry && b.hybrid && pc >= b.lo && pc < b.exports_base) {
         int saved = errno;
         if (dispatch_dynamic(c, pc, saved)) return;
         errno = saved;
@@ -725,36 +725,63 @@ void bridge_add_code(uint64_t address, size_t size, bool immutable_text, uint64_
 
 /* A replaced or unmapped text range invalidates its entire static object.
    Never translate newly allocated pages from a dispatch miss. */
-void bridge_invalidate(uint64_t address, size_t size) {
-    if (!size || address < b.lo || address >= b.exports_base || size > b.exports_base - address) return;
-    pthread_mutex_lock(&b.lock);
+static void invalidate_locked(uint64_t address, size_t size) {
     for (size_t i = b.range_count; i-- > 0;) {
         CodeRange* r = &b.ranges[i];
         if (address >= r->address + r->size || address + size <= r->address) continue;
         for (Module* m = r->module; m; m = m->previous) publish(m, false);
         b.ranges[i] = b.ranges[--b.range_count];
     }
-    pthread_mutex_unlock(&b.lock);
 #ifdef __ANDROID__
-    dynamic_untrack(address, size);
+    if (b.hybrid) dynamic_untrack(address, size);
 #endif
+}
+
+void bridge_invalidate(uint64_t address, size_t size) {
+    if (!bridge_in_window(address, size)) return;
+    pthread_mutex_lock(&b.lock);
+    invalidate_locked(address, size);
+    pthread_mutex_unlock(&b.lock);
 }
 
 bool bridge_in_window(uint64_t address, size_t size) {
     return size && address >= b.lo && address < b.exports_base && size <= b.exports_base - address;
 }
 
+/* An ELF executable segment can begin or end part-way through a page. */
+static bool covers_pages(const CodeRange* r, uint64_t lo, uint64_t hi) {
+    return r->module && lo >= (r->address & ~UINT64_C(4095)) &&
+           hi <= ((r->address + r->size + 4095) & ~UINT64_C(4095));
+}
+
 #ifdef __ANDROID__
 /* The guest changed page protection inside the code window. Text pages may
    be rewritten in place (packers decrypt code after mprotect): withdraw their
    static entries and serve them as dynamic code, validated per word. */
-void bridge_code_protect(uint64_t address, size_t size, int prot) {
-    if (!size || address < b.lo || address >= b.exports_base || size > b.exports_base - address) return;
+void bridge_code_protect(uint64_t address, size_t size, int prot, bool replaced) {
+    if (!bridge_in_window(address, size)) return;
     uint64_t lo = address & ~(uint64_t)4095;
     uint64_t hi = (address + size + 4095) & ~(uint64_t)4095;
     if (hi > b.exports_base) hi = b.exports_base;
     if (hi <= lo) return;
+    if (!b.hybrid) {
+        if (replaced || (prot & PROT_WRITE) || !(prot & PROT_EXEC))
+            bridge_invalidate(lo, hi - lo);
+        return;
+    }
     pthread_mutex_lock(&b.lock);
+    /* Reasserting execute permission on unchanged immutable ELF text
+       must not demote its AOT entries. A mapping replacement or *any*
+       previously tracked page rules out this fast path. */
+    if (!replaced && (prot & PROT_EXEC) && !(prot & PROT_WRITE) && !dynamic_tracked(lo, hi - lo)) {
+        for (size_t i = 0; i < b.range_count; ++i) {
+            const CodeRange* r = &b.ranges[i];
+            if (r->immutable_text && covers_pages(r, lo, hi)) {
+                pthread_mutex_unlock(&b.lock);
+                return;
+            }
+        }
+    }
     for (size_t i = 0; i < b.range_count; ++i) {
         CodeRange* r = &b.ranges[i];
         if (lo >= r->address + r->size || hi <= r->address) continue;
@@ -776,8 +803,9 @@ void bridge_code_protect(uint64_t address, size_t size, int prot) {
             }
         }
     }
+    /* Publish the ownership change before recovery can inspect this range. */
+    if (!dynamic_track(lo, hi - lo, prot)) invalidate_locked(lo, hi - lo);
     pthread_mutex_unlock(&b.lock);
-    if (b.hybrid) dynamic_track(lo, hi - lo, prot);
 }
 #endif
 
@@ -974,8 +1002,7 @@ bool bridge_covers_code(uint64_t address, size_t size) {
     pthread_mutex_lock(&b.lock);
     for (size_t i = 0; i < b.range_count; ++i) {
         const CodeRange* r = &b.ranges[i];
-        if (r->module && address >= (r->address & ~UINT64_C(4095)) &&
-            address + size <= ((r->address + r->size + 4095) & ~UINT64_C(4095))) {
+        if (covers_pages(r, address, address + size)) {
             covered = true;
             break;
         }

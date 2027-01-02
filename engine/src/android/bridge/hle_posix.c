@@ -1421,7 +1421,7 @@ static void g_mprotect(CPU* c, void* data) {
     int access = (prot & 1 || prot & L_PROT_EXEC ? HOST_READ : 0) | (prot & 2 ? HOST_READ | HOST_WRITE : 0);
     if (!plat_mem_protect(PTR(0), X(1), (unsigned)access)) {
 #ifdef __ANDROID__
-        bridge_code_protect(X(0), X(1), prot);
+        bridge_code_protect(X(0), X(1), prot, false);
 #else
         if ((prot & 2) || !(prot & L_PROT_EXEC)) mapping_changed(c, X(0), X(1));
 #ifndef __linux__

@@ -56,7 +56,7 @@ bool bridge_run_handler(CPU* c);
 /* External mappings only. False preserves the original static/ELF path. */
 bool bridge_dynamic_memory(long nr, const uint64_t args[6], bool libc_call, long* result);
 /* A page protection change inside the code window: text may be rewritten in place. */
-void bridge_code_protect(uint64_t address, size_t size, int prot);
+void bridge_code_protect(uint64_t address, size_t size, int prot, bool replaced);
 #endif
 bool bridge_in_window(uint64_t address, size_t size);
 bool bridge_covers_code(uint64_t address, size_t size);
