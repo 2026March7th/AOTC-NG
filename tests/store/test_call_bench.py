@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import io
 import unittest
 
 import call_bench as bench
@@ -80,17 +81,33 @@ class PairedCalls(unittest.TestCase):
         self.assertEqual(len(objects), 4)
 
     def test_object_digest_consistency(self):
-        base = [("36.1", "current", 1, "d", "a.x64.objs", "a" * 64),
-                ("36.1", "current", 1, "d", "b.x64.objs", "b" * 64),
-                ("36.1", "reference", 2, "d", "a.x64.objs", "a" * 64),
-                ("36.1", "reference", 2, "d", "b.x64.objs", "b" * 64)]
-        bench.validate_objects(base)
-        bad_digest = [base[0], base[1], (*base[2][:5], "c" * 64), base[3]]
+        rows = self.extract(log())
+        runs = sorted({(r["api"], r["build"], str(r["order"]), r["bridge_sha256"]) for r in rows})
+        objects = [(*run, f"{n:032x}.x64.objs", f"{n:064x}") for run in runs for n in range(4)]
+        bench.validate_objects(objects, rows)
         with self.assertRaisesRegex(ValueError, "inconsistent digest"):
-            bench.validate_objects(bad_digest)
+            bench.validate_objects([(*objects[0][:-1], "f" * 64), *objects[1:]], rows)
         with self.assertRaisesRegex(ValueError, "different object set"):
-            bench.validate_objects([("36.1", "current", 1, "d", "a.x64.objs", "a" * 64),
-                                    ("36.1", "current", 2, "d", "b.x64.objs", "b" * 64)])
+            bench.validate_objects([(*objects[0][:4], f"{8:032x}.x64.objs", "a" * 64), *objects[1:]], rows)
+
+    def test_object_replay_checks_timing_identity_and_all_runs(self):
+        timings = self.extract(log(True, count=2000000) + "\n" + log(True, True, 2000000), True, True)
+        runs = sorted({(r["api"], r["build"], str(r["order"]), r["bridge_sha256"]) for r in timings})
+        header = "\t".join(bench.OBJECT_FIELDS)
+        objects = ["\t".join((*run, f"{n:032x}.x64.objs", f"{n:064x}")) for run in runs for n in range(4)]
+
+        def replay(lines, columns=header):
+            bench.replay_objects(io.StringIO("\n".join([columns, *lines])), timings)
+
+        replay(objects)
+        for bad in ([], objects[4:], objects[1:], objects + objects[:1],
+                    [line.replace("a" * 64, "c" * 64) for line in objects],
+                    [line.replace(".x64.objs", ".tmp") for line in objects],
+                    [line[:-1] for line in objects]):
+            with self.assertRaises(ValueError):
+                replay(bad)
+        with self.assertRaisesRegex(ValueError, "header"):
+            replay(objects, "bad")
 
     def test_wrong_reference_or_failed_guest(self):
         for bad in (log().replace("a" * 64, "c" * 64), log().replace("PASS", "FAIL", 1),

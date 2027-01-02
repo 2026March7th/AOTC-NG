@@ -19,8 +19,12 @@ The new call probe checks a 1,536-instruction working set. Add `--reuse` for new
 ```sh
 python3 tests/store/call_bench.py times.tsv --long --reuse --logs 16/pair.log 17/pair.log \
     --sha256 "$REFERENCE_SHA256" "$CURRENT_SHA256" --objects objects.tsv
-python3 tests/store/call_bench.py times.tsv --long --reuse
+python3 tests/store/call_bench.py times.tsv --long --reuse --objects objects.tsv
 ```
+
+`--objects` 在提取时写出对象表，在复算时读取。只在两版预期复用同一组对象时使用。每次运行必须有四个不同的对象，名称和摘要跨运行一致，系统、构建、顺序和桥摘要与计时表逐项对应。
+
+`--objects` writes a table during extraction and verifies it during replay. Use it when both builds should produce identical objects. Each run must have four distinct names with stable digests. The image, build, order and bridge digest must match the timing table.
 
 ## 指南与三组应用对照 · Guide and matched applications
 
